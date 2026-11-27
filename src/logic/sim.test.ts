@@ -117,6 +117,21 @@ describe('決定性', () => {
   });
 });
 
+describe('除錯跳波', () => {
+  it('debugJumpTo 切換至對應地圖、補發金幣並可立即開下一波', () => {
+    const s = new Sim(1);
+    const startCoins = s.coins;
+    s.debugJumpTo(10);
+    expect(s.level).toBe(2);
+    expect(s.coins).toBeGreaterThan(startCoins);
+    expect(s.wave).toBe(9);
+    expect(s.phase).toBe('build');
+    expect(s.startWave()).toBe(true);
+    expect(s.wave).toBe(10);
+    expect(s.phase).toBe('wave');
+  });
+});
+
 describe('連續波次（Cinderwatch nextIn）', () => {
   const stepFor = (s: Sim, sec: number) => { for (let i = 0; i < Math.round(sec * 60); i++) s.step(1 / 60); };
   it('開局倒數 firstDelay 秒後自動開第 1 波', () => {

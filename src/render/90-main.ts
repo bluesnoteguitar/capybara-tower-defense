@@ -15,16 +15,7 @@ export function startGame() {
   let seed = flags.seed ?? (Date.now() % 100000);
   let sim = new Sim(seed);
   if (flags.wave && flags.wave > 1) {
-    const target = Math.min(flags.wave, sim.totalWaves);
-    const breaks: number[] = sim.d.levels?.waveBreaks ?? [];
-    const targetLevel = breaks.filter(b => b < target).length;
-    if (targetLevel > 0) {
-      sim.level = targetLevel;
-      (sim as any).loadMap((sim as any).makeMap(targetLevel));
-    }
-    const [base, per] = sim.d.waves.waveBonus;
-    for (let w = 1; w < target; w++) sim.coins += base + per * w + 45 + w * 12;
-    sim.wave = target - 1;
+    sim.debugJumpTo(flags.wave);
     sim.startWave();
   }
   if (flags.ff && flags.ff > 0) {

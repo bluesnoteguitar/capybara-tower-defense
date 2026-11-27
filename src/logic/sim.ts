@@ -442,5 +442,22 @@ export class Sim {
     return true;
   }
 
+  /** 除錯用：跳至指定波數（1 起算）所屬地圖、補發金幣，並設為可開該波的 build 狀態 */
+  debugJumpTo(wave: number) {
+    const target = Math.max(1, Math.min(Math.floor(wave), this.totalWaves));
+    const breaks: number[] = this.d.levels?.waveBreaks ?? [];
+    const targetLevel = breaks.filter(b => b < target).length;
+    if (targetLevel !== this.level) {
+      this.level = targetLevel;
+      this.loadMap(this.makeMap(targetLevel));
+    }
+    const [base, per] = this.d.waves.waveBonus;
+    for (let w = 1; w < target; w++) {
+      this.coins += base + per * w + 45 + w * 12;
+    }
+    this.wave = target - 1;
+    this.phase = 'build';
+  }
+
   drainEvents() { const e = this.events; this.events = []; return e; }
 }
