@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Sim } from '../logic/sim';
 import { damp } from './00-util';
 import { Post } from './20-post';
-import { Terrain, FIELD_W, FIELD_H } from './30-terrain';
+import { Terrain, FIELD_W, FIELD_H, toWorld } from './30-terrain';
 import { Fx } from './40-fx';
 import { Actors } from './61-actors';
 import { UI } from './72-ui';
@@ -53,16 +53,25 @@ export function startGame() {
   // 攝影機：正交俯視（Cinderwatch 的做法：沒有透視縮小、仰角 38°），可拖曳平移、雙指／滾輪縮放
   const Q2 = new URLSearchParams(location.search);
   const CAM = {
-    yaw: (Number(Q2.get('yaw') ?? 0) * Math.PI) / 180, elev: (Number(Q2.get('elev') ?? 42) * Math.PI) / 180, dist: 40,
-    x: 0, z: 0.2, zoom: 1, base: 12, aspect: 1, manual: false, tx: 0, tz: 0.2, tzoom: 1,
+    yaw: (Number(Q2.get('yaw') ?? 45) * Math.PI) / 180, elev: (Number(Q2.get('elev') ?? 42) * Math.PI) / 180, dist: 40,
+    x: 0, z: 0, zoom: 1, base: 12, aspect: 1, manual: false, tx: 0, tz: 0, tzoom: 1,
   };
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 90);
   const cd = new THREE.Vector3(), cr = new THREE.Vector3(), cu = new THREE.Vector3(), ct = new THREE.Vector3();
   const BOARD_W = FIELD_W + 0.7, BOARD_D = FIELD_H + 0.7;
+  // 取景：只框住「會用到的範圍」（小路、塔位、橘子樹），斜 45° 時空的台座角落可以裁掉，畫面上的卡皮才夠大
+  const home = { x: 0, z: 0 };
   function fitBase(aspect: number) {
-    const c = Math.abs(Math.cos(CAM.yaw)), s = Math.abs(Math.sin(CAM.yaw));
-    const wideX = BOARD_W * c + BOARD_D * s, wideZ = BOARD_W * s + BOARD_D * c;
-    return Math.max(wideX / aspect, wideZ * Math.sin(CAM.elev) + 1.4) * 1.02;
+    const e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
+    const pts: THREE.Vector3[] = [...terrain.slots, terrain.tree.position.clone()];
+    for (const [x, y] of sim.map.path) if (y >= 0) pts.push(toWorld(x, y));
+    let u0 = 1e9, u1 = -1e9, g0 = 1e9, g1 = -1e9;
+    for (const p of pts) { const u = p.x * cy - p.z * sy, g = p.x * sy + p.z * cy; u0 = Math.min(u0, u); u1 = Math.max(u1, u); g0 = Math.min(g0, g); g1 = Math.max(g1, g); }
+    const M = 0.95, se = Math.sin(e);
+    // 畫面中心：u 方向取中點；地面前後方向取中點，再往遠處挪一點留給塔的高度
+    const um = (u0 + u1) / 2, gm = (g0 + g1) / 2 - 0.35;
+    home.x = cy * um + sy * gm; home.z = -sy * um + cy * gm;
+    return Math.max((u1 - u0 + M * 2) / aspect, (g1 - g0) * se + M * 2 + 1.1);
   }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -70,6 +79,7 @@ export function startGame() {
     renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px';
     post.resize(w, h);
     CAM.aspect = w / h; CAM.base = fitBase(CAM.aspect);
+    if (!CAM.manual) { CAM.tx = CAM.x = home.x; CAM.tz = CAM.z = home.z; }
   }
   addEventListener('resize', resize);
   resize();
@@ -97,16 +107,14 @@ export function startGame() {
     return ray.ray.intersectPlane(ground, out);
   }
   const clampCam = () => {
-    const lx = BOARD_W / 2, lz = BOARD_D / 2;
-    CAM.tzoom = Math.min(3.2, Math.max(1, CAM.tzoom));
-    const k = 1 - 1 / CAM.tzoom; // 放越大，可平移的範圍越大
-    CAM.tx = Math.max(-lx * k, Math.min(lx * k, CAM.tx));
-    CAM.tz = Math.max(-lz * k + 0.2, Math.min(lz * k + 0.2, CAM.tz));
+    CAM.tzoom = Math.min(3.2, Math.max(0.7, CAM.tzoom));
+    CAM.tx = Math.max(-BOARD_W / 2, Math.min(BOARD_W / 2, CAM.tx));
+    CAM.tz = Math.max(-BOARD_D / 2, Math.min(BOARD_D / 2, CAM.tz));
   };
   function zoomAt(f: number, clientX: number, clientY: number) {
     CAM.manual = true;
     const before = groundAt(clientX, clientY);
-    const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.2, Math.max(1, z0 * f));
+    const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.2, Math.max(0.7, z0 * f));
     CAM.zoom = CAM.tzoom; CAM.x = CAM.tx; CAM.z = CAM.tz; applyCamera(0, 0);
     const after = groundAt(clientX, clientY);
     if (before && after) { CAM.tx += before.x - after.x; CAM.tz += before.z - after.z; }
@@ -119,7 +127,7 @@ export function startGame() {
     CAM.tx -= cy * du - sy * dv; CAM.tz -= -sy * du - cy * dv;
     clampCam(); CAM.x = CAM.tx; CAM.z = CAM.tz;
   }
-  function resetCam() { CAM.manual = false; CAM.tx = 0; CAM.tz = 0.2; CAM.tzoom = 1; }
+  function resetCam() { CAM.manual = false; CAM.tx = home.x; CAM.tz = home.z; CAM.tzoom = 1; }
 
   // 手勢：點一下＝選塔位；拖曳＝平移；雙指＝縮放；滾輪＝縮放；點兩下＝回到全圖
   const ptrs = new Map<number, { x: number; y: number; x0: number; y0: number }>();
@@ -173,6 +181,7 @@ export function startGame() {
     scene.remove(terrain.root); terrain = new Terrain(sim.map, sim.level); scene.add(terrain.root);
     (scene.background as THREE.Color).setHex(terrain.biome.sky);
     actors = new Actors(scene, fx, terrain); wireActors();
+    CAM.base = fitBase(CAM.aspect); resetCam();
     ui.selected = null;
   };
 
@@ -189,6 +198,7 @@ export function startGame() {
       scene.remove(terrain.root);
       terrain = new Terrain(sim.map, sim.level); terrain.hideAll(); scene.add(terrain.root);
       actors.terrain = terrain;
+      CAM.base = fitBase(CAM.aspect); resetCam();
       ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}`);
     }
     const sky = scene.background as THREE.Color, wantSky = new THREE.Color(terrain.biome.sky);
