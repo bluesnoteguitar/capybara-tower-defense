@@ -4,7 +4,11 @@ export type SoundName =
   | 'spray'
   | 'sprinkle'
   | 'blast'
+  | 'lob'
   | 'splash'
+  | 'chain'
+  | 'strike'
+  | 'soldierDie'
   | 'clean'
   | 'coin'
   | 'hurt'
@@ -197,14 +201,64 @@ const SFX: Record<SoundName, (dest: AudioNode, t: number) => void> = {
     ad(n.gain, t, 0.36, 0.004, 0.28);
   },
 
-  // 水滴命中：短促水花濺射
+  // 水滴／水球落地：短促水花啪聲
   splash(dest, t) {
     const k = rr(0.85, 1.2);
     const n = gn(dest);
-    const bp = flt(n, 'bandpass', 2600 * k, 1.5);
-    noi(t, 0.07, bp);
-    sw(bp.frequency, t, 1800 * k, 3600 * k, 0.05);
-    ad(n.gain, t, 0.18, 0.002, 0.055);
+    const bp = flt(n, 'bandpass', 2400 * k, 1.4);
+    noi(t, 0.11, bp);
+    sw(bp.frequency, t, 2800 * k, 900 * k, 0.09);
+    ad(n.gain, t, 0.28, 0.002, 0.09);
+    const g = gn(dest);
+    const o = osc('sine', 240 * k, t, 0.07, g);
+    sw(o.frequency, t, 260 * k, 110 * k, 0.06);
+    ad(g.gain, t, 0.2, 0.002, 0.055);
+  },
+
+  // 水球砲拋射：「咻」的氣流上揚再下降
+  lob(dest, t) {
+    const k = rr(0.92, 1.08);
+    const n = gn(dest);
+    const bp = flt(n, 'bandpass', 900 * k, 2.2);
+    noi(t, 0.24, bp);
+    sw(bp.frequency, t, 550 * k, 1800 * k, 0.14);
+    ad(n.gain, t, 0.24, 0.02, 0.2);
+    const g = gn(dest);
+    const o = osc('sine', 340 * k, t, 0.2, g);
+    sw(o.frequency, t, 280 * k, 640 * k, 0.16);
+    ad(g.gain, t, 0.14, 0.015, 0.16);
+  },
+
+  // 泡泡塔連鎖：啵啵連響
+  chain(dest, t) {
+    const base = rr(520, 680);
+    for (let i = 0; i < 4; i++) {
+      const ti = t + i * 0.045;
+      const f = base * (1 + i * 0.18) * rr(0.96, 1.04);
+      const g = gn(dest);
+      const o = osc('sine', f, ti, 0.075, g);
+      sw(o.frequency, ti, f * 0.75, f * 1.45, 0.055);
+      ad(g.gain, ti, 0.18 * (1 - i * 0.15), 0.003, 0.055);
+    }
+  },
+
+  // 勇士揮刷：刷刷聲
+  strike(dest, t) {
+    const k = rr(0.9, 1.15);
+    const n = gn(dest);
+    const bp = flt(n, 'bandpass', 3000 * k, 1.6);
+    noi(t, 0.09, bp);
+    sw(bp.frequency, t, 1900 * k, 4200 * k, 0.06);
+    ad(n.gain, t, 0.2, 0.004, 0.07);
+  },
+
+  // 勇士累倒：「嗚」的下降嘆息
+  soldierDie(dest, t) {
+    const k = rr(0.92, 1.08);
+    const g = gn(dest);
+    const o = osc('triangle', 380 * k, t, 0.34, g);
+    sw(o.frequency, t, 420 * k, 175 * k, 0.3);
+    ad(g.gain, t, 0.24, 0.02, 0.3);
   },
 
   // 洗乾淨：可愛上揚的三音小晶鈴
