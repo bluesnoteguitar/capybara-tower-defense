@@ -87,8 +87,8 @@ export class Post {
   setDof(cam: THREE.OrthographicCamera, focus: number, strength: number) {
     const range = cam.far - cam.near, u = this.mat.uniforms;
     u.uMode.value = 1;
-    u.uDof.value.set((focus - cam.near) / range, 1.2 / range, 6.0 / range, strength);
-    u.uNear.value.set(1.6 / range, 5.0 / range);
+    u.uDof.value.set((focus - cam.near) / range, 0.7 / range, 4.5 / range, strength);
+    u.uNear.value.set(1.0 / range, 4.0 / range);
   }
 
   resize(w: number, h: number) {

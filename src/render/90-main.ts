@@ -71,7 +71,9 @@ export function startGame() {
     // 畫面中心：u 方向取中點；地面前後方向取中點，再往遠處挪一點留給塔的高度
     const um = (u0 + u1) / 2, gm = (g0 + g1) / 2 - 0.35;
     home.x = cy * um + sy * gm; home.z = -sy * um + cy * gm;
-    return Math.max((u1 - u0 + M * 2) / aspect, (g1 - g0) * se + M * 2 + 1.1);
+    // 頂部數字與下方按鈕各佔約 70 像素，地圖要塞在中間那段
+    const free = Math.max(0.5, (stage.clientHeight - 140) / stage.clientHeight);
+    return Math.max((u1 - u0 + M * 2) / aspect, ((g1 - g0) * se + M * 2 + 1.1) / free);
   }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -95,7 +97,7 @@ export function startGame() {
     cam.left = (-vh * CAM.aspect) / 2; cam.right = (vh * CAM.aspect) / 2; cam.top = vh / 2; cam.bottom = -vh / 2;
     cam.position.copy(ct).addScaledVector(cd, CAM.dist); cam.up.set(0, 1, 0); cam.lookAt(ct);
     cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
-    post.setDof(cam, CAM.dist, 1.8 + (CAM.zoom - 1) * 1.6);
+    post.setDof(cam, CAM.dist, Math.max(2.2, 3.4 + (CAM.zoom - 1) * 2.2));
   }
 
   // 螢幕點 → 地面座標
@@ -107,14 +109,14 @@ export function startGame() {
     return ray.ray.intersectPlane(ground, out);
   }
   const clampCam = () => {
-    CAM.tzoom = Math.min(3.2, Math.max(0.7, CAM.tzoom));
+    CAM.tzoom = Math.min(3.2, Math.max(0.6, CAM.tzoom));
     CAM.tx = Math.max(-BOARD_W / 2, Math.min(BOARD_W / 2, CAM.tx));
     CAM.tz = Math.max(-BOARD_D / 2, Math.min(BOARD_D / 2, CAM.tz));
   };
   function zoomAt(f: number, clientX: number, clientY: number) {
     CAM.manual = true;
     const before = groundAt(clientX, clientY);
-    const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.2, Math.max(0.7, z0 * f));
+    const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.2, Math.max(0.6, z0 * f));
     CAM.zoom = CAM.tzoom; CAM.x = CAM.tx; CAM.z = CAM.tz; applyCamera(0, 0);
     const after = groundAt(clientX, clientY);
     if (before && after) { CAM.tx += before.x - after.x; CAM.tz += before.z - after.z; }
@@ -159,8 +161,10 @@ export function startGame() {
       else {
         lastTap = now;
         if (sim.phase === 'build' || sim.phase === 'wave') {
-          const hit = groundAt(e.clientX, e.clientY);
-          if (hit) { const slot = terrain.nearestSlot(hit, 0.85); ui.select(slot >= 0 ? slot : null); }
+          // 塔位在高低不同的土丘上，用「螢幕距離」找最近的石台才準
+          let best = -1, bd = 46;
+          terrain.slots.forEach((p, i) => { const [sx, sy] = toScreen(p.clone().setY(terrain.slotTop[i])); const d = Math.hypot(sx - e.clientX, sy - e.clientY); if (d < bd) { bd = d; best = i; } });
+          ui.select(best >= 0 ? best : null);
         }
       }
     }
@@ -171,6 +175,7 @@ export function startGame() {
   el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
   ui.onResetView = resetCam;
+  ui.slotScreen = i => toScreen(terrain.slots[i].clone().setY(terrain.slotTop[i]));
 
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam), r = renderer.domElement.getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
   const wireActors = () => { actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
@@ -214,17 +219,33 @@ export function startGame() {
     selRing.visible = rangeRing.visible = false;
     if (sel != null) {
       const p = terrain.slots[sel];
-      selRing.visible = true; selRing.position.set(p.x, 0.12, p.z);
+      selRing.visible = true; selRing.position.set(p.x, terrain.slotTop[sel] + 0.01, p.z);
       selRing.scale.setScalar(1 + Math.sin(now / 200) * 0.04);
       const t = sim.towerAt(sel);
-      if (t) { const r = sim.towerStats(t).range / 80; rangeRing.visible = true; rangeRing.position.set(p.x, 0.11, p.z); rangeRing.scale.setScalar(r); }
+      if (t) { const r = sim.towerStats(t).range / 80; rangeRing.visible = true; rangeRing.position.set(p.x, terrain.slotTop[sel] + 0.005, p.z); rangeRing.scale.setScalar(r); }
     }
 
-    // 轉場時自動拉回全圖（Cinderwatch：away 時取消手動視角）
-    if (sim.phase === 'clear' || sim.phase === 'crumble' || sim.phase === 'rise') resetCam();
-    CAM.x = damp(CAM.x, CAM.tx, CAM.manual ? 30 : 4, dt || 0.016);
-    CAM.z = damp(CAM.z, CAM.tz, CAM.manual ? 30 : 4, dt || 0.016);
-    CAM.zoom = damp(CAM.zoom, CAM.tzoom, CAM.manual ? 30 : 4, dt || 0.016);
+    // 鏡頭跟著戰況（Cinderwatch updateCamera）：怪越接近終點權重越高、Boss ×16；
+    // Boss 在場拉近到 1.14 倍；換地圖時拉遠到 0.62 倍看整塊台座碎裂；手動操作後就不自動跟
+    const away = sim.phase === 'clear' || sim.phase === 'crumble' || sim.phase === 'rise';
+    if (away) CAM.manual = false;
+    const rdt = (dtMs / 1000) || 0.016;
+    if (!CAM.manual) {
+      let wx = home.x * 7, wz = home.z * 7, ws = 7, boss = false;
+      if (sim.phase === 'wave') for (const e of sim.enemies) {
+        let w = 1 + 2.5 * Math.min(1, e.dist / sim.pathLength);
+        if (e.boss) { w *= 16; boss = true; }
+        const p = toWorld(e.x, Math.max(0, e.y)); wx += p.x * w; wz += p.z * w; ws += w;
+      }
+      let fx = wx / ws - home.x, fz = wz / ws - home.z;
+      const l = Math.hypot(fx, fz), lim = 2.2; if (l > lim) { fx *= lim / l; fz *= lim / l; }
+      CAM.tx = away ? 0 : home.x + fx; CAM.tz = away ? 0 : home.z + fz;
+      CAM.tzoom = away ? 0.62 : boss ? 1.14 : 1;
+    }
+    const pr = CAM.manual ? 30 : 0.9, zr = CAM.manual ? 30 : CAM.tzoom < CAM.zoom ? 1.1 : 0.7;
+    CAM.x = damp(CAM.x, CAM.tx, pr, rdt);
+    CAM.z = damp(CAM.z, CAM.tz, pr, rdt);
+    CAM.zoom = damp(CAM.zoom, CAM.tzoom, zr, rdt);
     applyCamera((Math.random() - 0.5) * actors.shake * 0.22, (Math.random() - 0.5) * actors.shake * 0.22);
 
     post.render(scene, cam);

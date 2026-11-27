@@ -18,6 +18,7 @@ export const BIOMES: Biome[] = [
 ];
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+const smooth01 = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 interface Piece { mesh: THREE.Mesh; cx: number; cz: number; delay: number; spin: THREE.Vector3; dusted: boolean; kind: 'chunk' | 'struct' }
 const COLS = 4, ROWS = 5;
 
@@ -52,7 +53,22 @@ export class Terrain {
     // 戰場切成 4×5 塊，每塊是一個獨立網格：碎裂時一塊一塊掉落
     const soups: Soup[] = [];
     // 地面高度與顏色都用「世界座標」的雜訊算：相鄰兩塊在共用邊上算出同樣的值，接縫看不出來
-    const groundH = (x: number, z: number) => (fbm2(x * 0.55 + 3, z * 0.55 + 9) - 0.5) * 0.07;
+    // 高低起伏：遠離小路的地方長出丘陵；小路壓平並略低；塔位是平頂小土丘；橘子樹周圍壓平
+    const tw = toWorld(map.tree.x, map.tree.y);
+    const raw = (x: number, z: number) => {
+      const hill = fbm2(x * 0.3 + 5, z * 0.3 + 1, 3);
+      return Math.max(0, hill - 0.38) * 1.9 + (fbm2(x * 0.55 + 3, z * 0.55 + 9) - 0.5) * 0.08;
+    };
+    const slotH = this.slots.map(p => Math.max(0.16, Math.min(0.85, raw(p.x, p.z))));
+    const groundH = this.heightAt = (x: number, z: number) => {
+      const k = smooth01((distToPath(x, z, pts) - 0.48) / 1.0);
+      let h = raw(x, z) * k - 0.04 * (1 - k);
+      this.slots.forEach((p, i) => { const w = smooth01((0.66 - Math.hypot(p.x - x, p.z - z)) / 0.2); if (w > 0) h += (slotH[i] - h) * w; });
+      const wt = smooth01((0.95 - Math.hypot(tw.x - x, tw.z + 0.15 - z)) / 0.35);
+      if (wt > 0) h += (0.02 - h) * wt;
+      return h;
+    };
+    this.slotTop = slotH.map(h => h + 0.12);
     const groundC = (x: number, z: number): RGB => {
       const n = fbm2(x * 0.42, z * 0.42, 5), m = fbm2(x * 1.7, z * 1.7, 11);
       const c = n < 0.45 ? mixC(B.grassD, B.grass, n / 0.45) : mixC(B.grass, B.grassL, (n - 0.45) / 0.55);
@@ -75,6 +91,17 @@ export class Terrain {
           for (const v of t) { pos.push(...q[v]); col.push(...c); }
         }
       }
+      // 台座外緣：從地面邊緣往下補一道土牆，起伏的地面才不會懸空
+      const wall = (xa: number, za: number, xb: number, zb: number) => {
+        const ha = groundH(xa, za), hb = groundH(xb, zb), A = [xa - cx, ha, za - cz], Bv = [xb - cx, hb, zb - cz], C = [xb - cx, -0.6, zb - cz], D = [xa - cx, -0.6, za - cz];
+        const c = mixC(COL.pathD, COL.mudL, 0.3);
+        for (const t of [[A, D, C], [A, C, Bv], [A, C, D], [A, Bv, C]]) for (const v of t) { pos.push(...v); col.push(...c); }
+      };
+      const seg = 0.3;
+      if (i === 0) for (let z = z0; z < z0 + cd - 1e-6; z += seg) wall(x0, z, x0, Math.min(z0 + cd, z + seg));
+      if (i === COLS - 1) for (let z = z0; z < z0 + cd - 1e-6; z += seg) wall(x0 + cw, z, x0 + cw, Math.min(z0 + cd, z + seg));
+      if (j === 0) for (let x = x0; x < x0 + cw - 1e-6; x += seg) wall(x, z0, Math.min(x0 + cw, x + seg), z0);
+      if (j === ROWS - 1) for (let x = x0; x < x0 + cw - 1e-6; x += seg) wall(x, z0 + cd, Math.min(x0 + cw, x + seg), z0 + cd);
       S.raw(new Float32Array(pos), new Float32Array(col));
       // 土層側面：跟地塊同寬，相鄰兩塊的側面貼齊，台座外緣看不出縫
       S.box(cw, 0.9, cd, 0, -0.47, 0, COL.pathD, { jit: 0 });
@@ -85,7 +112,7 @@ export class Terrain {
     const idx = (x: number, z: number) => clamp(Math.floor((z + hh) / this.chunkD), 0, ROWS - 1) * COLS + clamp(Math.floor((x + hw) / this.chunkW), 0, COLS - 1);
     const center = (k: number) => [-hw + ((k % COLS) + 0.5) * this.chunkW, -hh + (Math.floor(k / COLS) + 0.5) * this.chunkD];
     /** 把東西放到它所在的那一塊（座標轉成那塊的區域座標） */
-    const put = (x: number, z: number) => { const k = idx(x, z), [cx, cz] = center(k); return { S: soups[k], x: x - cx, z: z - cz }; };
+    const put = (x: number, z: number) => { const k = idx(x, z), [cx, cz] = center(k); return { S: soups[k], x: x - cx, z: z - cz, h: groundH(x, z) }; };
 
     // 石板小路
     for (let i = 0; i < pts.length - 1; i++) {
@@ -95,18 +122,18 @@ export class Terrain {
         const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
         if (z < -hh) continue;
         const q = put(x, z);
-        q.S.box(0.82, 0.06, 0.32, q.x + rng.range(-0.03, 0.03), 0.045, q.z, rng() < 0.3 ? COL.pathD : COL.path, { r: [0, ang + rng.range(-0.08, 0.08), 0], jit: 0.07 });
+        q.S.box(0.82, 0.06, 0.32, q.x + rng.range(-0.03, 0.03), 0.045 + q.h, q.z, rng() < 0.3 ? COL.pathD : COL.path, { r: [0, ang + rng.range(-0.08, 0.08), 0], jit: 0.07 });
         for (const side of [-1, 1]) if (rng() < 0.35) {
           const ox = Math.cos(ang) * 0.5 * side, oz = -Math.sin(ang) * 0.5 * side, r = put(x + ox, z + oz);
-          r.S.sph(rng.range(0.04, 0.08), r.x, 0.03, r.z, COL.stone, { s: [1.3, 0.6, 1], w: 5, h: 3, jit: 0.1 });
+          r.S.sph(rng.range(0.04, 0.08), r.x, 0.03 + r.h, r.z, COL.stone, { s: [1.3, 0.6, 1], w: 5, h: 3, jit: 0.1 });
         }
       }
     }
     // 塔位
     for (const p of this.slots) {
       const q = put(p.x, p.z);
-      q.S.cyl(0.48, 0.52, 0.1, q.x, 0.06, q.z, COL.stone, { n: 12, jit: 0.06 });
-      q.S.cyl(0.38, 0.38, 0.02, q.x, 0.115, q.z, mixC(COL.stone, COL.white, 0.25), { n: 12, jit: 0.04 });
+      q.S.cyl(0.48, 0.52, 0.1, q.x, 0.06 + q.h, q.z, COL.stone, { n: 12, jit: 0.06 });
+      q.S.cyl(0.38, 0.38, 0.02, q.x, 0.115 + q.h, q.z, mixC(COL.stone, COL.white, 0.25), { n: 12, jit: 0.04 });
     }
     // 裝飾（依地區調整花、泥坑、草叢的量）
     const free = (x: number, z: number, r: number) => distToPath(x, z, pts) > 0.55 + r && this.slots.every(p => Math.hypot(p.x - x, p.z - z) > 0.65 + r);
@@ -114,27 +141,27 @@ export class Terrain {
       const x = rng.range(-hw + 0.2, hw - 0.2), z = rng.range(-hh + 0.2, hh - 0.2);
       if (!free(x, z, 0)) continue;
       const q = put(x, z);
-      if (i % 3 === 0 && rng() < B.flowers) { q.S.sph(0.055, q.x, 0.07, q.z, rng() < 0.5 ? COL.flowerP : COL.flowerY, { w: 5, h: 3 }); q.S.cyl(0.012, 0.012, 0.07, q.x, 0.03, q.z, COL.leaf, { n: 4 }); }
-      else q.S.cone(0.045, rng.range(0.1, 0.2), q.x, 0.05, q.z, rng() < 0.5 ? B.grassD : B.grassL, { n: 4 });
+      if (i % 3 === 0 && rng() < B.flowers) { q.S.sph(0.055, q.x, 0.07 + q.h, q.z, rng() < 0.5 ? COL.flowerP : COL.flowerY, { w: 5, h: 3 }); q.S.cyl(0.012, 0.012, 0.07, q.x, 0.03 + q.h, q.z, COL.leaf, { n: 4 }); }
+      else q.S.cone(0.045, rng.range(0.1, 0.2), q.x, 0.05 + q.h, q.z, rng() < 0.5 ? B.grassD : B.grassL, { n: 4 });
     }
     for (let i = 0; i < B.puddles; i++) {
       const x = rng.range(-hw + 0.4, hw - 0.4), z = rng.range(-hh + 0.4, hh - 0.4);
       if (!free(x, z, 0.25)) continue;
       const q = put(x, z), r = rng.range(0.22, 0.42);
-      q.S.cyl(r, r, 0.03, q.x, 0.03, q.z, COL.mud, { n: 9, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
-      q.S.cyl(r * 0.6, r * 0.6, 0.03, q.x + 0.04, 0.04, q.z, COL.mudL, { n: 8, jit: 0.06 });
+      q.S.cyl(r, r, 0.03, q.x, 0.03 + q.h, q.z, COL.mud, { n: 9, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
+      q.S.cyl(r * 0.6, r * 0.6, 0.03, q.x + 0.04, 0.04 + q.h, q.z, COL.mudL, { n: 8, jit: 0.06 });
     }
     for (let i = 0; i < 26 * B.bushes; i++) {
       const x = rng() < 0.5 ? rng.range(-hw + 0.3, -hw + 0.9) : rng.range(hw - 0.9, hw - 0.3);
       const z = rng.range(-hh + 0.5, hh - 0.5);
       if (!free(x, z, 0.3)) continue;
-      for (let k = 0; k < 3; k++) { const q = put(x, z); q.S.sph(rng.range(0.18, 0.3), q.x + rng.range(-0.2, 0.2), rng.range(0.15, 0.26), q.z + rng.range(-0.2, 0.2), k % 2 ? COL.leafL : COL.leaf, { w: 7, h: 5, jit: 0.08 }); }
+      for (let k = 0; k < 3; k++) { const q = put(x, z); q.S.sph(rng.range(0.18, 0.3), q.x + rng.range(-0.2, 0.2), rng.range(0.15, 0.26) + q.h, q.z + rng.range(-0.2, 0.2), k % 2 ? COL.leafL : COL.leaf, { w: 7, h: 5, jit: 0.08 }); }
     }
     for (let i = 0; i < 18; i++) {
       const x = rng.range(-hw + 0.3, hw - 0.3), z = rng.range(-hh + 0.3, hh - 0.3);
       if (!free(x, z, 0.1)) continue;
       const q = put(x, z);
-      q.S.sph(rng.range(0.08, 0.17), q.x, 0.05, q.z, COL.stone, { s: [1.3, 0.6, 1], w: 6, h: 4, jit: 0.1 });
+      q.S.sph(rng.range(0.08, 0.17), q.x, 0.05 + q.h, q.z, COL.stone, { s: [1.3, 0.6, 1], w: 6, h: 4, jit: 0.1 });
     }
     soups.forEach((S, k) => {
       const m = new THREE.Mesh(S.build(), mat); m.castShadow = true; m.receiveShadow = true;
@@ -146,7 +173,7 @@ export class Terrain {
 
     // 橘子樹：13 顆橘子＝生命值（結構物：重組時從天上落下）
     const t = toWorld(map.tree.x, map.tree.y);
-    this.tree.position.set(t.x, 0, t.z + 0.15);
+    this.tree.position.set(t.x, groundH(t.x, t.z + 0.15), t.z + 0.15);
     const trunk = new THREE.Mesh((() => { const S = new Soup();
       S.cyl(0.13, 0.19, 0.9, 0, 0.45, 0, COL.woodD, { n: 7 });
       for (let k = 0; k < 6; k++) S.sph(rng.range(0.38, 0.5), rng.range(-0.35, 0.35), rng.range(1.05, 1.4), rng.range(-0.3, 0.3), k % 2 ? COL.leaf : COL.leafL, { w: 8, h: 6, jit: 0.08 });
@@ -165,6 +192,10 @@ export class Terrain {
     this.treeHome = this.tree.position.clone();
   }
   private treeHome: THREE.Vector3;
+  /** 地面高度（世界座標） */
+  heightAt: (x: number, z: number) => number = () => 0;
+  /** 每個塔位石台頂面的高度 */
+  slotTop: number[] = [];
 
   /** 剩幾顆橘子就顯示幾顆；被撞時搖晃 */
   update(oranges: number, dt: number) {
@@ -189,7 +220,7 @@ export class Terrain {
     }
     // 橘子樹跟著它腳下那一塊一起掉
     const base = this.pieces.reduce((a, b) => Math.hypot(b.cx - this.treeHome.x, b.cz - this.treeHome.z) < Math.hypot(a.cx - this.treeHome.x, a.cz - this.treeHome.z) ? b : a);
-    this.tree.position.set(this.treeHome.x, base.mesh.position.y, this.treeHome.z);
+    this.tree.position.set(this.treeHome.x, this.treeHome.y + base.mesh.position.y, this.treeHome.z);
     this.tree.rotation.copy(base.mesh.rotation);
     return started;
   }
@@ -208,7 +239,7 @@ export class Terrain {
     }
     const tu = clamp((t - 2.2) / 0.55, 0, 1);
     this.tree.visible = t >= 2.2;
-    this.tree.position.set(this.treeHome.x, 10 * (1 - tu * tu), this.treeHome.z);
+    this.tree.position.set(this.treeHome.x, this.treeHome.y + 10 * (1 - tu * tu), this.treeHome.z);
     this.tree.rotation.set(0, 0, 0);
     if (tu >= 1 && !(this.tree as any).landed) { (this.tree as any).landed = true; landed++; this.dust(fx, this.treeHome.x, this.treeHome.z, 18); }
     return landed;

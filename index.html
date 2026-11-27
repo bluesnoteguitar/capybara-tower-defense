@@ -7,58 +7,69 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;800&display=swap" rel="stylesheet" />
 <style>
-/* VOICE 輕鬆可愛的桌上微縮模型遊戲
-   IDEA 草地台座上的玩具戰場，介面像糖果按鈕
-   PICTURE 3D 戰場本身，佔頂列與操作區之間的全部空間
-   COLOUR 天空淺藍底、深綠墨色、橘子橘強調、水藍輔助
-   TYPE Noto Sans TC 粗體 */
-:root{--sky:#cdeeff;--ink:#21402a;--orange:#ff9800;--water:#1d7fd1;--card:rgba(255,255,255,.92);--top:52px;--bot:188px}
+/* VOICE 輕鬆可愛的桌上微縮模型遊戲，介面退到後面
+   IDEA 照 Cinderwatch：沒有底條，字直接疊在畫面上；選單從塔位冒出來
+   PICTURE 3D 戰場佔滿整個螢幕
+   COLOUR 畫面本身的天空藍與草綠；介面只用深綠半透明小底板＋白字、橘子橘強調
+   TYPE Noto Sans TC 粗體，白字深色描邊 */
+:root{--ink:#21402a;--plate:rgba(18,34,22,.78);--edge:rgba(255,255,255,.22);--orange:#ff9800;--water:#9ad8ff}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--sky);color:var(--ink);font:500 15px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
-#stage{position:fixed;left:0;right:0;top:var(--top);bottom:var(--bot)}
+html,body{margin:0;height:100%;background:#cdeeff;color:#fff;font:500 15px/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0}
 canvas{display:block;image-rendering:pixelated}
-#hud{position:fixed;top:0;left:0;right:0;height:var(--top);padding:max(8px,env(safe-area-inset-top)) 12px 6px;display:flex;align-items:center;gap:14px;font-size:16px;background:var(--ink);color:#fff;white-space:nowrap}
+.out{text-shadow:0 2px 0 rgba(10,24,14,.75),0 0 6px rgba(10,24,14,.55)}
+#hud{position:fixed;top:0;left:0;right:0;padding:max(10px,env(safe-area-inset-top)) 12px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:3;text-shadow:0 2px 0 rgba(10,24,14,.75),0 0 6px rgba(10,24,14,.6)}
 #hud b{font-weight:800;font-variant-numeric:tabular-nums}
-#hud .coin{margin-left:auto;color:#9ad8ff}
-#hud .hp{color:#ffd08a}
-#hud .view{flex:0 0 40px;min-height:36px;padding:0;font-size:18px;border-width:2px;box-shadow:0 2px 0 #0d1f12}
-#panel{position:fixed;left:0;right:0;bottom:0;height:var(--bot);padding:10px 10px max(10px,env(safe-area-inset-bottom));display:flex;gap:10px;background:var(--ink);color:#fff}
-#panel .main{flex:1;display:flex;flex-direction:column;gap:6px}
-#panel .side{width:128px;display:flex;flex-direction:column;gap:8px}
-.tip{margin:0;font-size:16px}.sub{margin:0;font-size:13px;opacity:.78}
-.row{display:flex;gap:8px;flex:1}
-button{font:800 15px "Noto Sans TC",sans-serif;color:var(--ink);background:var(--card);border:3px solid #0d1f12;border-radius:14px;min-height:48px;padding:6px 8px;box-shadow:0 4px 0 #0d1f12;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:1}
-button small{font-weight:500;font-size:13px}
-button:active{transform:translateY(3px);box-shadow:0 1px 0 #0d1f12}
-button[disabled]{opacity:.45;cursor:default;transform:none}
-button:focus-visible{outline:3px solid #9ad8ff;outline-offset:2px}
-.go{background:var(--orange);color:#fff}
-.t-watergun{background:#d6ecff}.t-sprinkler{background:#d9f2dc}.t-cannon{background:#e6dcff}
-.up{background:#d9f2dc}.sell{background:#e9e4dc;flex:0 0 84px}
-#overlay{position:fixed;inset:0;background:rgba(13,31,18,.72);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+.hl b{font-size:26px;line-height:1.05;display:block}.hl b small{font-size:16px;opacity:.85}
+.hl span{font-size:13px;opacity:.92}
+.hr{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.hr .coin{font-size:26px;line-height:1.05;color:#d9f1ff}.hr .hp{font-size:15px;color:#ffe0b0}
+.icons{display:flex;gap:6px;margin-top:4px;pointer-events:auto}
+button{font:800 15px "Noto Sans TC",sans-serif;color:#fff;background:var(--plate);border:2px solid var(--edge);border-radius:14px;min-height:44px;padding:4px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+button small{font-weight:500;font-size:12px;opacity:.9}
+button:active{transform:translateY(2px)}
+button[disabled]{opacity:.42;cursor:default;transform:none}
+button:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+.ic{width:44px;padding:0;font-size:15px;text-shadow:none}
+#menu{position:fixed;left:0;top:0;z-index:4;background:var(--plate);border:2px solid var(--edge);border-radius:16px;padding:8px;box-shadow:0 6px 18px rgba(0,0,0,.25);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);will-change:transform}
+#menu[hidden]{display:none}
+#menu .row{display:flex;gap:6px}
+#menu button{width:64px;background:rgba(255,255,255,.1)}
+#menu .t-watergun{border-color:#7cc4ff}#menu .t-sprinkler{border-color:#8fdc9a}#menu .t-cannon{border-color:#c2a8ff}
+#menu .up{border-color:#8fdc9a}#menu .sell{width:56px}
+#menu .ti{margin:0 2px 6px;font-size:14px;white-space:nowrap}#menu .ti span{display:block;font-size:12px;opacity:.85}
+#dock{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:3}
+#dock > *{pointer-events:auto}
+#dock .go{background:var(--orange);border-color:#ffd08a;min-width:168px;min-height:52px;font-size:18px;border-radius:999px;box-shadow:0 4px 0 #b86400}
+#dock .pill{background:var(--plate);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;border:2px solid var(--edge)}
+#hint{position:fixed;left:0;right:0;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 62px);text-align:center;font-size:13px;pointer-events:none;z-index:2;transition:opacity .6s;text-shadow:0 2px 0 rgba(10,24,14,.75),0 0 6px rgba(10,24,14,.6)}
+#hint.gone{opacity:0}
+#overlay{position:fixed;inset:0;background:rgba(13,31,18,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
 #overlay[hidden]{display:none}
-.box{width:min(420px,100%);display:flex;flex-direction:column;gap:12px;color:#fff;text-align:center}
-.box h2{margin:0;font-size:24px;line-height:1.2}
-.box p{margin:0}
-.card{min-height:104px;gap:4px;text-align:center}
+.box{width:min(420px,100%);display:flex;flex-direction:column;gap:12px;text-align:center}
+.box h2{margin:0;font-size:24px;line-height:1.2;text-shadow:0 2px 0 rgba(10,24,14,.75)}
+.box p{margin:0}.sub{font-size:13px;opacity:.85}
+.card{min-height:100px;gap:3px;color:var(--ink);text-shadow:none;background:rgba(255,255,255,.94);border-width:3px}
 .card b{font-size:20px}.card span{font-weight:500}
-.r-common{background:#eef1f4}.r-rare{background:#d6ecff;border-color:#1d7fd1}.r-epic{background:#efe1ff;border-color:#8e44e6}
-.reroll{flex:0 0 auto;align-self:center;min-width:180px}
+.r-common{border-color:#9aa5b1}.r-rare{border-color:#1d7fd1;background:#e3f2ff}.r-epic{border-color:#8e44e6;background:#f2e8ff}
+.box .go{background:var(--orange);border-color:#ffd08a;min-height:52px;font-size:18px}
+.reroll{align-self:center;min-width:180px}
 #floats{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
-.float{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:19px;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:5px #fff;animation:up 1s ease-out forwards}
-.f-coin{color:#1d7fd1}.f-hurt{color:#d32f2f}.f-info{color:#21402a}
-#banner{position:fixed;left:50%;top:calc(var(--top) + 18%);transform:translate(-50%,0);background:var(--card);border:3px solid #0d1f12;border-radius:16px;box-shadow:0 4px 0 #0d1f12;padding:10px 20px;font-weight:800;font-size:20px;white-space:nowrap;opacity:0;pointer-events:none;z-index:6}
+.float{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:19px;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:5px rgba(10,24,14,.8);animation:up 1s ease-out forwards}
+.f-coin{color:#bfe6ff}.f-hurt{color:#ff8a80}.f-info{color:#fff}
+#banner{position:fixed;left:50%;top:22%;transform:translate(-50%,0);font-weight:800;font-size:24px;white-space:nowrap;opacity:0;pointer-events:none;z-index:6;text-shadow:0 3px 0 rgba(10,24,14,.8),0 0 10px rgba(10,24,14,.6)}
 #banner.show{animation:ban 2.6s ease-out forwards}
 @keyframes ban{0%{opacity:0;transform:translate(-50%,12px)}12%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0}}
-#hud .lv{opacity:.85}
 @keyframes up{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-46px}}
-@media (prefers-reduced-motion:reduce){.float{animation-duration:.01s}button:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.float,#banner.show{animation-duration:.01s}button:active{transform:none}}
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <div id="hud"></div>
-<div id="panel"></div>
+<div id="menu" hidden></div>
+<div id="dock"></div>
+<p id="hint">點石台蓋塔・拖曳移動・雙指縮放・點兩下回全圖</p>
 <div id="overlay" hidden></div>
 <div id="floats"></div>
 <div id="banner"></div>
