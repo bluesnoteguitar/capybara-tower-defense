@@ -9,6 +9,8 @@ export type SoundName =
   | 'chain'
   | 'strike'
   | 'soldierDie'
+  | 'explode'
+  | 'split'
   | 'clean'
   | 'coin'
   | 'hurt'
@@ -259,6 +261,32 @@ const SFX: Record<SoundName, (dest: AudioNode, t: number) => void> = {
     const o = osc('triangle', 380 * k, t, 0.34, g);
     sw(o.frequency, t, 420 * k, 175 * k, 0.3);
     ad(g.gain, t, 0.24, 0.02, 0.3);
+  },
+
+  // 泥彈自爆：低沉泥漿爆裂聲
+  explode(dest, t) {
+    const k = rr(0.88, 1.1);
+    const g = gn(dest);
+    const o = osc('sine', 110 * k, t, 0.35, g);
+    sw(o.frequency, t, 120 * k, 36 * k, 0.28);
+    ad(g.gain, t, 0.55, 0.004, 0.3);
+    const n = gn(dest);
+    const lp = flt(n, 'lowpass', 1400 * k);
+    noi(t, 0.32, lp);
+    sw(lp.frequency, t, 1800 * k, 240 * k, 0.26);
+    ad(n.gain, t, 0.4, 0.003, 0.28);
+  },
+
+  // 卡皮媽媽分裂：小卡皮啵啵跳出
+  split(dest, t) {
+    for (let i = 0; i < 3; i++) {
+      const ti = t + i * 0.055;
+      const f = rr(520, 740) * (1 + i * 0.12);
+      const g = gn(dest);
+      const o = osc('sine', f, ti, 0.08, g);
+      sw(o.frequency, ti, f * 0.8, f * 1.4, 0.06);
+      ad(g.gain, ti, 0.18, 0.003, 0.06);
+    }
   },
 
   // 洗乾淨：可愛上揚的三音小晶鈴
