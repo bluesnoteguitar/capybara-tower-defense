@@ -5,7 +5,9 @@
 import { runGame } from '../src/logic/bot';
 import { defaultData } from '../src/logic/sim';
 
-const N = Number(process.argv[2] ?? 300);
+// --quick：內容開發期的「沒壞掉」檢查，60 局、寬鬆底線（約 40 秒）
+const QUICK = process.argv.includes('--quick');
+const N = QUICK ? 60 : Number(process.argv.find(a => /^\d+$/.test(a)) ?? 300);
 const off = { ...defaultData, waves: { ...defaultData.waves, press: { ...defaultData.waves.press, enabled: false } } };
 const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 const mark = (ok: boolean) => (ok ? '✅' : '❌');
@@ -27,5 +29,10 @@ function run(label: string, data: any, gate: { novice: [number, number]; expert:
   }
 }
 
-run('固定難度（基礎數值）', off, { novice: [50, 70], expert: 95 });
-if (defaultData.waves.press?.enabled) run('動態難度（實際遊玩）', defaultData, { novice: [60, 75], expert: 90, expertTime: 600 });
+if (QUICK) {
+  // 只確認沒有明顯壞掉：太難（新手幾乎全滅）或太簡單（新手幾乎全勝）、熟練打不過、一局太久
+  run('快速檢查（動態難度・寬鬆底線）', defaultData, { novice: [35, 90], expert: 85, expertTime: 720 });
+} else {
+  run('固定難度（基礎數值）', off, { novice: [50, 70], expert: 95 });
+  if (defaultData.waves.press?.enabled) run('動態難度（實際遊玩）', defaultData, { novice: [60, 75], expert: 90, expertTime: 600 });
+}
