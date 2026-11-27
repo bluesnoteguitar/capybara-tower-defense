@@ -13,6 +13,8 @@ export class UI {
   private panel = document.getElementById('panel')!;
   private overlay = document.getElementById('overlay')!;
   private floats = document.getElementById('floats')!;
+  private bannerEl = document.getElementById('banner')!;
+  private lastPhase = '';
   onRestart = () => {};
 
   constructor(private sim: () => Sim) {
@@ -43,7 +45,12 @@ export class UI {
 
   refresh() {
     const s = this.sim();
-    this.hud.innerHTML = `<span>第 <b>${Math.max(1, s.wave)}</b>/${s.totalWaves} 波</span><span class="hp">🍊 <b>${s.oranges}</b>/13</span>${s.shield ? `<span>🫧×${s.shield}</span>` : ''}<span class="coin">💧 <b>${s.coins}</b></span>`;
+    if (s.phase !== this.lastPhase) {
+      if (s.phase === 'clear') this.banner(`守住了！地圖 ${s.level + 1}/${s.totalLevels} 完成`);
+      if (s.phase === 'crumble') this.banner('地圖碎裂中…');
+      this.lastPhase = s.phase;
+    }
+    this.hud.innerHTML = `<span class="lv">地圖 <b>${s.level + 1}</b>/${s.totalLevels}</span><span>第 <b>${Math.max(1, s.wave)}</b>/${s.totalWaves} 波</span><span class="hp">🍊 <b>${s.oranges}</b>/13</span>${s.shield ? `<span>🫧×${s.shield}</span>` : ''}<span class="coin">💧 <b>${s.coins}</b></span>`;
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
     const key = [s.phase, s.coins, this.selected, sel?.level, sel?.id, this.speed, s.cardChoices.map(c => c.id).join(), s.rerollCost, s.wave].join('|');
     if (key === this.key) return;
@@ -51,6 +58,11 @@ export class UI {
     this.overlay.hidden = !(s.phase === 'card' || s.phase === 'won' || s.phase === 'lost');
     if (s.phase === 'card') return this.cards(s);
     if (s.phase === 'won' || s.phase === 'lost') return this.end(s);
+    if (s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise') {
+      this.selected = null;
+      this.panel.innerHTML = `<div class="main"><p class="tip"><b>🗺️ 換地圖中</b></p><p class="sub">塔會跟著地面一起掉落，造價全額退還成水滴幣。<br>下一張：${esc(s.phase === 'rise' ? s.levelName : s.d.levels.names[s.level + 1] ?? '')}</p></div>`;
+      return;
+    }
 
     const waveBtn = s.phase === 'build'
       ? `<button class="go" data-a="wave">下一波 ▶<small>第 ${s.wave + 1}/${s.totalWaves} 波</small></button>`
@@ -87,6 +99,11 @@ export class UI {
     this.overlay.innerHTML = `<div class="box"><h2>${won ? '🍊 守住橘子樹了！' : '🍂 橘子被撞光了…'}</h2>
       <p>到達第 ${s.wave} 波・剩餘 HP ${Math.ceil(s.hp)}<br>洗乾淨 ${s.stats.cleaned} 隻・漏掉 ${s.stats.leaked} 隻<br>抽到 ${Object.keys(s.pickedCards).length} 張卡</p>
       <button class="go" data-a="restart">再玩一次</button></div>`;
+  }
+
+  banner(text: string) {
+    const b = this.bannerEl;
+    b.textContent = text; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
   }
 
   float(x: number, y: number, text: string, kind: string) {

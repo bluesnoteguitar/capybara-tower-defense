@@ -8,7 +8,7 @@ export function noviceAct(sim: Sim, rnd: () => number) {
   if (sim.phase === 'card') { sim.pickCard(Math.floor(rnd() * sim.cardChoices.length)); return; }
   if (!sim.canAct()) return;
   for (let guard = 0; guard < 5; guard++) {
-    const empty = sim.d.map.slots.map((_: any, i: number) => i).filter((i: number) => !sim.towerAt(i));
+    const empty = sim.map.slots.map((_: any, i: number) => i).filter((i: number) => !sim.towerAt(i));
     const wantBuild = empty.length > 0 && (sim.towers.length < 4 || rnd() < 0.55);
     if (wantBuild) {
       const type = TYPES[Math.floor(rnd() * 3)];
@@ -23,6 +23,26 @@ export function noviceAct(sim: Sim, rnd: () => number) {
   if (sim.phase === 'build') sim.startWave();
 }
 
+/** 依目前地圖算塔位順序：射程內路徑越長越優先（地圖每關隨機，不能寫死格位） */
+const orderCache = new WeakMap<object, [number, TowerType][]>();
+function expertOrder(sim: Sim): [number, TowerType][] {
+  const cached = orderCache.get(sim.map);
+  if (cached) return cached;
+  const path = sim.map.path, R = 190;
+  const cover = sim.map.slots.map(([x, y]: number[], i: number) => {
+    let n = 0;
+    for (let k = 0; k < path.length - 1; k++) {
+      const [ax, ay] = path[k], [bx, by] = path[k + 1], m = Math.ceil(Math.hypot(bx - ax, by - ay) / 30);
+      for (let j = 0; j <= m; j++) { const t = j / m; if (Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y) < R) n++; }
+    }
+    return { i, n };
+  }).sort((a: any, b: any) => b.n - a.n);
+  const mix: TowerType[] = ['watergun', 'sprinkler', 'watergun', 'cannon', 'watergun', 'sprinkler', 'cannon', 'watergun', 'cannon', 'watergun'];
+  const order = cover.map((c: any, k: number) => [c.i, mix[k % mix.length]] as [number, TowerType]);
+  orderCache.set(sim.map, order);
+  return order;
+}
+
 /** 熟練：先水槍鋪場、中段補灑水器、後段水砲，優先升級；抽卡偏好傷害／射速 */
 export function expertAct(sim: Sim) {
   if (sim.phase === 'card') {
@@ -32,7 +52,7 @@ export function expertAct(sim: Sim) {
     sim.pickCard(best); return;
   }
   if (!sim.canAct()) return;
-  const order: [number, TowerType][] = [[2, 'watergun'], [4, 'sprinkler'], [5, 'watergun'], [1, 'cannon'], [8, 'watergun'], [6, 'sprinkler'], [3, 'cannon'], [7, 'watergun'], [9, 'cannon'], [0, 'watergun']];
+  const order = expertOrder(sim);
   for (let guard = 0; guard < 6; guard++) {
     const up = sim.towers.find(t => t.level < 2 && sim.towers.length >= 3);
     if (up && sim.upgrade(up.id, up.type === 'watergun' ? 0 : up.type === 'sprinkler' ? 1 : 0)) continue;

@@ -36,7 +36,7 @@ export class Actors {
   /** 這一局的所有 3D 物件都放這裡，重開局時整組移除 */
   group = new THREE.Group();
 
-  constructor(scene: THREE.Scene, private fx: Fx, private terrain: Terrain) {
+  constructor(scene: THREE.Scene, private fx: Fx, public terrain: Terrain) {
     scene.add(this.group);
     const add = (o: THREE.Object3D) => this.group.add(o);
     this.boss = new Capy(4242, 1, LOOK.okapika.scale);
@@ -161,7 +161,13 @@ export class Actors {
       tv.setLevel(t.level, t.branch);
       tv.update(dt);
     }
-    for (const [id, tv] of this.towers) if (!tAlive.has(id)) { this.group.remove(tv.root); this.towers.delete(id); this.puff(tv.root.position.x, tv.root.position.z); }
+    for (const [id, tv] of this.towers) {
+      if (tAlive.has(id)) continue;
+      this.towers.delete(id);
+      // 地圖碎裂：塔黏在腳下那塊地上一起掉；平常賣塔：噗一聲消失
+      if (sim.phase === 'crumble') this.terrain.adopt(tv.root);
+      else { this.group.remove(tv.root); this.puff(tv.root.position.x, tv.root.position.z); }
+    }
 
     for (const c of this.coins) {
       if (!c.m.visible) continue;
