@@ -66,6 +66,12 @@ export class Capy {
   blinkT = 2; earT = 3;
   happy = 0;         // 洗乾淨後的開心值（抬頭、眯眼）
   showOrange = true;
+  variant = 'clean';
+  private baseTint: RGB = [1, 1, 1];
+  private accTorso = new THREE.Group();
+  private accHead = new THREE.Group();
+  private wingL: THREE.Object3D | null = null;
+  private wingR: THREE.Object3D | null = null;
 
   constructor(seed = 1, dirt = 1, scale = 1) {
     const G = geo(), rng = makeRng(seed);
@@ -79,7 +85,9 @@ export class Capy {
     this.head.position.set(0, 0.6, 0.42);
     this.head.scale.setScalar(1.12);
     this.torso.add(this.head);
+    this.torso.add(this.accTorso);
     add(G.head, this.head);
+    this.head.add(this.accHead);
     this.orange = add(G.orange, this.head, 0, 0.3, 0.14);
     for (const [x, z] of [[-0.24, 0.3], [0.24, 0.3], [-0.24, -0.34], [0.24, -0.34]]) {
       const pivot = new THREE.Group(); pivot.position.set(x, 0.3, z);
@@ -117,9 +125,85 @@ export class Capy {
     this.setDirt(dirt);
   }
 
+  setVariant(type: string) {
+    if (this.variant === type) return;
+    this.variant = type;
+    for (const grp of [this.accTorso, this.accHead]) {
+      for (const c of [...grp.children]) { grp.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); }
+    }
+    this.wingL = null; this.wingR = null;
+    this.baseTint = [1, 1, 1];
+    this.torso.scale.set(1, 1, 1);
+    this.head.scale.setScalar(1.12);
+    for (const l of this.legs) l.visible = true;
+
+    const addPart = (parent: THREE.Object3D, build: (s: Soup) => void) => {
+      const s = new Soup(); build(s);
+      const m = new THREE.Mesh(s.build(), makeMat({ rough: 0.7 }));
+      m.castShadow = true; parent.add(m); return m;
+    };
+
+    if (type === 'pup') {
+      this.head.scale.setScalar(1.3);
+    } else if (type === 'bird') {
+      this.baseTint = [0.65, 0.56, 0.46];
+      for (const l of this.legs) l.visible = false;
+      this.torso.scale.set(0.85, 0.85, 1.0);
+      addPart(this.accHead, s => s.cone(0.09, 0.24, 0, 0.04, 0.64, COL.orange, { n: 5, r: [Math.PI / 2, 0, 0] }));
+      this.wingL = addPart(this.accTorso, s => s.box(0.6, 0.06, 0.35, -0.45, 0.62, 0.05, COL.furD, { r: [0, 0, 0.15] }));
+      this.wingR = addPart(this.accTorso, s => s.box(0.6, 0.06, 0.35, 0.45, 0.62, 0.05, COL.furD, { r: [0, 0, -0.15] }));
+    } else if (type === 'otter') {
+      this.baseTint = mixC([1, 1, 1], COL.otter, 0.75);
+      this.torso.scale.set(0.76, 0.78, 1.38);
+      addPart(this.accTorso, s => s.cyl(0.05, 0.12, 0.75, 0, 0.42, -0.82, COL.otter, { n: 7, r: [-1.15, 0, 0] }));
+    } else if (type === 'frog') {
+      this.baseTint = mixC([1, 1, 1], COL.frog, 0.85);
+      this.torso.scale.set(1.15, 0.78, 0.92);
+      addPart(this.accHead, s => {
+        for (const x of [-0.16, 0.16]) { s.sph(0.11, x, 0.3, 0.22, COL.frogL, { w: 6, h: 5 }); s.sph(0.045, x, 0.32, 0.31, COL.eye, { w: 4, h: 3 }); }
+      });
+    } else if (type === 'angry') {
+      this.baseTint = [1.28, 0.68, 0.58];
+      addPart(this.accHead, s => {
+        for (const x of [-1, 1]) s.box(0.15, 0.04, 0.04, x * 0.14, 0.26, 0.36, COL.angry, { r: [0, 0, x * -0.45] });
+      });
+    } else if (type === 'bomber') {
+      addPart(this.accTorso, s => {
+        s.cyl(0.24, 0.24, 0.42, 0, 0.92, -0.06, COL.woodD, { n: 9 });
+        s.cyl(0.21, 0.21, 0.04, 0, 1.13, -0.06, COL.mudD, { n: 9 });
+      });
+    } else if (type === 'digger') {
+      addPart(this.accHead, s => {
+        s.box(0.48, 0.06, 0.44, 0, 0.2, 0.2, COL.nose);
+        for (const x of [-0.14, 0.14]) s.cyl(0.08, 0.08, 0.05, x, 0.2, 0.42, COL.goggle, { n: 8, r: [Math.PI / 2, 0, 0] });
+      });
+    } else if (type === 'mother') {
+      addPart(this.accTorso, s => {
+        for (const z of [-0.18, 0.12]) {
+          s.sph(0.18, 0, 0.92, z, COL.furL, { w: 7, h: 5 });
+          s.box(0.16, 0.13, 0.16, 0, 1.06, z + 0.12, COL.fur, { jit: 0.03 });
+        }
+      });
+    } else if (type === 'drummer') {
+      addPart(this.accTorso, s => {
+        s.cyl(0.25, 0.25, 0.28, 0, 0.92, -0.04, COL.drum, { n: 10 });
+        s.cyl(0.26, 0.26, 0.04, 0, 1.05, -0.04, COL.drumY, { n: 10 });
+        s.cyl(0.22, 0.22, 0.02, 0, 1.07, -0.04, COL.white, { n: 10 });
+      });
+    } else if (type === 'onsen') {
+      this.head.scale.setScalar(1.0);
+      addPart(this.accHead, s => {
+        s.cyl(0.2, 0.16, 0.22, 0, 0.36, 0.12, COL.woodL, { n: 9 });
+        s.cyl(0.21, 0.21, 0.03, 0, 0.3, 0.12, COL.woodD, { n: 9 });
+        s.cyl(0.17, 0.17, 0.02, 0, 0.46, 0.12, COL.waterL, { n: 9 });
+      });
+    }
+    this.setDirt(this.dirt);
+  }
+
   setDirt(d: number) {
     this.dirt = Math.max(0, Math.min(1, d));
-    const tint: RGB = mixC([1, 1, 1], [0.5, 0.42, 0.35], this.dirt * 0.8);
+    const tint: RGB = mixC(this.baseTint, [0.5, 0.42, 0.35], this.dirt * 0.8);
     this.mat.color.setRGB(tint[0], tint[1], tint[2]);
     for (const b of this.mud) b.m.visible = this.dirt > b.th + 0.02;
     this.orange.visible = this.showOrange && this.dirt < 0.02;
@@ -147,7 +231,12 @@ export class Capy {
     this.head.rotation.x = Math.sin(this.walk * 2) * 0.05 * amp - this.happy * 0.35;
     this.head.rotation.z = Math.sin(this.walk) * 0.04 * amp;
     this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 2 + Math.random() * 3;
-    this.head.scale.y = this.blinkT < 0.12 ? 1.05 : 1.12;
+    this.head.scale.y = (this.variant === 'pup' ? 1.3 : 1.12) * (this.blinkT < 0.12 ? 0.94 : 1);
+    if (this.wingL && this.wingR) {
+      const flap = Math.sin(performance.now() * 0.018) * 0.55;
+      this.wingL.rotation.z = flap;
+      this.wingR.rotation.z = -flap;
+    }
     this.happy = damp(this.happy, 0, 1.2, dt);
   }
 }

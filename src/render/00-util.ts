@@ -39,6 +39,8 @@ export const COL = {
   water: hex(0x3fa9f5), waterL: hex(0x9ad8ff), waterW: hex(0xe8f7ff),
   orange: hex(0xff9800), orangeL: hex(0xffb74d), leaf: hex(0x2e7d32), leafL: hex(0x66bb6a),
   stone: hex(0x9aa0a6), stoneD: hex(0x737a80), flowerP: hex(0xff8fb1), flowerY: hex(0xffe066),
+  frog: hex(0x52b788), frogL: hex(0x74c69d), otter: hex(0x4a3b32), angry: hex(0xe05a47),
+  drum: hex(0xd94f4f), drumY: hex(0xf4d35e), goggle: hex(0x4cc9f0),
 };
 
 /** 世界座標的平滑值雜訊（0–1）：相鄰地塊取同一個位置會得到同一個值，所以接縫看不出來 */

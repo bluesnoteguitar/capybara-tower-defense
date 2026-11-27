@@ -116,6 +116,7 @@ export class Actors {
   private acquire(type: string) {
     if (type === 'okapika') { this.boss.root.visible = true; this.boss.root.scale.setScalar(LOOK.okapika.scale); return this.boss; }
     const c = this.pool.pop() ?? (() => { const n = new Capy(this.seed++, 1); this.group.add(n.root); return n; })();
+    c.setVariant(type);
     c.root.visible = true; c.root.scale.setScalar(LOOK[type]?.scale ?? 0.7); c.happy = 0;
     return c;
   }
@@ -152,6 +153,19 @@ export class Actors {
       c.setDirt((LOOK[e.type]?.dirt ?? 1) * clamp(e.hp / e.maxHp, 0, 1));
       c.update(dt);
       if (e.slowTime > 0 && this.rng() < dt * 6) this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: 0.7, z: p.z + this.rng.range(-0.2, 0.2), vy: 0.4, c: COL.waterW, size: 0.04, life: 0.6, g: 0 });
+      if (e.type === 'angry' && this.rng() < dt * 7) {
+        this.fx.spawn({ x: p.x + this.rng.range(-0.12, 0.12), y: y + 0.85, z: p.z + this.rng.range(-0.12, 0.12), vy: 0.7, c: [1, 0.82, 0.78], size: 0.06, life: 0.55, g: 0 });
+      }
+      if (e.type === 'drummer' && this.rng() < dt * 5) {
+        const a = this.rng() * TAU;
+        this.fx.spawn({ x: p.x + Math.cos(a) * 0.45, y: y + 0.9, z: p.z + Math.sin(a) * 0.45, vy: 0.65, c: this.rng() < 0.5 ? COL.drumY : COL.flowerP, size: 0.065, life: 0.7, g: 0 });
+      }
+      if (e.haste > 1 && e.type !== 'drummer' && this.rng() < dt * 2.5) {
+        this.fx.spawn({ x: p.x + this.rng.range(-0.18, 0.18), y: y + 0.8, z: p.z + this.rng.range(-0.18, 0.18), vy: 0.5, c: COL.drumY, size: 0.045, life: 0.5, g: 0 });
+      }
+      if (e.type === 'onsen' && sim.time - e.lastHit > 1.5 && e.hp < e.maxHp && this.rng() < dt * 8) {
+        this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: y + 1.15, z: p.z + this.rng.range(-0.2, 0.2), vy: 0.6, c: COL.waterW, size: 0.08, life: 0.9, g: 0 });
+      }
       if (e.boss) {
         this.bossRing.visible = e.dashState === 'warn';
         this.bossRing.position.set(p.x, 0.03, p.z);
@@ -435,11 +449,14 @@ export class Actors {
       if (e.type !== 'clean') this.onNotice(`新怪物：${d.name}・${d.tip}`);
     } else if (e.t === 'explode') {
       const p = toWorld(e.x, e.y), r = e.r / PX;
+      audio.play('explode', clamp(p.x / 6, -0.8, 0.8), 0.9);
       this.shake = Math.min(0.8, this.shake + 0.3);
-      for (let k = 0; k < 26; k++) { const a = (k / 26) * TAU; this.fx.spawn({ x: p.x, y: 0.4, z: p.z, vx: Math.cos(a) * r * 2.2, vy: rng.range(1.5, 3), vz: Math.sin(a) * r * 2.2, c: mixC(COL.mud, COL.mudD, rng()), size: rng.range(0.06, 0.1), life: 0.9, bounce: true }); }
+      for (let k = 0; k < 28; k++) { const a = (k / 28) * TAU; this.fx.spawn({ x: p.x, y: 0.4, z: p.z, vx: Math.cos(a) * r * 2.3, vy: rng.range(1.6, 3.2), vz: Math.sin(a) * r * 2.3, c: mixC(COL.mud, COL.mudD, rng()), size: rng.range(0.06, 0.11), life: 0.95, bounce: true }); }
     } else if (e.t === 'split') {
       const p = toWorld(e.x, e.y);
+      audio.play('split', clamp(p.x / 6, -0.8, 0.8), 0.85);
       this.onFloat(p.clone().setY(1.3), '小卡皮跳出來了！', 'info');
+      for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU; this.fx.spawn({ x: p.x, y: 0.5, z: p.z, vx: Math.cos(a) * 1.4, vy: rng.range(1.5, 2.6), vz: Math.sin(a) * 1.4, c: k % 2 ? COL.furL : COL.white, size: 0.06, life: 0.65, g: -5 }); }
     } else if (e.t === 'levelClear') {
       audio.play('card', 0);
     } else if (e.t === 'waveEnd') {
