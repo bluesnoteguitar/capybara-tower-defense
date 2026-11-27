@@ -50,37 +50,119 @@ export function startGame() {
   const rangeRing = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
   for (const r of [selRing, rangeRing]) { r.rotation.x = -Math.PI / 2; r.visible = false; scene.add(r); }
 
-  // 攝影機：從畫面下方斜看整個戰場，直式畫面讓寬度剛好塞滿
-  const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-  const look = new THREE.Vector3(0, 0, 0.25);
-  const PITCH = 1.0;
-  let dist = 18;
+  // 攝影機：正交俯視（Cinderwatch 的做法：沒有透視縮小、仰角 38°），可拖曳平移、雙指／滾輪縮放
+  const Q2 = new URLSearchParams(location.search);
+  const CAM = {
+    yaw: (Number(Q2.get('yaw') ?? 0) * Math.PI) / 180, elev: (Number(Q2.get('elev') ?? 42) * Math.PI) / 180, dist: 40,
+    x: 0, z: 0.2, zoom: 1, base: 12, aspect: 1, manual: false, tx: 0, tz: 0.2, tzoom: 1,
+  };
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 90);
+  const cd = new THREE.Vector3(), cr = new THREE.Vector3(), cu = new THREE.Vector3(), ct = new THREE.Vector3();
+  const BOARD_W = FIELD_W + 0.7, BOARD_D = FIELD_H + 0.7;
+  function fitBase(aspect: number) {
+    const c = Math.abs(Math.cos(CAM.yaw)), s = Math.abs(Math.sin(CAM.yaw));
+    const wideX = BOARD_W * c + BOARD_D * s, wideZ = BOARD_W * s + BOARD_D * c;
+    return Math.max(wideX / aspect, wideZ * Math.sin(CAM.elev) + 1.4) * 1.02;
+  }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px';
-    cam.aspect = w / h; cam.updateProjectionMatrix();
     post.resize(w, h);
-    const hf = 2 * Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect);
-    const vf = (cam.fov * Math.PI) / 180;
-    const byW = (FIELD_W / 2 + 0.25) / Math.tan(hf / 2);
-    const byH = (FIELD_H * Math.sin(PITCH) / 2 + 0.9) / Math.tan(vf / 2);
-    dist = Math.max(byW, byH);
+    CAM.aspect = w / h; CAM.base = fitBase(CAM.aspect);
   }
   addEventListener('resize', resize);
   resize();
 
-  // 點選：射線打到地面 → 最近的塔位
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
-  renderer.domElement.addEventListener('pointerdown', e => {
-    if (!(sim.phase === 'build' || sim.phase === 'wave')) return;
+  function applyCamera(shakeX: number, shakeY: number) {
+    const e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
+    cd.set(Math.cos(e) * sy, Math.sin(e), Math.cos(e) * cy); cr.set(cy, 0, -sy); cu.set(-Math.sin(e) * sy, Math.cos(e), -Math.sin(e) * cy);
+    const vh = CAM.base / CAM.zoom;
+    ct.set(CAM.x, 0, CAM.z).addScaledVector(cr, shakeX).addScaledVector(cu, shakeY);
+    // 像素對齊：低解析度畫面平移時不會閃爍（Cinderwatch 90-main 的做法）
+    const px = vh / post.rt.height, u = ct.dot(cr), v = ct.dot(cu);
+    ct.addScaledVector(cr, Math.round(u / px) * px - u).addScaledVector(cu, Math.round(v / px) * px - v);
+    cam.left = (-vh * CAM.aspect) / 2; cam.right = (vh * CAM.aspect) / 2; cam.top = vh / 2; cam.bottom = -vh / 2;
+    cam.position.copy(ct).addScaledVector(cd, CAM.dist); cam.up.set(0, 1, 0); cam.lookAt(ct);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    post.setDof(cam, CAM.dist, 1.8 + (CAM.zoom - 1) * 1.6);
+  }
+
+  // 螢幕點 → 地面座標
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function groundAt(clientX: number, clientY: number, out = new THREE.Vector3()) {
     const r = renderer.domElement.getBoundingClientRect();
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, cam);
-    if (!ray.ray.intersectPlane(ground, hit)) return;
-    const slot = terrain.nearestSlot(hit, 0.85);
-    ui.select(slot >= 0 ? slot : null);
+    return ray.ray.intersectPlane(ground, out);
+  }
+  const clampCam = () => {
+    const lx = BOARD_W / 2, lz = BOARD_D / 2;
+    CAM.tzoom = Math.min(3.2, Math.max(1, CAM.tzoom));
+    const k = 1 - 1 / CAM.tzoom; // 放越大，可平移的範圍越大
+    CAM.tx = Math.max(-lx * k, Math.min(lx * k, CAM.tx));
+    CAM.tz = Math.max(-lz * k + 0.2, Math.min(lz * k + 0.2, CAM.tz));
+  };
+  function zoomAt(f: number, clientX: number, clientY: number) {
+    CAM.manual = true;
+    const before = groundAt(clientX, clientY);
+    const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.2, Math.max(1, z0 * f));
+    CAM.zoom = CAM.tzoom; CAM.x = CAM.tx; CAM.z = CAM.tz; applyCamera(0, 0);
+    const after = groundAt(clientX, clientY);
+    if (before && after) { CAM.tx += before.x - after.x; CAM.tz += before.z - after.z; }
+    clampCam(); CAM.x = CAM.tx; CAM.z = CAM.tz;
+  }
+  function panBy(dx: number, dy: number) {
+    CAM.manual = true;
+    const upp = CAM.base / CAM.zoom / stage.clientHeight, se = Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
+    const du = dx * upp, dv = (-dy * upp) / se;
+    CAM.tx -= cy * du - sy * dv; CAM.tz -= -sy * du - cy * dv;
+    clampCam(); CAM.x = CAM.tx; CAM.z = CAM.tz;
+  }
+  function resetCam() { CAM.manual = false; CAM.tx = 0; CAM.tz = 0.2; CAM.tzoom = 1; }
+
+  // 手勢：點一下＝選塔位；拖曳＝平移；雙指＝縮放；滾輪＝縮放；點兩下＝回到全圖
+  const ptrs = new Map<number, { x: number; y: number; x0: number; y0: number }>();
+  let gesture: 'tap' | 'pan' | 'pinch' | null = null, pinchD = 1, lastTap = 0;
+  const el = renderer.domElement;
+  el.addEventListener('pointerdown', e => {
+    el.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+    if (ptrs.size === 1) gesture = 'tap';
+    else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y) || 1; gesture = 'pinch'; }
   });
+  el.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (gesture === 'pinch' && ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      zoomAt(d / pinchD, (a.x + b.x) / 2, (a.y + b.y) / 2); pinchD = d;
+      panBy(dx / 2, dy / 2);
+    } else if (gesture === 'tap' && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 9) gesture = 'pan';
+    else if (gesture === 'pan') panBy(dx, dy);
+  });
+  const up = (e: PointerEvent) => {
+    const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+    if (!p) return;
+    if (gesture === 'tap' && ptrs.size === 0) {
+      const now = performance.now();
+      if (now - lastTap < 300) { resetCam(); lastTap = 0; }
+      else {
+        lastTap = now;
+        if (sim.phase === 'build' || sim.phase === 'wave') {
+          const hit = groundAt(e.clientX, e.clientY);
+          if (hit) { const slot = terrain.nearestSlot(hit, 0.85); ui.select(slot >= 0 ? slot : null); }
+        }
+      }
+    }
+    if (ptrs.size === 0) gesture = null;
+    else if (ptrs.size === 1) gesture = 'pan';
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+  ui.onResetView = resetCam;
 
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam), r = renderer.domElement.getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
   const wireActors = () => { actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
@@ -95,7 +177,6 @@ export function startGame() {
   };
 
   let last = performance.now(), acc = 0;
-  const shakeOff = new THREE.Vector3();
   function frame(now: number) {
     const dtMs = Math.min(100, now - last); last = now;
     acc += (dtMs / 1000) * ui.speed;
@@ -129,9 +210,12 @@ export function startGame() {
       if (t) { const r = sim.towerStats(t).range / 80; rangeRing.visible = true; rangeRing.position.set(p.x, 0.11, p.z); rangeRing.scale.setScalar(r); }
     }
 
-    shakeOff.set((Math.random() - 0.5) * actors.shake * 0.25, 0, (Math.random() - 0.5) * actors.shake * 0.25);
-    cam.position.set(look.x + shakeOff.x, look.y + Math.sin(PITCH) * dist, look.z + Math.cos(PITCH) * dist + shakeOff.z);
-    cam.lookAt(look.x + shakeOff.x, look.y, look.z + shakeOff.z);
+    // 轉場時自動拉回全圖（Cinderwatch：away 時取消手動視角）
+    if (sim.phase === 'clear' || sim.phase === 'crumble' || sim.phase === 'rise') resetCam();
+    CAM.x = damp(CAM.x, CAM.tx, CAM.manual ? 30 : 4, dt || 0.016);
+    CAM.z = damp(CAM.z, CAM.tz, CAM.manual ? 30 : 4, dt || 0.016);
+    CAM.zoom = damp(CAM.zoom, CAM.tzoom, CAM.manual ? 30 : 4, dt || 0.016);
+    applyCamera((Math.random() - 0.5) * actors.shake * 0.22, (Math.random() - 0.5) * actors.shake * 0.22);
 
     post.render(scene, cam);
     post.adapt(dtMs, stage.clientWidth, stage.clientHeight);
@@ -139,6 +223,5 @@ export function startGame() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  (window as any).__game = { get sim() { return sim; }, ui, post, actors: () => actors };
-  void damp;
+  (window as any).__game = { get sim() { return sim; }, ui, post, actors: () => actors, cam, CAM, get terrain() { return terrain; } };
 }

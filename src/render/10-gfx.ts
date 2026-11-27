@@ -50,6 +50,15 @@ export class Soup {
   cone(rad: number, h: number, x: number, y: number, z: number, col: RGB, o: PartOpts & { n?: number } = {}) {
     return this.push(new THREE.ConeGeometry(rad, h, o.n ?? 7), x, y, z, col, o);
   }
+  /** 直接加入已經算好的三角形（非索引座標＋每頂點顏色），給連續地面用 */
+  raw(pos: Float32Array, col: Float32Array) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.parts.push(g);
+    return this;
+  }
   build() {
     const g = mergeGeometries(this.parts, false)!;
     g.computeVertexNormals();
