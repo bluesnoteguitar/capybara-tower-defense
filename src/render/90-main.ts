@@ -6,6 +6,7 @@ import { Post } from './20-post';
 import { Terrain, FIELD_W, FIELD_H, toWorld } from './30-terrain';
 import { Fx } from './40-fx';
 import { Actors } from './61-actors';
+import { Weather } from './41-weather';
 import { UI } from './72-ui';
 
 export function startGame() {
@@ -29,7 +30,8 @@ export function startGame() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcdeeff);
-  scene.add(new THREE.HemisphereLight(0xe6f6ff, 0x7fb069, 1.25));
+  const hemi = new THREE.HemisphereLight(0xe6f6ff, 0x7fb069, 1.25);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
   sun.position.set(4, 11, 7);
   sun.castShadow = true;
@@ -39,6 +41,10 @@ export function startGame() {
   scene.add(sun);
 
   let terrain = new Terrain(sim.map, sim.level);
+  const weather = new Weather(scene);
+  weather.setBiome(terrain.biome.weather);
+  weather.onChange = name => ui.toast(`天氣變化：${name}`);
+  let gameTime = 0;
   scene.add(terrain.root);
   (scene.background as THREE.Color).setHex(terrain.biome.sky);
   const fx = new Fx(scene);
@@ -175,6 +181,7 @@ export function startGame() {
   el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
   ui.onResetView = resetCam;
+  addEventListener('keydown', e => { if (e.key === 'p' || e.key === 'P' || e.key === ' ') { e.preventDefault(); ui.togglePause(); } });
   ui.slotScreen = i => toScreen(terrain.slots[i].clone().setY(terrain.slotTop[i]));
 
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam), r = renderer.domElement.getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
@@ -186,6 +193,7 @@ export function startGame() {
     scene.remove(terrain.root); terrain = new Terrain(sim.map, sim.level); scene.add(terrain.root);
     (scene.background as THREE.Color).setHex(terrain.biome.sky);
     actors = new Actors(scene, fx, terrain); wireActors();
+    weather.setBiome(terrain.biome.weather);
     CAM.base = fitBase(CAM.aspect); resetCam();
     ui.selected = null;
   };
@@ -193,11 +201,14 @@ export function startGame() {
   let last = performance.now(), acc = 0;
   function frame(now: number) {
     const dtMs = Math.min(100, now - last); last = now;
-    acc += (dtMs / 1000) * ui.speed;
+    // 暫停：規則層與特效都停住，只有鏡頭與介面繼續動（可以暫停時慢慢蓋塔）
+    const run = ui.paused ? 0 : ui.speed;
+    acc += (dtMs / 1000) * run;
     const step = 1 / 60;
     let steps = 0;
     while (acc >= step && steps < 8) { sim.step(step); acc -= step; steps++; }
-    const dt = (dtMs / 1000) * ui.speed;
+    const dt = (dtMs / 1000) * run;
+    gameTime += dt;
     // 關卡轉場：碎裂 → 換新地圖並從下方升起
     if (sim.phase === 'rise' && terrain.level !== sim.level) {
       scene.remove(terrain.root);
@@ -205,9 +216,19 @@ export function startGame() {
       actors.terrain = terrain;
       CAM.base = fitBase(CAM.aspect); resetCam();
       ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}`);
+      weather.setBiome(terrain.biome.weather);
     }
-    const sky = scene.background as THREE.Color, wantSky = new THREE.Color(terrain.biome.sky);
-    sky.lerp(wantSky, 1 - Math.exp(-2 * dt));
+    // 天氣：粒子跟著鏡頭焦點；下雨時日光變暗、天色變灰；雨天地面濺起小水花
+    weather.update(dt, gameTime, new THREE.Vector3(CAM.x, 0, CAM.z));
+    const gl = weather.gloom;
+    sun.intensity = 2.6 * (1 - 0.5 * gl); hemi.intensity = 1.25 * (1 - 0.22 * gl);
+    const sky = scene.background as THREE.Color, wantSky = new THREE.Color(terrain.biome.sky).lerp(new THREE.Color(0x98a4ae), gl * 0.65);
+    sky.lerp(wantSky, 1 - Math.exp(-2 * (dtMs / 1000)));
+    const splash = { 大雨: 45, 暴風雨: 70, 毛毛雨: 10 }[weather.current] ?? 0;
+    for (let k = Math.floor(splash * dt + Math.random()); k > 0; k--) {
+      const x = CAM.x + (Math.random() - 0.5) * 11, z = CAM.z + (Math.random() - 0.5) * 11, y = terrain.heightAt(x, z) + 0.03;
+      for (let j = 0; j < 2; j++) fx.spawn({ x, y, z, vx: (Math.random() - 0.5) * 0.8, vy: 0.8 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.8, c: [0.85, 0.92, 1], size: 0.025, life: 0.25, g: -9 });
+    }
     actors.sync(sim, sim.drainEvents(), dt);
     if (sim.phase === 'crumble') { const n = terrain.crumble(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + n * 0.12); }
     else if (sim.phase === 'rise') { const n = terrain.rise(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + 0.5); }
@@ -254,5 +275,5 @@ export function startGame() {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  (window as any).__game = { get sim() { return sim; }, ui, post, actors: () => actors, cam, CAM, get terrain() { return terrain; } };
+  (window as any).__game = { get sim() { return sim; }, ui, post, actors: () => actors, cam, CAM, weather, get terrain() { return terrain; } };
 }

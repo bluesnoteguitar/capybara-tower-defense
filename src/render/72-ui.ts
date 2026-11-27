@@ -10,6 +10,7 @@ const $ = (id: string) => document.getElementById(id)!;
 export class UI {
   selected: number | null = null;
   speed = 1;
+  paused = false;
   private key = '';
   private hudKey = '';
   private hud = $('hud');
@@ -41,14 +42,17 @@ export class UI {
     if (a === 'build' && this.selected != null) { if (s.build(this.selected, v as TowerType)) this.hint.classList.add('gone'); }
     else if (a === 'up' && sel) s.upgrade(sel.id, Number(v));
     else if (a === 'sell' && sel) { s.sell(sel.id); this.selected = null; }
-    else if (a === 'wave') { s.startWave(); this.selected = null; }
-    else if (a === 'speed') this.speed = this.speed === 1 ? 2 : 1;
+    else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 💧`); this.selected = null; }
+    else if (a === 'speed') { this.speed = this.speed % 3 + 1; this.paused = false; }
+    else if (a === 'pause') this.togglePause();
     else if (a === 'card') s.pickCard(Number(v));
     else if (a === 'reroll') s.reroll();
     else if (a === 'restart') this.onRestart();
     else if (a === 'view') this.onResetView();
     this.key = ''; this.hudKey = '';
   }
+
+  togglePause() { this.paused = !this.paused; this.key = ''; this.hudKey = ''; }
 
   select(slot: number | null) { this.selected = slot === this.selected ? null : slot; this.key = ''; }
 
@@ -60,27 +64,31 @@ export class UI {
       this.lastPhase = s.phase;
     }
     // 頂部：左邊波次與地圖，右邊水滴幣與橘子；沒有底條
-    const hk = [s.wave, s.level, s.coins, s.oranges, s.shield, this.speed, s.phase].join('|');
+    const hk = [s.wave, s.level, s.coins, s.oranges, s.shield, this.speed, s.phase, this.paused].join('|');
     if (hk !== this.hudKey) {
       this.hudKey = hk;
       this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>地圖 ${s.level + 1}/${s.totalLevels}・${esc(s.levelName)}</span></div>
         <div class="hr"><b class="coin">💧${s.coins}</b><span class="hp">🍊 ${s.oranges}/13${s.shield ? `　🫧×${s.shield}` : ''}</span>
-        <div class="icons"><button class="ic" data-a="speed" aria-label="切換速度">${this.speed === 1 ? '1×' : '2×'}</button><button class="ic" data-a="view" aria-label="回到全圖">⤢</button></div></div>`;
+        <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${this.paused ? '▶' : '⏸'}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic" data-a="view" aria-label="回到全圖">⤢</button></div></div>`;
     }
 
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
     if (busy || s.phase === 'card' || s.phase === 'won' || s.phase === 'lost') this.selected = null;
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    const key = [s.phase, s.coins, this.selected, sel?.level, sel?.id, s.cardChoices.map(c => c.id).join(), s.rerollCost, s.wave].join('|');
+    const key = [s.phase, s.coins, this.selected, sel?.level, sel?.id, s.cardChoices.map(c => c.id).join(), s.rerollCost, s.wave, Math.ceil(s.nextIn), this.paused].join('|');
     if (key !== this.key) {
       this.key = key;
       this.overlay.hidden = !(s.phase === 'card' || s.phase === 'won' || s.phase === 'lost');
       if (s.phase === 'card') this.cards(s);
       else if (s.phase === 'won' || s.phase === 'lost') this.end(s);
       // 下方：只有一顆「下一波」藥丸按鈕
-      this.dock.innerHTML = s.phase === 'build'
-        ? `<button class="go" data-a="wave">▶ 第 ${s.wave + 1} 波</button>`
-        : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">🗺️ 換地圖中・塔造價全額退還</span>` : '';
+      // 連續波次：倒數自動開波，提早按就拿獎勵（Cinderwatch callWaveEarly）
+      const t = Math.ceil(Math.max(0, s.nextIn)), bonus = s.nextIn > 0.4 ? Math.round(s.nextIn * (s.d.waves.auto?.earlyBonusPerSec ?? 0)) : 0;
+      this.hint.hidden = this.paused || s.wave > 0;
+      const pause = this.paused ? `<span class="pill paused">⏸ 暫停中・可以慢慢蓋塔</span>` : '';
+      this.dock.innerHTML = pause + (s.phase === 'build'
+        ? `<button class="go" data-a="wave">▶ 第 ${s.wave + 1} 波${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus}💧</small>` : ''}</button>`
+        : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">🗺️ 換地圖中・塔造價全額退還</span>` : '');
       this.menu.innerHTML = this.selected == null ? '' : this.menuHtml(s, sel);
     }
     // 選單跟著塔位移動（鏡頭會平移縮放）
@@ -121,6 +129,12 @@ export class UI {
     this.overlay.innerHTML = `<div class="box"><h2>${won ? '🍊 守住橘子樹了！' : '🍂 橘子被撞光了…'}</h2>
       <p>到達第 ${s.wave} 波・剩餘 HP ${Math.ceil(s.hp)}<br>洗乾淨 ${s.stats.cleaned} 隻・漏掉 ${s.stats.leaked} 隻<br>抽到 ${Object.keys(s.pickedCards).length} 張卡</p>
       <button class="go" data-a="restart">再玩一次</button></div>`;
+  }
+
+  /** 小提示（天氣變化、提早叫波獎勵） */
+  toast(text: string) {
+    const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;
+    this.floats.appendChild(el); setTimeout(() => el.remove(), 2600);
   }
 
   banner(text: string) {

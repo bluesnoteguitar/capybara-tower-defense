@@ -89,6 +89,8 @@ export class Sim {
   cardChoices: Card[] = [];
   rerollCost: number;
   press = 1;
+  /** 距離自動開下一波的秒數（Cinderwatch 的 nextIn）；小於 0 表示不自動 */
+  nextIn = -1;
   private spawnQueue: Spawn[] = [];
   private waveTime = 0;
   private waveLeaks = 0;
@@ -104,6 +106,7 @@ export class Sim {
     this.hp = this.maxHp = data.map.treeHp;
     this.rerollCost = data.cards.rerollBase;
     this.seed = seed;
+    this.nextIn = this.autoCfg ? this.autoCfg.firstDelay : -1;
     this.map = this.makeMap(0);
     this.loadMap(this.map);
   }
@@ -126,6 +129,19 @@ export class Sim {
       acc += len;
     }
     this.pathLength = acc;
+  }
+
+  private get autoCfg() { const a = this.d.waves.auto; return a?.enabled ? a : null; }
+  private armNext(delay: number) { this.nextIn = this.autoCfg ? delay : -1; }
+
+  /** 提早叫下一波：剩幾秒就給（秒數 × earlyBonusPerSec）水滴幣，回傳獎勵 */
+  callEarly(): number {
+    if (this.phase !== 'build') return 0;
+    const a = this.autoCfg;
+    const bonus = a && this.nextIn > 0.4 ? Math.round(this.nextIn * a.earlyBonusPerSec) : 0;
+    if (!this.startWave()) return 0;
+    this.coins += bonus; this.stats.coinsEarned += bonus;
+    return bonus;
   }
 
   get totalLevels() { return (this.d.levels?.waveBreaks?.length ?? 0) + 1; }
@@ -202,6 +218,7 @@ export class Sim {
   startWave(): boolean {
     if (this.phase !== 'build' || this.wave >= this.totalWaves) return false;
     this.wave++;
+    this.nextIn = -1;
     this.spawnQueue = generateWave(this.wave, this.d.waves, this.d.roster, this.rng, this.press);
     this.waveTime = 0;
     this.waveLeaks = 0;
@@ -225,6 +242,7 @@ export class Sim {
       this.setPhase('rise');
     } else if (this.phase === 'rise' && this.phaseT >= L.riseTime) {
       this.setPhase('build');
+      this.armNext(this.autoCfg?.afterMapDelay ?? -1);
     }
   }
 
@@ -273,6 +291,8 @@ export class Sim {
     if (this.phase === 'clear' || this.phase === 'crumble' || this.phase === 'rise') { this.stepTransition(dt); return; }
     if (this.phase === 'won' || this.phase === 'lost' || this.phase === 'card') return;
     this.phaseT += dt;
+    // 連續波次：倒數到 0 自動開下一波
+    if (this.phase === 'build' && this.nextIn >= 0) { this.nextIn -= dt; if (this.nextIn <= 0) { this.nextIn = -1; this.startWave(); } }
     this.time += dt;
 
     if (this.phase === 'wave') {
@@ -372,7 +392,7 @@ export class Sim {
       this.events.push({ t: 'waveEnd', wave: this.wave });
       if (this.wave >= this.totalWaves) this.setPhase('won');
       else if (this.d.waves.cardAfterWaves.includes(this.wave)) { this.rollCards(); this.setPhase('card'); }
-      else this.setPhase('build');
+      else { this.setPhase('build'); this.armNext(this.autoCfg?.nextDelay ?? -1); }
     }
   }
 
@@ -417,7 +437,8 @@ export class Sim {
     this.pickedCards[c.id] = (this.pickedCards[c.id] ?? 0) + 1;
     this.hp = Math.min(this.maxHp, this.hp + this.d.waves.healAfterCard);
     this.cardChoices = [];
-    this.setPhase(this.d.levels?.waveBreaks?.includes(this.wave) ? 'clear' : 'build');
+    if (this.d.levels?.waveBreaks?.includes(this.wave)) this.setPhase('clear');
+    else { this.setPhase('build'); this.armNext(this.autoCfg?.nextDelay ?? -1); }
     return true;
   }
 

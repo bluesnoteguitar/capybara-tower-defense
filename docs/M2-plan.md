@@ -11,7 +11,7 @@
 | 2 | 美術全程序生成（零美術檔） | 零件拼卡皮、塔、地形、草木 | PM |
 | 3 | 零件角色 rig（50-rig） | `src/render/50-rig.ts` 卡皮巴拉 | PM |
 | 4 | 後製：半解析度＋抖色＋移軸模糊（20-post） | `src/render/20-post.ts`，色調改明亮白天 | PM |
-| 5 | 粒子、光源、天氣（40/41） | 水柱、水花、泥點、晴天光照 | PM |
+| 5 | 粒子、光源、天氣（40/41） | ✅ 水柱水花泥點；`41-weather` GPU 天氣（晴天花粉、毛毛雨、大雨、暴風雨、起風），每區輪替 | PM |
 | 6 | WebAudio 合成音效＋音樂（80-audio） | `src/audio/80-audio.ts`，水聲版 | Antigravity A3 |
 | 7 | 預算制波次（ROSTER） | `src/logic/waves.ts` | Antigravity A1 |
 | 8 | AI 指揮官（效用評分） | `src/logic/commander.ts`：平衡機器人＋開場自動試玩 | Antigravity A2 |
@@ -24,7 +24,7 @@
 | 15 | 自動降解析度 | `src/render/90-main.ts` | PM |
 | 16 | 階段狀態機 play→clear→crumble→rise | ✅ 每張地圖打完碎裂、新地圖升起（`src/logic/layout.ts`、`30-terrain.ts`） | PM |
 | 17 | 地區參數 biome | ✅ 寧靜草地／泥濘荒野／泥潭狂歡（`BIOMES`） | PM |
-| 18 | 提早叫波給金幣 | 剩餘秒數 × 3 | 待排 |
+| 18 | 連續波次＋提早叫波給金幣 | ✅ 自動倒數開波（`waves.json` 的 `auto`）、剩餘秒數 × 3、暫停、1/2/3 倍速 | PM |
 
 ### 刻意不照抄
 | Cinderwatch | 我們 | 理由 |
