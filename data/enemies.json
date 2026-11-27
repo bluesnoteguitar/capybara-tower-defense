@@ -181,7 +181,7 @@
   },
   "okapika": {
     "name": "泥潭巨無霸 歐卡皮卡",
-    "hp": 1300,
+    "hp": 1950,
     "speed": 42,
     "resist": 1.0,
     "damage": 6,
@@ -203,5 +203,75 @@
     "atk": 40,
     "atkT": 1.8,
     "tip": "每隔幾秒衝刺；衝刺中被打到一定量會暈眩。"
+  },
+  "frostking": {
+    "resist": 1.0,
+    "damage": 6,
+    "reward": 80,
+    "boss": true,
+    "atk": 40,
+    "atkT": 1.8,
+    "name": "雪原巨卡皮",
+    "tip": "用力跺地，會把附近的塔凍住幾秒。",
+    "hp": 1950,
+    "speed": 40,
+    "radius": 40,
+    "stomp": {
+      "every": 10,
+      "r": 180,
+      "stun": 1.8
+    }
+  },
+  "queen": {
+    "resist": 1.0,
+    "damage": 6,
+    "reward": 80,
+    "boss": true,
+    "atk": 40,
+    "atkT": 1.8,
+    "name": "卡皮女王",
+    "tip": "一路上不斷叫出小卡皮。",
+    "hp": 2300,
+    "speed": 42,
+    "radius": 42,
+    "summon": {
+      "type": "pup",
+      "n": 2,
+      "every": 8,
+      "hp": 1.0
+    }
+  },
+  "magma": {
+    "resist": 1.0,
+    "damage": 6,
+    "reward": 80,
+    "boss": true,
+    "atk": 40,
+    "atkT": 1.8,
+    "name": "熔岩巨像卡皮",
+    "tip": "血越少跑越快，快被洗乾淨時會狂奔。",
+    "hp": 1800,
+    "speed": 34,
+    "radius": 42,
+    "frenzy": 1.4
+  },
+  "pharaoh": {
+    "resist": 1.0,
+    "damage": 6,
+    "reward": 80,
+    "boss": true,
+    "atk": 40,
+    "atkT": 1.8,
+    "name": "沙丘法老卡皮",
+    "tip": "召喚鑽泥卡皮跟著牠一起走。",
+    "hp": 2400,
+    "speed": 42,
+    "radius": 40,
+    "summon": {
+      "type": "digger",
+      "n": 1,
+      "every": 9,
+      "hp": 0.7
+    }
   }
 }

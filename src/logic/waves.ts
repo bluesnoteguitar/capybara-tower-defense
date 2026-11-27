@@ -14,6 +14,8 @@ export interface WaveParams {
   heavyCost: number;
   heavyCapPerWave: number;
   bossBudgetMul: number;
+  /** 這張地圖的 Boss（依地區，見 levels.json 的 bosses） */
+  bossType?: string;
   press: {
     enabled: boolean;
     min: number;
@@ -44,7 +46,7 @@ export function generateWave(
   const hpMul = 1 + params.hpPerWave * (k - 1);
 
   if (isBoss) {
-    q.push({ at: 2.2, type: 'okapika', hpMul });
+    q.push({ at: 2.2, type: (params.bossType ?? 'okapika') as EnemyType, hpMul });
   }
 
   const menu: [EnemyType, number, RosterEntry][] = [];
