@@ -111,6 +111,17 @@
 - 音效：`lob`（咻）、`splash`（啪）、`chain`（泡泡啵啵連響）、`strike`（刷刷）、`soldierDie`（嗚）。
 **驗收：** `npm test`／`npm run balance`／`npm run build` 都過；附 405×760 DPR2 截圖 3 張（四塔全景、勇士互毆特寫、泡泡連鎖）。不得改 `src/logic/`。
 
+### A6 新怪物造型與特效　分支 `antigravity/bestiary-art`
+**白名單：** `src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/00-util.ts`（只加色票）、`src/audio/80-audio.ts`。開 PR 前先 rebase 到最新 main。
+- 外型（目前暫用不同大小的卡皮）：小卡皮、泥巴鳥（拍翅膀飛）、滑溜水獺（細長深色有尾巴）、跳跳蛙（綠色）、暴躁卡皮（偏紅、頭冒蒸氣）、泥彈卡皮（背泥漿桶）、鑽泥卡皮（護目鏡；鑽泥時已會沉入地面）、卡皮媽媽（背上有小卡皮）、啦啦隊卡皮（揹鼓、附近出現音符）、泡湯大卡皮（頭頂木桶、回血冒熱氣）
+- 事件特效：`explode`、`split`（已有基本版，可加強）；`newFoe` 由 PM 處理
+**驗收：** 附 405×760 DPR2 截圖 3 張（第 3、6、8 波）；不得改 `src/logic/`。
+
+### A7 怪物平衡微調　分支 `antigravity/bestiary-balance`
+**白名單：** `data/enemies.json`、`data/roster.json`、`data/waves.json`、`data/map.json`
+- 目標：新手 55–65%、熟練 ≥ 96%（`npm run balance -- 300`）。目前新手 65.3%、熟練 95.3%。
+- PR 說明貼平衡輸出全文、改了哪些數字與理由。
+
 ## 4. PM 自己做的
 | # | 任務 |
 |---|---|
@@ -127,4 +138,5 @@
 - M2b 3D 戰場：✅ 完成，待製作人試玩審核
 - 地圖碎裂重組：✅ 一局一張地圖，第 10 波 Boss 守住後碎裂換圖；塔拆除、金幣重置（Cinderwatch 做法）
 - 卡牌系統：已移除（製作人決定）
+- 怪物圖鑑：✅ 新增 10 種（飛行、成群、分裂、溜過勇士、跳躍、越打越快、自爆、鑽泥、加速光環、回血）；造型交 A6、微調交 A7
 - 四種塔＋搓澡勇士：✅ 規則與基本造型完成；美術細修交 A5

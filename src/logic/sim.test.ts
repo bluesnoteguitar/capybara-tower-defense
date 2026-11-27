@@ -207,3 +207,67 @@ describe('橘子樹（生命數）', () => {
     expect(Number.isInteger(ev.dmg)).toBe(true);
   });
 });
+
+describe('怪物行為（Cinderwatch 圖鑑）', () => {
+  const put = (s: any, type: string, dist: number) => { s.spawn(type, 1, dist); return s.enemies[s.enemies.length - 1]; };
+  const live = () => { const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1; return s; };
+  it('第一次登場發 newFoe，同種只發一次', () => {
+    const s = live(); put(s, 'bird', 0); put(s, 'bird', 0);
+    expect(s.drainEvents().filter(e => e.t === 'newFoe').length).toBe(1);
+  });
+  it('泥巴鳥會飛：水球砸不到、勇士抓不到', () => {
+    const s = live(); const b = put(s, 'bird', 100);
+    (s as any).onDeath; s.projectiles.push((s as any).proj({ kind: 'lob', x0: b.x, y0: b.y, tx: b.x, ty: b.y, T: 0.01, splash: 80, damage: 999, life: 1 }));
+    s.step(1 / 60);
+    expect(b.alive).toBe(true);
+    expect((s as any).grabbable(b)).toBe(false);
+  });
+  it('滑溜水獺：勇士抓不到', () => {
+    const s = live(); const o = put(s, 'otter', 100);
+    expect((s as any).grabbable(o)).toBe(false);
+  });
+  it('卡皮媽媽被洗乾淨會放出 4 隻小卡皮', () => {
+    const s = live(); const m = put(s, 'mother', 300);
+    s.damage(m, 99999);
+    expect(s.enemies.filter(e => e.type === 'pup' && e.alive).length).toBe(4);
+  });
+  it('泥彈卡皮爆炸會傷到附近勇士', () => {
+    const s = live(); s.build(3, 'bath');
+    for (let i = 0; i < 60 * 3; i++) s.step(1 / 60);
+    const m = s.soldiers[0], hp0 = m.hp;
+    const b = put(s, 'bomber', 0); b.x = m.x; b.y = m.y;
+    s.damage(b, 99999);
+    expect(m.hp).toBeLessThan(hp0);
+    expect(s.drainEvents().some(e => e.t === 'explode')).toBe(true);
+  });
+  it('鑽泥卡皮在泥裡時水柱穿過去', () => {
+    const s = live(); const g = put(s, 'digger', 200); g.ghostT = 0; s.step(1 / 60);
+    expect(g.eth).toBe(true);
+    s.projectiles.push((s as any).proj({ kind: 'bullet', x: g.x, y: g.y, speed: 1, damage: 10, targetId: g.id, life: 1 }));
+    s.step(1 / 60);
+    expect(g.hp).toBe(g.maxHp);
+  });
+  it('泡湯大卡皮沒被打會回血', () => {
+    const s = live(); const o = put(s, 'onsen', 100); o.hp = o.maxHp * 0.5; o.lastHit = -99;
+    for (let i = 0; i < 60; i++) s.step(1 / 60);
+    expect(o.hp).toBeGreaterThan(o.maxHp * 0.52);
+  });
+  it('啦啦隊卡皮讓附近卡皮加速', () => {
+    const s = live(); const c = put(s, 'clean', 300); put(s, 'drummer', 320);
+    const d0 = c.dist; s.step(1 / 60);
+    expect(c.haste).toBeCloseTo(0.3);
+    expect(c.dist - d0).toBeCloseTo((s.d.enemies.clean.speed * 1.3) / 60, 3);
+  });
+  it('暴躁卡皮血越少跑越快', () => {
+    const s = live(); const a = put(s, 'angry', 300), b = put(s, 'angry', 300);
+    b.hp = b.maxHp * 0.2; b.lastHit = s.time;
+    s.step(1 / 60);
+    expect(b.dist - 300).toBeGreaterThan(a.dist - 300);
+  });
+  it('跳跳蛙一段一段前進', () => {
+    const s = live(); const f = put(s, 'frog', 100); f.hop = 0.3;
+    let d = f.dist; s.step(1 / 60); const fast = f.dist - d;
+    f.hop = 0.8; d = f.dist; s.step(1 / 60); const slow = f.dist - d;
+    expect(fast).toBeGreaterThan(slow * 10);
+  });
+});

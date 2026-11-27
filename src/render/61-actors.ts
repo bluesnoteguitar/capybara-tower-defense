@@ -12,6 +12,10 @@ import * as audio from '../audio/80-audio';
 /** 敵人種類 → 外觀髒度上限與體型 */
 const LOOK: Record<string, { dirt: number; scale: number }> = {
   clean: { dirt: 0.25, scale: 0.78 }, half: { dirt: 0.62, scale: 0.86 }, full: { dirt: 1, scale: 0.96 }, okapika: { dirt: 1, scale: 1.75 },
+  // 新怪物暫用卡皮外型區分大小，造型由 A6 細修
+  pup: { dirt: 0.4, scale: 0.5 }, bird: { dirt: 0.5, scale: 0.42 }, otter: { dirt: 0.5, scale: 0.6 }, frog: { dirt: 0.6, scale: 0.75 },
+  angry: { dirt: 0.7, scale: 0.8 }, bomber: { dirt: 0.8, scale: 0.82 }, digger: { dirt: 0.9, scale: 0.8 }, mother: { dirt: 0.9, scale: 1.15 },
+  drummer: { dirt: 0.7, scale: 0.88 }, onsen: { dirt: 1, scale: 1.25 },
 };
 
 interface View { c: Capy; x: number; z: number; type: string }
@@ -76,6 +80,8 @@ export class Actors {
   private v2 = new THREE.Vector3();
   /** 給 UI 用：浮字 */
   onFloat: (p: THREE.Vector3, text: string, kind: 'coin' | 'hurt' | 'info') => void = () => {};
+  /** 給 UI 用：新怪物第一次登場的說明 */
+  onNotice: (text: string) => void = () => {};
   shake = 0;
   /** 由主迴圈設定：血條要面向的鏡頭 */
   cam: THREE.Camera | null = null;
@@ -136,7 +142,12 @@ export class Actors {
         c.root.rotation.y += d * (1 - Math.exp(-12 * dt));
       }
       c.speed = clamp(sp / 1.2, 0, 1.2);
-      c.root.position.set(p.x, this.terrain.heightAt(p.x, p.z) + (e.dashState === 'dash' ? Math.abs(Math.sin(performance.now() / 60)) * 0.08 : 0), p.z);
+      let y = this.terrain.heightAt(p.x, p.z) + (e.dashState === 'dash' ? Math.abs(Math.sin(performance.now() / 60)) * 0.08 : 0);
+      if (e.fly) y += 1.5 + Math.sin(sim.time * 5 + e.id) * 0.12;          // 飛在空中
+      else if (e.eth) y -= 0.42;                                            // 鑽進泥裡
+      else if (sim.d.enemies[e.type].hop && e.hop > 0.22 && e.hop < 0.62) y += Math.sin((e.hop - 0.22) / 0.4 * Math.PI) * 0.45; // 跳躍弧線
+      if (e.eth && this.rng() < dt * 14) this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: 0.15, z: p.z + this.rng.range(-0.2, 0.2), vy: this.rng.range(0.6, 1.4), c: mixC(COL.mud, COL.mudL, this.rng()), size: 0.05, life: 0.6, bounce: true });
+      c.root.position.set(p.x, y, p.z);
       view.x = p.x; view.z = p.z;
       c.setDirt((LOOK[e.type]?.dirt ?? 1) * clamp(e.hp / e.maxHp, 0, 1));
       c.update(dt);
@@ -419,6 +430,16 @@ export class Actors {
       audio.play('warn', 0);
     } else if (e.t === 'stun') {
       this.onFloat(this.boss.root.position.clone().setY(2), '擊退！暈眩！', 'info');
+    } else if (e.t === 'newFoe') {
+      const d = sim.d.enemies[e.type];
+      if (e.type !== 'clean') this.onNotice(`新怪物：${d.name}・${d.tip}`);
+    } else if (e.t === 'explode') {
+      const p = toWorld(e.x, e.y), r = e.r / PX;
+      this.shake = Math.min(0.8, this.shake + 0.3);
+      for (let k = 0; k < 26; k++) { const a = (k / 26) * TAU; this.fx.spawn({ x: p.x, y: 0.4, z: p.z, vx: Math.cos(a) * r * 2.2, vy: rng.range(1.5, 3), vz: Math.sin(a) * r * 2.2, c: mixC(COL.mud, COL.mudD, rng()), size: rng.range(0.06, 0.1), life: 0.9, bounce: true }); }
+    } else if (e.t === 'split') {
+      const p = toWorld(e.x, e.y);
+      this.onFloat(p.clone().setY(1.3), '小卡皮跳出來了！', 'info');
     } else if (e.t === 'levelClear') {
       audio.play('card', 0);
     } else if (e.t === 'waveEnd') {

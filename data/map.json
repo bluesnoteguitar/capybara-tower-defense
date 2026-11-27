@@ -2,7 +2,7 @@
   "name": "寧靜草地",
   "fieldWidth": 720,
   "fieldHeight": 960,
-  "treeHp": 24,
+  "treeHp": 14,
   "tree": {
     "x": 360,
     "y": 905
