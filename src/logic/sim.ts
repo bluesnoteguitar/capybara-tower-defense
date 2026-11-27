@@ -116,6 +116,7 @@ export class Sim {
   soldiers: Soldier[] = [];
   projectiles: Projectile[] = [];
   events: SimEvent[] = [];
+  /** 動態難度壓力值（Cinderwatch 的 G.press）：打得好就加壓、漏怪就放水 */
   press = 1;
   /** 距離自動開下一波的秒數（Cinderwatch 的 nextIn）；小於 0 表示不自動 */
   nextIn = -1;
@@ -129,10 +130,12 @@ export class Sim {
   /** 這次遊玩已經登場過的怪物（第一次登場時發 newFoe 事件，畫面顯示說明） */
   seen = new Set<string>();
 
-  constructor(seed = 1, data: GameData = defaultData) {
+  /** carryPress：上一局輸掉時帶過來的壓力值（Cinderwatch：輸了 ×0.85、最低 0.8） */
+  constructor(seed = 1, data: GameData = defaultData, carryPress = 1) {
     this.d = data;
     this.rng = mulberry32(seed);
     this.seed = seed;
+    this.press = data.waves.press?.enabled ? carryPress : 1;
     this.hp = this.maxHp = data.map.treeHp;
     this.coins = 0;
     this.map = this.makeMap(0);
@@ -143,6 +146,9 @@ export class Sim {
   /** 每張地圖開局：金幣重置（Cinderwatch：300＋80×關）、橘子樹補滿、波數歸零 */
   private resetLevel() {
     this.coins = this.d.waves.startCoins + (this.d.levels?.coinsPerLevel ?? 0) * this.level;
+    // 換地圖時壓力值往 1 拉回一部分（第一張地圖不動，保留上一局帶過來的值）
+    const P = this.d.waves.press;
+    if (P?.enabled && this.level > 0) this.press += (1 - this.press) * (P.levelPull ?? 0.5);
     this.hp = this.maxHp;
     this.wave = 0;
     this.nextIn = this.autoCfg ? this.autoCfg.firstDelay : -1;
@@ -283,8 +289,12 @@ export class Sim {
     this.nextIn = -1;
     const lv = this.lv, w = this.d.waves;
     const params = { ...w, budgetBase: w.budgetBase * lv.budget, budgetPerWave: w.budgetPerWave * lv.budget };
-    this.spawnQueue = generateWave(this.wave, params, this.d.roster, this.rng, this.press)
-      .map(s => ({ ...s, hpMul: s.hpMul * lv.hp }));
+    const P = this.d.waves.press?.enabled ? this.d.waves.press : null;
+    const pb = P ? Math.pow(this.press, P.budgetExp ?? 1) : 1;
+    const ph = P ? 1 - (P.hpWeight ?? 0) + (P.hpWeight ?? 0) * this.press : 1;
+    const pBoss = P ? Math.pow(this.press, P.bossExp ?? 0) : 1;
+    this.spawnQueue = generateWave(this.wave, params, this.d.roster, this.rng, pb)
+      .map(s => ({ ...s, hpMul: s.hpMul * lv.hp * (this.d.enemies[s.type].boss ? pBoss : ph) }));
     this.waveTime = 0;
     this.waveLeaks = 0;
     this.setPhase('wave');
@@ -545,10 +555,12 @@ export class Sim {
     if (this.phase === 'wave' && this.spawnQueue.length === 0 && this.enemies.length === 0) {
       const pressCfg = this.d.waves.press;
       if (pressCfg?.enabled) {
-        if (this.waveLeaks === 0) this.press *= 1.17;
-        else if (this.waveLeaks >= 6) this.press *= 0.8;
-        else if (this.waveLeaks >= 3) this.press *= 0.9;
-        this.press = Math.min(pressCfg.max, Math.max(pressCfg.min, this.press));
+        const c = pressCfg;
+        if (this.waveLeaks === 0) this.press *= c.up ?? 1.17;
+        else if (this.waveLeaks >= 6) this.press *= c.down6 ?? 0.8;
+        else if (this.waveLeaks >= 3) this.press *= c.down3 ?? 0.9;
+        if (this.hp <= this.maxHp * (c.lowLives ?? 0)) this.press *= c.lowLivesMul ?? 1; // 快輸了再放水
+        this.press = Math.min(c.max, Math.max(c.min, this.press));
       }
       const [base, per] = this.d.waves.waveBonus;
       const bonus = base + per * this.wave;
@@ -680,6 +692,12 @@ export class Sim {
     for (let w = 1; w < target; w++) this.coins += base + per * w + 45 + w * 12;
     this.wave = target - 1;
     this.phase = 'build';
+  }
+
+  /** 輸掉後下一局的起始壓力值（Cinderwatch：×0.85、最低 0.8） */
+  nextRunPress() {
+    const P = this.d.waves.press;
+    return P?.enabled ? Math.max(P.lossMin ?? 0.8, this.press * (P.lossMul ?? 0.85)) : 1;
   }
 
   drainEvents() { const e = this.events; this.events = []; return e; }

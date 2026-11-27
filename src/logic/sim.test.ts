@@ -271,3 +271,39 @@ describe('怪物行為（Cinderwatch 圖鑑）', () => {
     expect(fast).toBeGreaterThan(slow * 10);
   });
 });
+
+describe('動態難度（Cinderwatch press）', () => {
+  const clearWave = (s: Sim, leaks: number) => {
+    s.startWave(); (s as any).spawnQueue = [];
+    (s as any).waveLeaks = leaks; s.enemies = [];
+    s.step(1 / 60);
+  };
+  it('零漏怪 ×1.17、漏 3 隻 ×0.9、漏 6 隻 ×0.8', () => {
+    const s = new Sim(1); clearWave(s, 0); expect(s.press).toBeCloseTo(1.17);
+    const b = new Sim(1); clearWave(b, 3); expect(b.press).toBeCloseTo(0.9);
+    const c = new Sim(1); clearWave(c, 6); expect(c.press).toBeCloseTo(0.8);
+  });
+  it('橘子剩 30% 以下再放水', () => {
+    const s = new Sim(1); s.hp = 3; clearWave(s, 0);
+    expect(s.press).toBeCloseTo(1.17 * 0.9);
+  });
+  it('壓力值限制在 0.6～2.2', () => {
+    const s = new Sim(1); s.press = 2.15; clearWave(s, 0); expect(s.press).toBe(2.2);
+    const b = new Sim(1); b.press = 0.62; clearWave(b, 9); expect(b.press).toBe(0.6);
+  });
+  it('壓力越高，怪越多、血越厚', () => {
+    const a = new Sim(3), b = new Sim(3); b.press = 2;
+    a.startWave(); b.startWave();
+    const qa = (a as any).spawnQueue, qb = (b as any).spawnQueue;
+    expect(qb.length).toBeGreaterThan(qa.length);
+    const P = b.d.waves.press;
+    expect(qb[0].hpMul / qa[0].hpMul).toBeCloseTo(1 - P.hpWeight + P.hpWeight * 2, 5);
+  });
+  it('換地圖時壓力值往 1 拉回一半；輸了下一局 ×0.85、最低 0.8', () => {
+    const s = new Sim(2); s.press = 1.8; s.level = 1; (s as any).resetLevel();
+    expect(s.press).toBeCloseTo(1.4);
+    s.press = 2; expect(s.nextRunPress()).toBeCloseTo(1.7);
+    s.press = 0.7; expect(s.nextRunPress()).toBe(0.8);
+    expect(new Sim(2, undefined, 1.3).press).toBe(1.3);
+  });
+});

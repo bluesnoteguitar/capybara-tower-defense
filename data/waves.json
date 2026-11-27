@@ -16,9 +16,20 @@
   "heavyCapPerWave": 4,
   "bossBudgetMul": 0.7,
   "press": {
-    "enabled": false,
+    "enabled": true,
     "min": 0.6,
-    "max": 2.2
+    "max": 2.2,
+    "up": 1.1,
+    "down3": 0.9,
+    "down6": 0.8,
+    "lowLives": 0.3,
+    "lowLivesMul": 0.9,
+    "budgetExp": 0.5,
+    "hpWeight": 0.4,
+    "bossExp": 0.4,
+    "levelPull": 0.5,
+    "lossMul": 0.85,
+    "lossMin": 0.8
   },
   "auto": {
     "enabled": true,
