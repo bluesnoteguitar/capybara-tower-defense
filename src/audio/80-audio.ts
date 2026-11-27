@@ -1,0 +1,480 @@
+// 80 程序合成音效＋背景音樂＋天氣環境音（WebAudio 零音檔，概念與底層工具移植自 Cinderwatch 80-audio.js，MIT）
+
+export type SoundName =
+  | 'spray'
+  | 'sprinkle'
+  | 'blast'
+  | 'splash'
+  | 'clean'
+  | 'coin'
+  | 'hurt'
+  | 'warn'
+  | 'card'
+  | 'wave';
+
+let ctx: AudioContext | null = null;
+let sr = 44100;
+let ready = false;
+let muted = false;
+
+let nMaster: GainNode | null = null;
+let nMute: GainNode | null = null;
+let nSfx: GainNode | null = null;
+let nAmb: GainNode | null = null;
+let nMusic: GainNode | null = null;
+let nRevIn: GainNode | null = null;
+
+let bufWhite: AudioBuffer | null = null;
+let bufPink: AudioBuffer | null = null;
+
+const lastPlay: Record<string, number> = {};
+const tgtAmb = { rain: 0, wind: 0, birds: 0 };
+const curAmb = { rain: 0, wind: 0, birds: 0 };
+const appAmb = { rain: -1, wind: -1 };
+
+let rainG: GainNode | null = null;
+let windG: GainNode | null = null;
+let windLP: BiquadFilterNode | null = null;
+let windTimer = 0;
+let birdTimer = 1.5;
+
+let nextChordAt = 0;
+let chordIdx = 0;
+let lastMelNote = -1;
+
+const rnd = Math.random;
+const rr = (a: number, b: number) => a + (b - a) * rnd();
+const cl = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+
+function gn(dest: AudioNode | null, v = 0): GainNode {
+  const g = ctx!.createGain();
+  g.gain.value = v;
+  if (dest) g.connect(dest);
+  return g;
+}
+
+function flt(dest: AudioNode | null, type: BiquadFilterType, f: number, q?: number): BiquadFilterNode {
+  const b = ctx!.createBiquadFilter();
+  b.type = type;
+  b.frequency.value = f;
+  if (q !== undefined) b.Q.value = q;
+  if (dest) b.connect(dest);
+  return b;
+}
+
+function panNode(pan: number, dest: AudioNode): AudioNode {
+  if (ctx!.createStereoPanner) {
+    const p = ctx!.createStereoPanner();
+    p.pan.value = cl(pan, -1, 1);
+    p.connect(dest);
+    return p;
+  }
+  return gn(dest, 1);
+}
+
+function osc(type: OscillatorType, f: number, t: number, dur: number, dest: AudioNode) {
+  const o = ctx!.createOscillator();
+  o.type = type;
+  o.frequency.value = f;
+  o.connect(dest);
+  o.start(t);
+  o.stop(t + dur + 0.03);
+  return o;
+}
+
+function noi(t: number, dur: number, dest: AudioNode, buf?: AudioBuffer | null) {
+  const s = ctx!.createBufferSource();
+  s.buffer = buf || bufWhite!;
+  s.loop = true;
+  s.connect(dest);
+  s.start(t, rnd() * Math.max(0.1, s.buffer.duration - 0.15));
+  s.stop(t + dur + 0.03);
+  return s;
+}
+
+function ad(param: AudioParam, t: number, peak: number, a: number, d: number) {
+  param.setValueAtTime(0.0001, t);
+  param.linearRampToValueAtTime(Math.max(0.0002, peak), t + a);
+  param.exponentialRampToValueAtTime(0.0001, t + a + d);
+}
+
+function sw(param: AudioParam, t: number, f0: number, f1: number, dur: number) {
+  param.setValueAtTime(Math.max(1, f0), t);
+  param.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+}
+
+function makeBuffers() {
+  const mk = (secs: number, fill: (x: Float32Array) => void) => {
+    const len = (sr * secs) | 0;
+    const fade = (sr * 0.06) | 0;
+    const x = new Float32Array(len + fade);
+    fill(x);
+    let pk = 0;
+    for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
+    const b = ctx!.createBuffer(1, len, sr);
+    const d = b.getChannelData(0);
+    const k = 1 / (pk || 1);
+    for (let i = 0; i < len; i++) d[i] = x[i] * k;
+    for (let i = 0; i < fade; i++) {
+      const u = i / fade;
+      d[i] = (x[i] * u + x[len + i] * (1 - u)) * k;
+    }
+    return b;
+  };
+  bufWhite = mk(2, x => {
+    for (let i = 0; i < x.length; i++) x[i] = rnd() * 2 - 1;
+  });
+  bufPink = mk(5, x => {
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < x.length; i++) {
+      const w = rnd() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179;
+      b1 = 0.99332 * b1 + w * 0.0750759;
+      b2 = 0.969 * b2 + w * 0.153852;
+      b3 = 0.8665 * b3 + w * 0.3104856;
+      b4 = 0.55 * b4 + w * 0.5329522;
+      b5 = -0.7616 * b5 - w * 0.016898;
+      x[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362;
+      b6 = w * 0.115926;
+    }
+  });
+}
+
+function makeImpulse(): AudioBuffer {
+  const len = (sr * 1.8) | 0;
+  const b = ctx!.createBuffer(2, len, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr;
+      lp += (rnd() * 2 - 1 - lp) * 0.35;
+      d[i] = lp * Math.exp(-t * 3.4) * (t < 0.015 ? t / 0.015 : 1);
+    }
+  }
+  return b;
+}
+
+const SFX: Record<SoundName, (dest: AudioNode, t: number) => void> = {
+  // 水槍塔：清脆水柱噴射＋氣泡彈跳
+  spray(dest, t) {
+    const k = rr(0.92, 1.12);
+    const n = gn(dest);
+    const bp = flt(n, 'bandpass', 2200 * k, 1.8);
+    noi(t, 0.11, bp);
+    sw(bp.frequency, t, 2800 * k, 1100 * k, 0.09);
+    ad(n.gain, t, 0.28, 0.003, 0.09);
+
+    const g = gn(dest);
+    const o = osc('sine', 520 * k, t, 0.08, g);
+    sw(o.frequency, t, 480 * k, 920 * k, 0.06);
+    ad(g.gain, t, 0.16, 0.002, 0.06);
+  },
+
+  // 灑水器：柔和環形水霧灑水聲
+  sprinkle(dest, t) {
+    const k = rr(0.92, 1.08);
+    const n = gn(dest);
+    const hp = flt(n, 'bandpass', 3400 * k, 0.9);
+    noi(t, 0.26, hp, bufPink);
+    sw(hp.frequency, t, 2400 * k, 4600 * k, 0.2);
+    ad(n.gain, t, 0.24, 0.025, 0.22);
+  },
+
+  // 高壓水砲：厚實低頻水壓衝擊＋水柱尾音
+  blast(dest, t) {
+    const k = rr(0.9, 1.08);
+    const g = gn(dest);
+    const o = osc('sine', 135 * k, t, 0.28, g);
+    sw(o.frequency, t, 145 * k, 42 * k, 0.22);
+    ad(g.gain, t, 0.55, 0.003, 0.24);
+
+    const n = gn(dest);
+    const lp = flt(n, 'lowpass', 1800 * k, 0.8);
+    noi(t, 0.32, lp);
+    sw(lp.frequency, t, 2200 * k, 360 * k, 0.26);
+    ad(n.gain, t, 0.36, 0.004, 0.28);
+  },
+
+  // 水滴命中：短促水花濺射
+  splash(dest, t) {
+    const k = rr(0.85, 1.2);
+    const n = gn(dest);
+    const bp = flt(n, 'bandpass', 2600 * k, 1.5);
+    noi(t, 0.07, bp);
+    sw(bp.frequency, t, 1800 * k, 3600 * k, 0.05);
+    ad(n.gain, t, 0.18, 0.002, 0.055);
+  },
+
+  // 洗乾淨：可愛上揚的三音小晶鈴
+  clean(dest, t) {
+    const notes = [660, 880, 1175];
+    notes.forEach((f, i) => {
+      const ti = t + i * 0.045;
+      const g = gn(dest);
+      osc('sine', f * rr(0.98, 1.02), ti, 0.2, g);
+      ad(g.gain, ti, 0.22, 0.004, 0.16);
+    });
+  },
+
+  // 金幣入帳：清亮雙音叮咚
+  coin(dest, t) {
+    [988, 1319].forEach((f, i) => {
+      const ti = t + i * 0.055;
+      const g = gn(dest);
+      osc('triangle', f, ti, 0.18, g);
+      ad(g.gain, ti, 0.2, 0.002, 0.14);
+    });
+  },
+
+  // 撞到橘子樹：低沉木頭悶響
+  hurt(dest, t) {
+    const g = gn(dest);
+    const o = osc('triangle', 120, t, 0.22, g);
+    sw(o.frequency, t, 135, 52, 0.16);
+    ad(g.gain, t, 0.45, 0.003, 0.18);
+
+    const n = gn(dest);
+    const lp = flt(n, 'lowpass', 600);
+    noi(t, 0.12, lp);
+    ad(n.gain, t, 0.25, 0.002, 0.09);
+  },
+
+  // Boss 衝刺預警：急促警訊雙音
+  warn(dest, t) {
+    for (let i = 0; i < 2; i++) {
+      const ti = t + i * 0.16;
+      const g = gn(dest);
+      const bp = flt(g, 'bandpass', 720, 1.4);
+      const o = osc('sawtooth', 310, ti, 0.13, bp);
+      sw(o.frequency, ti, 290, 440, 0.11);
+      ad(g.gain, ti, 0.26, 0.01, 0.11);
+    }
+  },
+
+  // 選卡：溫暖上揚和弦琶音
+  card(dest, t) {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const ti = t + i * 0.05;
+      const g = gn(dest);
+      osc('sine', f, ti, 0.28, g);
+      ad(g.gain, ti, 0.2, 0.006, 0.22);
+    });
+  },
+
+  // 開波：輕快口哨上揚滑音
+  wave(dest, t) {
+    const g = gn(dest);
+    const o = osc('sine', 740, t, 0.26, g);
+    o.frequency.setValueAtTime(740, t);
+    o.frequency.exponentialRampToValueAtTime(1180, t + 0.12);
+    o.frequency.exponentialRampToValueAtTime(1046, t + 0.22);
+    ad(g.gain, t, 0.22, 0.02, 0.2);
+  },
+};
+
+function startWeatherBeds() {
+  // 雨聲底床
+  rainG = gn(nAmb, 0);
+  const rainLP = flt(flt(rainG, 'highpass', 420), 'lowpass', 4200);
+  const rs = ctx!.createBufferSource();
+  rs.buffer = bufPink!;
+  rs.loop = true;
+  rs.connect(rainLP);
+  rs.start(ctx!.currentTime, rnd() * 2);
+
+  // 風聲底床
+  windG = gn(nAmb, 0);
+  windLP = flt(flt(windG, 'highpass', 140), 'lowpass', 420, 1.2);
+  const ws = ctx!.createBufferSource();
+  ws.buffer = bufPink!;
+  ws.loop = true;
+  ws.connect(windLP);
+  ws.start(ctx!.currentTime, rnd() * 2);
+}
+
+function chirpBird(t: number) {
+  const base = rr(2200, 3400);
+  const count = rnd() < 0.5 ? 2 : 3;
+  for (let i = 0; i < count; i++) {
+    const ti = t + i * rr(0.08, 0.13);
+    const p = panNode(rr(-0.7, 0.7), nAmb!);
+    const g = gn(p);
+    const o = osc('sine', base, ti, 0.075, g);
+    sw(o.frequency, ti, base * rr(0.85, 1.0), base * rr(1.25, 1.5), 0.065);
+    ad(g.gain, ti, 0.055, 0.008, 0.055);
+  }
+}
+
+// 明亮輕快 C 大調四和弦循環（Cmaj7 -> Am7 -> Fmaj7 -> G6）
+const CHORDS = [
+  { bass: 48, pad: [60, 64, 67, 71], mel: [72, 74, 76, 79, 81, 84] },
+  { bass: 45, pad: [57, 60, 64, 67], mel: [72, 74, 76, 79, 81] },
+  { bass: 41, pad: [53, 57, 60, 64], mel: [72, 74, 76, 79, 84] },
+  { bass: 43, pad: [55, 59, 62, 64], mel: [74, 76, 79, 81, 83] },
+];
+
+function playMusicChord(t: number, ch: (typeof CHORDS)[number], dur: number) {
+  for (const m of ch.pad) {
+    const g = gn(nMusic);
+    const lp = flt(g, 'lowpass', 1100);
+    osc('triangle', mtof(m), t, dur + 0.5, lp);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.055, t + 0.8);
+    g.gain.setTargetAtTime(0.0001, t + dur - 0.5, 0.35);
+  }
+  // 輕快撥弦節奏
+  const steps = 4;
+  for (let i = 0; i < steps; i++) {
+    const ti = t + i * (dur / steps);
+    let m = ch.mel[(rnd() * ch.mel.length) | 0];
+    if (m === lastMelNote) m = ch.mel[(ch.mel.indexOf(m) + 1) % ch.mel.length];
+    lastMelNote = m;
+    const g = gn(panNode(rr(-0.25, 0.25), nMusic!));
+    if (nRevIn) g.connect(gn(nRevIn, 0.28));
+    osc('sine', mtof(m), ti, 0.45, g);
+    ad(g.gain, ti, 0.08, 0.008, 0.38);
+  }
+}
+
+function syncReady() {
+  ready = !!ctx && ctx.state === 'running';
+}
+
+function buildGraph() {
+  sr = ctx!.sampleRate;
+  const lim = ctx!.createDynamicsCompressor();
+  lim.threshold.value = -8;
+  lim.knee.value = 4;
+  lim.ratio.value = 16;
+  lim.attack.value = 0.002;
+  lim.release.value = 0.18;
+  lim.connect(ctx!.destination);
+
+  nMaster = gn(lim, 0.7);
+  nMute = gn(nMaster, muted ? 0 : 1);
+  nSfx = gn(nMute, 0.9);
+  nAmb = gn(nMute, 0.65);
+  nMusic = gn(nMute, 0.48);
+
+  makeBuffers();
+  const conv = ctx!.createConvolver();
+  conv.buffer = makeImpulse();
+  conv.connect(gn(nMute, 0.35));
+  nRevIn = gn(null, 1);
+  nRevIn.connect(flt(conv, 'highpass', 180));
+
+  startWeatherBeds();
+  nextChordAt = ctx!.currentTime + 0.6;
+}
+
+/** 第一次使用者互動時呼叫，初始化並解鎖 WebAudio */
+export function unlock(): boolean {
+  if (!ctx) {
+    const AC =
+      typeof window !== 'undefined' &&
+      (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext);
+    if (!AC) return false;
+    try {
+      ctx = new AC();
+      buildGraph();
+      ctx.onstatechange = syncReady;
+    } catch {
+      ctx = null;
+      ready = false;
+      return false;
+    }
+  }
+  if (ctx.state !== 'running' && ctx.resume) {
+    ctx.resume().then(syncReady, () => {});
+  }
+  syncReady();
+  return ready;
+}
+
+/** 播放指定音效；支援立體聲位置 (-1..1) 與音量倍率 */
+export function play(name: SoundName, pan = 0, gain = 1) {
+  if (!ready || muted || !ctx || !nSfx) return;
+  const now = ctx.currentTime;
+  const minGap = name === 'splash' || name === 'spray' ? 0.045 : 0.025;
+  if (now - (lastPlay[name] ?? -1) < minGap) return;
+  lastPlay[name] = now;
+
+  const p = panNode(pan, nSfx);
+  const g = gn(p, cl(gain, 0, 1.5));
+  if (nRevIn && (name === 'clean' || name === 'card' || name === 'wave' || name === 'blast')) {
+    g.connect(gn(nRevIn, 0.25));
+  }
+  SFX[name](g, now);
+}
+
+/** 設定全域靜音（例如暫停或手動靜音） */
+export function setMuted(b: boolean) {
+  muted = !!b;
+  if (ctx && nMute) {
+    nMute.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05);
+  }
+}
+
+/** 依天氣名稱切換環境音（rain / wind / birds） */
+export function setWeather(weatherName: string) {
+  if (weatherName === '毛毛雨') {
+    tgtAmb.rain = 0.28; tgtAmb.wind = 0.08; tgtAmb.birds = 0;
+  } else if (weatherName === '大雨') {
+    tgtAmb.rain = 0.62; tgtAmb.wind = 0.22; tgtAmb.birds = 0;
+  } else if (weatherName === '暴風雨') {
+    tgtAmb.rain = 0.85; tgtAmb.wind = 0.65; tgtAmb.birds = 0;
+  } else if (weatherName === '起風') {
+    tgtAmb.rain = 0; tgtAmb.wind = 0.5; tgtAmb.birds = 0.25;
+  } else {
+    // 晴天
+    tgtAmb.rain = 0; tgtAmb.wind = 0.05; tgtAmb.birds = 0.75;
+  }
+}
+
+/** 每幀更新：平滑切換天氣環境音、隨機鳥叫與背景音樂排程 */
+export function update(dt: number) {
+  if (!ctx) return;
+  syncReady();
+  if (!ready || muted) return;
+
+  const stepDt = cl(dt || 0.016, 0, 0.1);
+  const now = ctx.currentTime;
+  const k = 1 - Math.exp(-stepDt * 2.5);
+
+  curAmb.rain += (tgtAmb.rain - curAmb.rain) * k;
+  curAmb.wind += (tgtAmb.wind - curAmb.wind) * k;
+  curAmb.birds += (tgtAmb.birds - curAmb.birds) * k;
+
+  if (rainG && Math.abs(curAmb.rain - appAmb.rain) > 0.005) {
+    appAmb.rain = curAmb.rain;
+    rainG.gain.setTargetAtTime(curAmb.rain * 0.26, now, 0.15);
+  }
+  if (windG && Math.abs(curAmb.wind - appAmb.wind) > 0.005) {
+    appAmb.wind = curAmb.wind;
+    windG.gain.setTargetAtTime(curAmb.wind * 0.28, now, 0.15);
+  }
+
+  windTimer -= stepDt;
+  if (windTimer <= 0 && windLP) {
+    windTimer = rr(1.8, 4.0);
+    windLP.frequency.setTargetAtTime(rr(260, 620) * (0.7 + curAmb.wind * 0.8), now, 1.4);
+  }
+
+  if (curAmb.birds > 0.1) {
+    birdTimer -= stepDt * curAmb.birds;
+    if (birdTimer <= 0) {
+      birdTimer = rr(2.5, 6.0);
+      chirpBird(now + 0.05);
+    }
+  }
+
+  if (now > nextChordAt - 0.25) {
+    const t = Math.max(nextChordAt, now + 0.05);
+    const dur = 3.2;
+    playMusicChord(t, CHORDS[chordIdx], dur);
+    nextChordAt = t + dur;
+    chordIdx = (chordIdx + 1) % CHORDS.length;
+  }
+}
