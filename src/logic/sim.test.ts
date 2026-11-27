@@ -5,9 +5,10 @@ import { runGame } from './bot';
 describe('路線', () => {
   it('posAt 起點與終點正確', () => {
     const s = new Sim(1);
-    expect(s.posAt(0)).toEqual({ x: 120, y: -40 });
+    const p = s.map.path;
+    expect(s.posAt(0)).toEqual({ x: p[0][0], y: p[0][1] });
     const end = s.posAt(s.pathLength + 10);
-    expect(end).toEqual({ x: 360, y: 880 });
+    expect(end).toEqual({ x: p[p.length - 1][0], y: p[p.length - 1][1] });
   });
 });
 
@@ -82,7 +83,8 @@ describe('卡牌', () => {
     s.pickCard(0);
     expect(s.mods.damageMul).toBeCloseTo(dm + 0.25);
     expect(s.hp).toBe(65);
-    expect(s.phase).toBe('build');
+    // 第 3 波是地圖分界：選完卡進入「守住」轉場
+    expect(s.phase).toBe('clear');
   });
   it('重抽價格遞增', () => {
     const s = new Sim(1); s.phase = 'card'; s.coins = 100; s.rollCards();

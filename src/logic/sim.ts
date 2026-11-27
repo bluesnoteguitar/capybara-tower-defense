@@ -4,28 +4,23 @@ import enemiesData from '../../data/enemies.json';
 import wavesData from '../../data/waves.json';
 import cardsData from '../../data/cards.json';
 import mapData from '../../data/map.json';
+import levelsData from '../../data/levels.json';
+import { mulberry32 } from './sim-rng';
+import { generateLayout, MapDef } from './layout';
+export { mulberry32 };
 
 export type TowerType = keyof typeof towersData;
 export type EnemyType = keyof typeof enemiesData;
-export type Phase = 'build' | 'wave' | 'card' | 'won' | 'lost';
+/** clear＝守住、crumble＝地圖碎裂、rise＝新地圖組起（Cinderwatch 的關卡轉場） */
+export type Phase = 'build' | 'wave' | 'card' | 'clear' | 'crumble' | 'rise' | 'won' | 'lost';
 
 export interface GameData {
-  towers: any; enemies: any; waves: any; cards: any; map: any;
+  towers: any; enemies: any; waves: any; cards: any; map: any; levels: any;
 }
 export const defaultData: GameData = {
-  towers: towersData, enemies: enemiesData, waves: wavesData, cards: cardsData, map: mapData,
+  towers: towersData, enemies: enemiesData, waves: wavesData, cards: cardsData, map: mapData, levels: levelsData,
 };
 
-export function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export interface Enemy {
   id: number; type: EnemyType; hp: number; maxHp: number;
@@ -74,6 +69,12 @@ export class Sim {
   d: GameData;
   rng: () => number;
   phase: Phase = 'build';
+  /** 目前階段已經過的秒數（轉場動畫依此計算，維持決定性） */
+  phaseT = 0;
+  /** 第幾張地圖（0 起算） */
+  level = 0;
+  map: MapDef;
+  readonly seed: number;
   time = 0;
   wave = 0; // 已開始的波數（1-based 進行中）
   coins: number;
@@ -99,7 +100,21 @@ export class Sim {
     this.coins = data.waves.startCoins;
     this.hp = this.maxHp = data.map.treeHp;
     this.rerollCost = data.cards.rerollBase;
-    const p = data.map.path as number[][];
+    this.seed = seed;
+    this.map = this.makeMap(0);
+    this.loadMap(this.map);
+  }
+
+  private makeMap(level: number): MapDef {
+    const L = this.d.levels;
+    if (!L?.generated) return this.d.map;
+    return generateLayout(this.seed, level, L.names[level] ?? L.names[L.names.length - 1], this.d.map.treeHp);
+  }
+
+  private loadMap(map: MapDef) {
+    this.map = map;
+    this.segs = [];
+    const p = map.path;
     let acc = 0;
     for (let i = 0; i < p.length - 1; i++) {
       const [x0, y0] = p[i], [x1, y1] = p[i + 1];
@@ -109,6 +124,9 @@ export class Sim {
     }
     this.pathLength = acc;
   }
+
+  get totalLevels() { return (this.d.levels?.waveBreaks?.length ?? 0) + 1; }
+  get levelName() { return this.map.name; }
 
   get totalWaves() { return this.d.waves.waves.length; }
   get oranges() { return Math.ceil((Math.max(0, this.hp) / this.maxHp) * 13); }
@@ -154,7 +172,7 @@ export class Sim {
     if (!this.canAct() || this.towerAt(slot)) return false;
     const cost = this.buildCost(type);
     if (this.coins < cost) return false;
-    const [x, y] = this.d.map.slots[slot];
+    const [x, y] = this.map.slots[slot];
     this.coins -= cost;
     this.towers.push({ id: this.nextId++, type, slot, x, y, level: 0, branch: null, cooldown: 0, spent: cost, angle: -Math.PI / 2 });
     return true;
@@ -190,7 +208,24 @@ export class Sim {
     return true;
   }
 
-  private setPhase(p: Phase) { this.phase = p; this.events.push({ t: 'phase', phase: p }); }
+  private setPhase(p: Phase) { this.phase = p; this.phaseT = 0; this.events.push({ t: 'phase', phase: p }); }
+
+  /** 關卡轉場：守住 → 地圖碎裂（塔退費）→ 新地圖組起 → 可以蓋塔 */
+  private stepTransition(dt: number) {
+    this.phaseT += dt;
+    const L = this.d.levels;
+    if (this.phase === 'clear' && this.phaseT >= L.clearTime) {
+      for (const t of this.towers) this.coins += Math.floor(t.spent * L.refund);
+      this.towers = []; this.projectiles = [];
+      this.setPhase('crumble');
+    } else if (this.phase === 'crumble' && this.phaseT >= L.crumbleTime) {
+      this.level++;
+      this.loadMap(this.makeMap(this.level));
+      this.setPhase('rise');
+    } else if (this.phase === 'rise' && this.phaseT >= L.riseTime) {
+      this.setPhase('build');
+    }
+  }
 
   private spawn(type: EnemyType) {
     const def = this.d.enemies[type];
@@ -233,7 +268,9 @@ export class Sim {
 
   // ---------- 主迴圈 ----------
   step(dt: number) {
+    if (this.phase === 'clear' || this.phase === 'crumble' || this.phase === 'rise') { this.stepTransition(dt); return; }
     if (this.phase === 'won' || this.phase === 'lost' || this.phase === 'card') return;
+    this.phaseT += dt;
     this.time += dt;
 
     if (this.phase === 'wave') {
@@ -368,7 +405,7 @@ export class Sim {
     this.pickedCards[c.id] = (this.pickedCards[c.id] ?? 0) + 1;
     this.hp = Math.min(this.maxHp, this.hp + this.d.waves.healAfterCard);
     this.cardChoices = [];
-    this.setPhase('build');
+    this.setPhase(this.d.levels?.waveBreaks?.includes(this.wave) ? 'clear' : 'build');
     return true;
   }
 

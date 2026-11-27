@@ -38,8 +38,9 @@ export function startGame() {
   sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
   scene.add(sun);
 
-  const terrain = new Terrain(sim.d.map);
+  let terrain = new Terrain(sim.map, sim.level);
   scene.add(terrain.root);
+  (scene.background as THREE.Color).setHex(terrain.biome.sky);
   const fx = new Fx(scene);
   let actors = new Actors(scene, fx, terrain);
   const ui = new UI(() => sim);
@@ -87,6 +88,8 @@ export function startGame() {
   ui.onRestart = () => {
     seed++; sim = new Sim(seed);
     scene.remove(actors.group);
+    scene.remove(terrain.root); terrain = new Terrain(sim.map, sim.level); scene.add(terrain.root);
+    (scene.background as THREE.Color).setHex(terrain.biome.sky);
     actors = new Actors(scene, fx, terrain); wireActors();
     ui.selected = null;
   };
@@ -100,7 +103,19 @@ export function startGame() {
     let steps = 0;
     while (acc >= step && steps < 8) { sim.step(step); acc -= step; steps++; }
     const dt = (dtMs / 1000) * ui.speed;
+    // 關卡轉場：碎裂 → 換新地圖並從下方升起
+    if (sim.phase === 'rise' && terrain.level !== sim.level) {
+      scene.remove(terrain.root);
+      terrain = new Terrain(sim.map, sim.level); terrain.hideAll(); scene.add(terrain.root);
+      actors.terrain = terrain;
+      ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}`);
+    }
+    const sky = scene.background as THREE.Color, wantSky = new THREE.Color(terrain.biome.sky);
+    sky.lerp(wantSky, 1 - Math.exp(-2 * dt));
     actors.sync(sim, sim.drainEvents(), dt);
+    if (sim.phase === 'crumble') { const n = terrain.crumble(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + n * 0.12); }
+    else if (sim.phase === 'rise') { const n = terrain.rise(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + 0.5); }
+    else if (sim.phase === 'build' && terrain.pieces[0].mesh.position.y !== 0) terrain.settle();
     fx.update(dt);
     terrain.update(sim.oranges, dt);
 

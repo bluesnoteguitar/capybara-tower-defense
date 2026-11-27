@@ -22,8 +22,8 @@
 | 13 | URL 除錯旗標 | `src/debug/flags.ts` | Antigravity A4 |
 | 14 | cdp 無頭截圖（手機 DPR=3） | `tools/shot.mjs`（Playwright） | Antigravity A4 |
 | 15 | 自動降解析度 | `src/render/90-main.ts` | PM |
-| 16 | 階段狀態機 play→clear→crumble→rise | 關卡轉場 | PM＋待排 |
-| 17 | 地區參數 biome | 寧靜草地／泥濘荒野／泥潭狂歡 | PM |
+| 16 | 階段狀態機 play→clear→crumble→rise | ✅ 每張地圖打完碎裂、新地圖升起（`src/logic/layout.ts`、`30-terrain.ts`） | PM |
+| 17 | 地區參數 biome | ✅ 寧靜草地／泥濘荒野／泥潭狂歡（`BIOMES`） | PM |
 | 18 | 提早叫波給金幣 | 剩餘秒數 × 3 | 待排 |
 
 ### 刻意不照抄
@@ -114,3 +114,4 @@
 ## 6. 進度
 - M2a 卡皮樣品頁：✅ 製作人通過
 - M2b 3D 戰場：✅ 完成，待製作人試玩審核
+- 地圖碎裂重組：✅ 3 張隨機地圖（第 1–3、4–6、7–10 波），塔全額退費

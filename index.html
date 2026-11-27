@@ -46,6 +46,10 @@ button:focus-visible{outline:3px solid #9ad8ff;outline-offset:2px}
 #floats{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
 .float{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:19px;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:5px #fff;animation:up 1s ease-out forwards}
 .f-coin{color:#1d7fd1}.f-hurt{color:#d32f2f}.f-info{color:#21402a}
+#banner{position:fixed;left:50%;top:calc(var(--top) + 18%);transform:translate(-50%,0);background:var(--card);border:3px solid #0d1f12;border-radius:16px;box-shadow:0 4px 0 #0d1f12;padding:10px 20px;font-weight:800;font-size:20px;white-space:nowrap;opacity:0;pointer-events:none;z-index:6}
+#banner.show{animation:ban 2.6s ease-out forwards}
+@keyframes ban{0%{opacity:0;transform:translate(-50%,12px)}12%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0}}
+#hud .lv{opacity:.85}
 @keyframes up{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-46px}}
 @media (prefers-reduced-motion:reduce){.float{animation-duration:.01s}button:active{transform:none}}
 </style>
@@ -56,6 +60,7 @@ button:focus-visible{outline:3px solid #9ad8ff;outline-offset:2px}
 <div id="panel"></div>
 <div id="overlay" hidden></div>
 <div id="floats"></div>
+<div id="banner"></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
