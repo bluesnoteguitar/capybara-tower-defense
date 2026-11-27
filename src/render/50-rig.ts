@@ -67,6 +67,7 @@ export class Capy {
   happy = 0;         // 洗乾淨後的開心值（抬頭、眯眼）
   showOrange = true;
   variant = 'clean';
+  private bodyScale: [number, number, number] = [1, 1, 1];
   private baseTint: RGB = [1, 1, 1];
   private accTorso = new THREE.Group();
   private accHead = new THREE.Group();
@@ -133,13 +134,14 @@ export class Capy {
     }
     this.wingL = null; this.wingR = null;
     this.baseTint = [1, 1, 1];
+    this.bodyScale = [1, 1, 1];
     this.torso.scale.set(1, 1, 1);
     this.head.scale.setScalar(1.12);
     for (const l of this.legs) l.visible = true;
 
     const addPart = (parent: THREE.Object3D, build: (s: Soup) => void) => {
       const s = new Soup(); build(s);
-      const m = new THREE.Mesh(s.build(), makeMat({ rough: 0.7 }));
+      const m = new THREE.Mesh(s.build(), this.mat);
       m.castShadow = true; parent.add(m); return m;
     };
 
@@ -148,17 +150,17 @@ export class Capy {
     } else if (type === 'bird') {
       this.baseTint = [0.65, 0.56, 0.46];
       for (const l of this.legs) l.visible = false;
-      this.torso.scale.set(0.85, 0.85, 1.0);
+      this.bodyScale = [0.85, 0.85, 1.0];
       addPart(this.accHead, s => s.cone(0.09, 0.24, 0, 0.04, 0.64, COL.orange, { n: 5, r: [Math.PI / 2, 0, 0] }));
       this.wingL = addPart(this.accTorso, s => s.box(0.6, 0.06, 0.35, -0.45, 0.62, 0.05, COL.furD, { r: [0, 0, 0.15] }));
       this.wingR = addPart(this.accTorso, s => s.box(0.6, 0.06, 0.35, 0.45, 0.62, 0.05, COL.furD, { r: [0, 0, -0.15] }));
     } else if (type === 'otter') {
       this.baseTint = mixC([1, 1, 1], COL.otter, 0.75);
-      this.torso.scale.set(0.76, 0.78, 1.38);
+      this.bodyScale = [0.76, 0.78, 1.38];
       addPart(this.accTorso, s => s.cyl(0.05, 0.12, 0.75, 0, 0.42, -0.82, COL.otter, { n: 7, r: [-1.15, 0, 0] }));
     } else if (type === 'frog') {
       this.baseTint = mixC([1, 1, 1], COL.frog, 0.85);
-      this.torso.scale.set(1.15, 0.78, 0.92);
+      this.bodyScale = [1.15, 0.78, 0.92];
       addPart(this.accHead, s => {
         for (const x of [-0.16, 0.16]) { s.sph(0.11, x, 0.3, 0.22, COL.frogL, { w: 6, h: 5 }); s.sph(0.045, x, 0.32, 0.31, COL.eye, { w: 4, h: 3 }); }
       });
@@ -223,11 +225,11 @@ export class Capy {
     this.squashV += (-this.squash * 140 - this.squashV * 9) * dt;
     this.squash += this.squashV * dt;
     const sq = this.squash;
-    this.torso.scale.set(1 - sq * 0.6, 1 + sq, 1 - sq * 0.4);
-    this.torso.position.y = bob;
-    // 呼吸、點頭、眨眼、抖耳朵
     const breathe = Math.sin(performance.now() / 600) * 0.012;
-    this.torso.scale.y += breathe;
+    const [bx, by, bz] = this.bodyScale;
+    this.torso.scale.set((1 - sq * 0.6) * bx, (1 + sq + breathe) * by, (1 - sq * 0.4) * bz);
+    this.torso.position.y = bob;
+    // 點頭、眨眼、抖耳朵
     this.head.rotation.x = Math.sin(this.walk * 2) * 0.05 * amp - this.happy * 0.35;
     this.head.rotation.z = Math.sin(this.walk) * 0.04 * amp;
     this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 2 + Math.random() * 3;
