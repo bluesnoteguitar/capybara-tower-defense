@@ -3,8 +3,59 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<title>卡皮巴拉守橘塔防 M1 灰盒</title>
-<style>html,body{margin:0;height:100%;background:#1f2a22;overflow:hidden;touch-action:none}#app{width:100%;height:100%}</style>
+<title>卡皮巴拉守橘塔防</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;800&display=swap" rel="stylesheet" />
+<style>
+/* VOICE 輕鬆可愛的桌上微縮模型遊戲
+   IDEA 草地台座上的玩具戰場，介面像糖果按鈕
+   PICTURE 3D 戰場本身，佔頂列與操作區之間的全部空間
+   COLOUR 天空淺藍底、深綠墨色、橘子橘強調、水藍輔助
+   TYPE Noto Sans TC 粗體 */
+:root{--sky:#cdeeff;--ink:#21402a;--orange:#ff9800;--water:#1d7fd1;--card:rgba(255,255,255,.92);--top:52px;--bot:188px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--sky);color:var(--ink);font:500 15px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;left:0;right:0;top:var(--top);bottom:var(--bot)}
+canvas{display:block;image-rendering:pixelated}
+#hud{position:fixed;top:0;left:0;right:0;height:var(--top);padding:max(8px,env(safe-area-inset-top)) 12px 6px;display:flex;align-items:center;gap:14px;font-size:16px;background:var(--ink);color:#fff;white-space:nowrap}
+#hud b{font-weight:800;font-variant-numeric:tabular-nums}
+#hud .coin{margin-left:auto;color:#9ad8ff}
+#hud .hp{color:#ffd08a}
+#panel{position:fixed;left:0;right:0;bottom:0;height:var(--bot);padding:10px 10px max(10px,env(safe-area-inset-bottom));display:flex;gap:10px;background:var(--ink);color:#fff}
+#panel .main{flex:1;display:flex;flex-direction:column;gap:6px}
+#panel .side{width:128px;display:flex;flex-direction:column;gap:8px}
+.tip{margin:0;font-size:16px}.sub{margin:0;font-size:13px;opacity:.78}
+.row{display:flex;gap:8px;flex:1}
+button{font:800 15px "Noto Sans TC",sans-serif;color:var(--ink);background:var(--card);border:3px solid #0d1f12;border-radius:14px;min-height:48px;padding:6px 8px;box-shadow:0 4px 0 #0d1f12;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:1}
+button small{font-weight:500;font-size:13px}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #0d1f12}
+button[disabled]{opacity:.45;cursor:default;transform:none}
+button:focus-visible{outline:3px solid #9ad8ff;outline-offset:2px}
+.go{background:var(--orange);color:#fff}
+.t-watergun{background:#d6ecff}.t-sprinkler{background:#d9f2dc}.t-cannon{background:#e6dcff}
+.up{background:#d9f2dc}.sell{background:#e9e4dc;flex:0 0 84px}
+#overlay{position:fixed;inset:0;background:rgba(13,31,18,.72);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+#overlay[hidden]{display:none}
+.box{width:min(420px,100%);display:flex;flex-direction:column;gap:12px;color:#fff;text-align:center}
+.box h2{margin:0;font-size:24px;line-height:1.2}
+.box p{margin:0}
+.card{min-height:104px;gap:4px;text-align:center}
+.card b{font-size:20px}.card span{font-weight:500}
+.r-common{background:#eef1f4}.r-rare{background:#d6ecff;border-color:#1d7fd1}.r-epic{background:#efe1ff;border-color:#8e44e6}
+.reroll{flex:0 0 auto;align-self:center;min-width:180px}
+#floats{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
+.float{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:19px;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:5px #fff;animation:up 1s ease-out forwards}
+.f-coin{color:#1d7fd1}.f-hurt{color:#d32f2f}.f-info{color:#21402a}
+@keyframes up{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-46px}}
+@media (prefers-reduced-motion:reduce){.float{animation-duration:.01s}button:active{transform:none}}
+</style>
 </head>
-<body><div id="app"></div><script type="module" src="/src/main.ts"></script></body>
+<body>
+<div id="stage"></div>
+<div id="hud"></div>
+<div id="panel"></div>
+<div id="overlay" hidden></div>
+<div id="floats"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
 </html>

@@ -109,4 +109,8 @@
 
 ## 5. 停用
 - Gemini sprite 流程：暫停。已畫的水槍塔、灑水器當 3D 造型參考。
-- `src/scenes/`（Phaser）：M2b 完成後移除。
+- `src/scenes/`（Phaser）：已於 M2b 移除。
+
+## 6. 進度
+- M2a 卡皮樣品頁：✅ 製作人通過
+- M2b 3D 戰場：✅ 完成，待製作人試玩審核

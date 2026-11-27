@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { COL, RGB, mixC, makeRng, damp, TAU } from './00-util';
 import { Soup, makeMat } from './10-gfx';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+const MUD_MAT = makeMat({ rough: 0.95 });
 
 const fur = (s: Soup) => s;
 const MUD_N = 18;
@@ -54,7 +57,7 @@ export class Capy {
   head = new THREE.Group();
   legs: THREE.Object3D[] = [];
   orange: THREE.Mesh;
-  mud: { m: THREE.Mesh; th: number; base: number }[] = [];
+  mud: { m: THREE.Mesh; th: number }[] = [];
   mat: THREE.MeshStandardMaterial;
   dirt = 1;
   walk = 0;          // 走路相位
@@ -82,23 +85,33 @@ export class Capy {
       const pivot = new THREE.Group(); pivot.position.set(x, 0.3, z);
       add(G.leg, pivot); this.root.add(pivot); this.legs.push(pivot);
     }
-    // 泥巴塊：撒在身體上半部與頭上，髒度越高出現越多
-    const mudMat = makeMat({ rough: 0.95 });
+    // 泥巴塊：撒在身體上半部與頭上。依門檻分 3 層，每層合併成一個網格（省繪製次數）
+    const tiers: Record<string, THREE.BufferGeometry[]> = {};
+    const tmp = new THREE.Object3D();
     for (let i = 0; i < MUD_N; i++) {
       const onHead = i % 5 === 4;
       const a = rng() * TAU, up = rng.range(0.15, 0.95);
-      const parent = onHead ? this.head : this.torso;
       const pos = onHead
         ? new THREE.Vector3(Math.cos(a) * 0.2, 0.22 + up * 0.1, 0.18 + Math.sin(a) * 0.18)
         : new THREE.Vector3(Math.cos(a) * 0.44 * Math.sqrt(1 - up * up * 0.6), 0.5 + up * 0.34, Math.sin(a) * 0.56 - 0.06);
-      const m = new THREE.Mesh(G.mud, mudMat); m.castShadow = true;
-      m.position.copy(pos);
-      m.lookAt(onHead ? new THREE.Vector3(0, 0, 0.18) : new THREE.Vector3(0, 0.45, -0.05));
-      m.rotateX(Math.PI / 2);
+      tmp.position.copy(pos); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1);
+      tmp.lookAt(onHead ? new THREE.Vector3(0, 0, 0.18) : new THREE.Vector3(0, 0.45, -0.05));
+      tmp.rotateX(Math.PI / 2);
       const base = rng.range(0.11, 0.2);
-      if (rng() < 0.45) { const d = new THREE.Mesh(G.drip, mudMat); d.position.set(0, -0.5, 0); d.scale.setScalar(1 / base * 0.12); m.add(d); }
-      parent.add(m);
-      this.mud.push({ m, th: (i + 0.5) / MUD_N, base });
+      tmp.scale.setScalar(base); tmp.updateMatrix();
+      const key = (onHead ? 'h' : 't') + Math.min(2, Math.floor(((i + 0.5) / MUD_N) * 3));
+      (tiers[key] ??= []).push(G.mud.clone().applyMatrix4(tmp.matrix));
+      if (rng() < 0.45) {
+        const dm = new THREE.Matrix4().makeTranslation(0, -0.5, 0).premultiply(tmp.matrix);
+        dm.multiply(new THREE.Matrix4().makeScale(0.12 / base, 0.12 / base, 0.12 / base));
+        tiers[key].push(G.drip.clone().applyMatrix4(dm));
+      }
+    }
+    for (const [key, list] of Object.entries(tiers)) {
+      const g = mergeGeometries(list, false)!; list.forEach(x => x.dispose());
+      const m = new THREE.Mesh(g, MUD_MAT); m.castShadow = true;
+      (key[0] === 'h' ? this.head : this.torso).add(m);
+      this.mud.push({ m, th: Number(key[1]) / 3 });
     }
     this.root.scale.setScalar(scale);
     this.setDirt(dirt);
@@ -108,11 +121,7 @@ export class Capy {
     this.dirt = Math.max(0, Math.min(1, d));
     const tint: RGB = mixC([1, 1, 1], [0.5, 0.42, 0.35], this.dirt * 0.8);
     this.mat.color.setRGB(tint[0], tint[1], tint[2]);
-    for (const b of this.mud) {
-      const k = Math.max(0, Math.min(1, (this.dirt - b.th) * 4 + 1));
-      b.m.visible = k > 0.02;
-      b.m.scale.setScalar(b.base * k);
-    }
+    for (const b of this.mud) b.m.visible = this.dirt > b.th + 0.02;
     this.orange.visible = this.showOrange && this.dirt < 0.02;
   }
 

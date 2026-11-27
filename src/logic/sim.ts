@@ -54,7 +54,7 @@ export type SimEvent =
   | { t: 'pulse'; id: number; x: number; y: number; r: number }
   | { t: 'fire'; id: number; angle: number }
   | { t: 'hit'; x: number; y: number }
-  | { t: 'clean'; x: number; y: number; reward: number; type: EnemyType }
+  | { t: 'clean'; id: number; x: number; y: number; reward: number; type: EnemyType }
   | { t: 'treeHit'; dmg: number; blocked: boolean }
   | { t: 'dashWarn'; id: number }
   | { t: 'stun'; id: number }
@@ -221,7 +221,7 @@ export class Sim {
       e.alive = false;
       const reward = Math.round(def.reward * this.mods.rewardMul);
       this.coins += reward; this.stats.coinsEarned += reward; this.stats.cleaned++;
-      this.events.push({ t: 'clean', x: e.x, y: e.y, reward, type: e.type });
+      this.events.push({ t: 'clean', id: e.id, x: e.x, y: e.y, reward, type: e.type });
     }
   }
 

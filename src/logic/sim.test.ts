@@ -49,6 +49,14 @@ describe('戰鬥', () => {
     s.damage(e, 10);
     expect(e.hp).toBeCloseTo(e.maxHp - 4.2);
   });
+  it('洗乾淨事件帶有敵人 id（畫面層用來讓同一隻卡皮跳走）', () => {
+    const s = new Sim(1);
+    (s as any).spawn('clean');
+    const e = s.enemies[0];
+    s.damage(e, 9999);
+    const ev = s.drainEvents().find(x => x.t === 'clean') as any;
+    expect(ev.id).toBe(e.id);
+  });
   it('第 1 波放兩座水槍可以零漏怪', () => {
     const s = new Sim(1);
     s.build(1, 'watergun'); s.build(2, 'watergun');
