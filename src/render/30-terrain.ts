@@ -1,6 +1,6 @@
 // 30 地形：依 data/map.json 生成 3D 戰場（草地台座、石板路、塔位、裝飾、橘子樹）
 import * as THREE from 'three';
-import { COL, TAU, makeRng, mixC, hex, RGB, clamp } from './00-util';
+import { COL, TAU, makeRng, mixC, hex, RGB, clamp, fbm2 } from './00-util';
 import { makeMat, Soup } from './10-gfx';
 import type { Fx } from './40-fx';
 
@@ -51,12 +51,35 @@ export class Terrain {
 
     // 戰場切成 4×5 塊，每塊是一個獨立網格：碎裂時一塊一塊掉落
     const soups: Soup[] = [];
+    // 地面高度與顏色都用「世界座標」的雜訊算：相鄰兩塊在共用邊上算出同樣的值，接縫看不出來
+    const groundH = (x: number, z: number) => (fbm2(x * 0.55 + 3, z * 0.55 + 9) - 0.5) * 0.07;
+    const groundC = (x: number, z: number): RGB => {
+      const n = fbm2(x * 0.42, z * 0.42, 5), m = fbm2(x * 1.7, z * 1.7, 11);
+      const c = n < 0.45 ? mixC(B.grassD, B.grass, n / 0.45) : mixC(B.grass, B.grassL, (n - 0.45) / 0.55);
+      return mixC(c, B.grassD, m < 0.3 ? 0.25 : 0);
+    };
+    const CELL = 0.3;
     for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
-      const S = new Soup(), cw = this.chunkW, cd = this.chunkD, g = 0.012;
-      S.box(cw - g, 0.3, cd - g, 0, -0.15, 0, B.grass, { jit: 0.04 });
-      S.box(cw - g - 0.06, 0.9, cd - g - 0.06, 0, -0.75, 0, COL.pathD, { jit: 0.06 });
-      S.box(cw * 0.86, 0.5, cd * 0.86, 0, -1.45, 0, COL.stoneD, { jit: 0.08 });
-      S.cone(Math.min(cw, cd) * 0.32, 0.9, 0, -2.1, 0, COL.stoneD, { n: 5, r: [Math.PI, 0, 0], jit: 0.1 });
+      const S = new Soup(), cw = this.chunkW, cd = this.chunkD;
+      const x0 = -hw + i * cw, z0 = -hh + j * cd, nx = Math.ceil(cw / CELL), nz = Math.ceil(cd / CELL);
+      const cx = x0 + cw / 2, cz = z0 + cd / 2;
+      const pos: number[] = [], col: number[] = [];
+      for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) {
+        const xa = x0 + (a / nx) * cw, xb = x0 + ((a + 1) / nx) * cw, za = z0 + (b / nz) * cd, zb = z0 + ((b + 1) / nz) * cd;
+        const q = [[xa, za], [xb, za], [xb, zb], [xa, zb]].map(([x, z]) => [x - cx, groundH(x, z), z - cz]);
+        // 對角線方向依格子交錯，讓平面著色的低多邊形更自然
+        const tris = (a + b) % 2 ? [[0, 2, 1], [0, 3, 2]] : [[0, 3, 1], [1, 3, 2]];
+        for (const t of tris) {
+          const mx = (q[t[0]][0] + q[t[1]][0] + q[t[2]][0]) / 3 + cx, mz = (q[t[0]][2] + q[t[1]][2] + q[t[2]][2]) / 3 + cz;
+          const c = groundC(mx, mz);
+          for (const v of t) { pos.push(...q[v]); col.push(...c); }
+        }
+      }
+      S.raw(new Float32Array(pos), new Float32Array(col));
+      // 土層側面：跟地塊同寬，相鄰兩塊的側面貼齊，台座外緣看不出縫
+      S.box(cw, 0.9, cd, 0, -0.47, 0, COL.pathD, { jit: 0 });
+      S.box(cw * 0.86, 0.5, cd * 0.86, 0, -1.2, 0, COL.stoneD, { jit: 0.08 });
+      S.cone(Math.min(cw, cd) * 0.32, 0.9, 0, -1.85, 0, COL.stoneD, { n: 5, r: [Math.PI, 0, 0], jit: 0.1 });
       soups.push(S);
     }
     const idx = (x: number, z: number) => clamp(Math.floor((z + hh) / this.chunkD), 0, ROWS - 1) * COLS + clamp(Math.floor((x + hw) / this.chunkW), 0, COLS - 1);
@@ -64,10 +87,6 @@ export class Terrain {
     /** 把東西放到它所在的那一塊（座標轉成那塊的區域座標） */
     const put = (x: number, z: number) => { const k = idx(x, z), [cx, cz] = center(k); return { S: soups[k], x: x - cx, z: z - cz }; };
 
-    for (let i = 0; i < 90; i++) {
-      const x = rng.range(-hw + 0.3, hw - 0.3), z = rng.range(-hh + 0.3, hh - 0.3), q = put(x, z);
-      q.S.box(rng.range(0.4, 0.9), 0.02, rng.range(0.4, 0.9), q.x, 0.005, q.z, rng() < 0.5 ? B.grassL : B.grassD, { r: [0, rng() * TAU, 0], jit: 0.04 });
-    }
     // 石板小路
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1], len = a.distanceTo(b), n = Math.max(1, Math.round(len / 0.36));
@@ -76,7 +95,7 @@ export class Terrain {
         const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
         if (z < -hh) continue;
         const q = put(x, z);
-        q.S.box(0.82, 0.05, 0.32, q.x + rng.range(-0.03, 0.03), 0.02, q.z, rng() < 0.3 ? COL.pathD : COL.path, { r: [0, ang + rng.range(-0.08, 0.08), 0], jit: 0.07 });
+        q.S.box(0.82, 0.06, 0.32, q.x + rng.range(-0.03, 0.03), 0.045, q.z, rng() < 0.3 ? COL.pathD : COL.path, { r: [0, ang + rng.range(-0.08, 0.08), 0], jit: 0.07 });
         for (const side of [-1, 1]) if (rng() < 0.35) {
           const ox = Math.cos(ang) * 0.5 * side, oz = -Math.sin(ang) * 0.5 * side, r = put(x + ox, z + oz);
           r.S.sph(rng.range(0.04, 0.08), r.x, 0.03, r.z, COL.stone, { s: [1.3, 0.6, 1], w: 5, h: 3, jit: 0.1 });
@@ -86,8 +105,8 @@ export class Terrain {
     // 塔位
     for (const p of this.slots) {
       const q = put(p.x, p.z);
-      q.S.cyl(0.48, 0.52, 0.08, q.x, 0.04, q.z, COL.stone, { n: 12, jit: 0.06 });
-      q.S.cyl(0.38, 0.38, 0.02, q.x, 0.09, q.z, mixC(COL.stone, COL.white, 0.25), { n: 12, jit: 0.04 });
+      q.S.cyl(0.48, 0.52, 0.1, q.x, 0.06, q.z, COL.stone, { n: 12, jit: 0.06 });
+      q.S.cyl(0.38, 0.38, 0.02, q.x, 0.115, q.z, mixC(COL.stone, COL.white, 0.25), { n: 12, jit: 0.04 });
     }
     // 裝飾（依地區調整花、泥坑、草叢的量）
     const free = (x: number, z: number, r: number) => distToPath(x, z, pts) > 0.55 + r && this.slots.every(p => Math.hypot(p.x - x, p.z - z) > 0.65 + r);
@@ -102,8 +121,8 @@ export class Terrain {
       const x = rng.range(-hw + 0.4, hw - 0.4), z = rng.range(-hh + 0.4, hh - 0.4);
       if (!free(x, z, 0.25)) continue;
       const q = put(x, z), r = rng.range(0.22, 0.42);
-      q.S.cyl(r, r, 0.02, q.x, 0.012, q.z, COL.mud, { n: 9, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
-      q.S.cyl(r * 0.6, r * 0.6, 0.02, q.x + 0.04, 0.02, q.z, COL.mudL, { n: 8, jit: 0.06 });
+      q.S.cyl(r, r, 0.03, q.x, 0.03, q.z, COL.mud, { n: 9, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
+      q.S.cyl(r * 0.6, r * 0.6, 0.03, q.x + 0.04, 0.04, q.z, COL.mudL, { n: 8, jit: 0.06 });
     }
     for (let i = 0; i < 26 * B.bushes; i++) {
       const x = rng() < 0.5 ? rng.range(-hw + 0.3, -hw + 0.9) : rng.range(hw - 0.9, hw - 0.3);

@@ -40,3 +40,17 @@ export const COL = {
   orange: hex(0xff9800), orangeL: hex(0xffb74d), leaf: hex(0x2e7d32), leafL: hex(0x66bb6a),
   stone: hex(0x9aa0a6), stoneD: hex(0x737a80), flowerP: hex(0xff8fb1), flowerY: hex(0xffe066),
 };
+
+/** 世界座標的平滑值雜訊（0–1）：相鄰地塊取同一個位置會得到同一個值，所以接縫看不出來 */
+function hash2(x: number, z: number, s = 0) {
+  let h = Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(s | 0, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+export function noise2(x: number, z: number, s = 0) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const u = smooth(xf), v = smooth(zf);
+  const a = hash2(xi, zi, s), b = hash2(xi + 1, zi, s), c = hash2(xi, zi + 1, s), d = hash2(xi + 1, zi + 1, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+export const fbm2 = (x: number, z: number, s = 0) => noise2(x, z, s) * 0.6 + noise2(x * 2.1, z * 2.1, s + 7) * 0.28 + noise2(x * 4.3, z * 4.3, s + 13) * 0.12;

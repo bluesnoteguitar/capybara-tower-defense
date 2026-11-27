@@ -16,6 +16,7 @@ export class UI {
   private bannerEl = document.getElementById('banner')!;
   private lastPhase = '';
   onRestart = () => {};
+  onResetView = () => {};
 
   constructor(private sim: () => Sim) {
     const click = (e: Event) => {
@@ -24,6 +25,7 @@ export class UI {
       this.act(b.dataset.a!, b.dataset.v ?? '');
     };
     this.panel.addEventListener('click', click);
+    this.hud.addEventListener('click', click);
     this.overlay.addEventListener('click', click);
   }
 
@@ -38,6 +40,7 @@ export class UI {
     else if (a === 'reroll') s.reroll();
     else if (a === 'restart') this.onRestart();
     else if (a === 'close') this.selected = null;
+    else if (a === 'view') this.onResetView();
     this.key = '';
   }
 
@@ -50,7 +53,7 @@ export class UI {
       if (s.phase === 'crumble') this.banner('地圖碎裂中…');
       this.lastPhase = s.phase;
     }
-    this.hud.innerHTML = `<span class="lv">地圖 <b>${s.level + 1}</b>/${s.totalLevels}</span><span>第 <b>${Math.max(1, s.wave)}</b>/${s.totalWaves} 波</span><span class="hp">🍊 <b>${s.oranges}</b>/13</span>${s.shield ? `<span>🫧×${s.shield}</span>` : ''}<span class="coin">💧 <b>${s.coins}</b></span>`;
+    this.hud.innerHTML = `<span class="lv">地圖 <b>${s.level + 1}</b>/${s.totalLevels}</span><span>第 <b>${Math.max(1, s.wave)}</b>/${s.totalWaves} 波</span><span class="hp">🍊 <b>${s.oranges}</b>/13</span>${s.shield ? `<span>🫧×${s.shield}</span>` : ''}<span class="coin">💧 <b>${s.coins}</b></span><button class="view" data-a="view" aria-label="回到全圖">⤢</button>`;
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
     const key = [s.phase, s.coins, this.selected, sel?.level, sel?.id, this.speed, s.cardChoices.map(c => c.id).join(), s.rerollCost, s.wave].join('|');
     if (key === this.key) return;

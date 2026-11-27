@@ -7,6 +7,10 @@ const FRAG = `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D tColor;
+uniform sampler2D tDepth;
+uniform float uMode;     // 0＝移軸（依畫面高度），1＝景深（依深度緩衝，正交攝影機）
+uniform vec4 uDof;       // 焦點深度、遠處開始模糊的距離、遠處模糊過渡、最大模糊（像素）
+uniform vec2 uNear;      // 近處開始模糊的距離、近處過渡
 uniform vec2 uPx;        // 1/解析度
 uniform vec4 uTilt;      // 焦點 y、清晰帶半寬、過渡寬、最大模糊（像素）
 uniform vec3 uGrade;     // 飽和度、對比、暗角
@@ -18,8 +22,15 @@ float bayer8(vec2 a){ return bayer4(0.5 * a) * 0.25 + bayer2(a); }
 void main(){
   vec3 c = texture2D(tColor, vUv).rgb;
   if (uOn > 0.5) {
-    float d = abs(vUv.y - uTilt.x);
-    float b = smoothstep(uTilt.y, uTilt.y + uTilt.z, d) * uTilt.w;
+    float b;
+    if (uMode > 0.5) {
+      // 景深：跟焦點的深度差越大越模糊（遠處強、近處弱），參考 Cinderwatch 20-post 的 cocAt
+      float z = texture2D(tDepth, vUv).x - uDof.x;
+      b = z > 0.0 ? smoothstep(uDof.y, uDof.y + uDof.z, z) * uDof.w : smoothstep(uNear.x, uNear.x + uNear.y, -z) * uDof.w * 0.55;
+    } else {
+      float d = abs(vUv.y - uTilt.x);
+      b = smoothstep(uTilt.y, uTilt.y + uTilt.z, d) * uTilt.w;
+    }
     if (b > 0.05) {
       vec3 acc = c; float tot = 1.0;
       for (int i = 0; i < 8; i++) {
@@ -55,10 +66,14 @@ export class Post {
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.rt = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: 0 });
+    this.rt.depthTexture = new THREE.DepthTexture(4, 4);
+    this.rt.depthTexture.type = THREE.UnsignedIntType;
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
       uniforms: {
-        tColor: { value: this.rt.texture }, uPx: { value: new THREE.Vector2() },
+        tColor: { value: this.rt.texture }, tDepth: { value: this.rt.depthTexture }, uMode: { value: 0 },
+        uDof: { value: new THREE.Vector4(0.5, 0.02, 0.08, 3) }, uNear: { value: new THREE.Vector2(0.03, 0.08) },
+        uPx: { value: new THREE.Vector2() },
         uTilt: { value: new THREE.Vector4(0.5, 0.2, 0.22, 3.2) },
         uGrade: { value: new THREE.Vector3(1.12, 1.04, 0.55) },
         uLevels: { value: 40 }, uOn: { value: 1 },
@@ -66,6 +81,14 @@ export class Post {
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
     this.qScene.add(this.quad);
+  }
+
+  /** 正交攝影機的景深：focus＝攝影機到焦點的距離（世界單位） */
+  setDof(cam: THREE.OrthographicCamera, focus: number, strength: number) {
+    const range = cam.far - cam.near, u = this.mat.uniforms;
+    u.uMode.value = 1;
+    u.uDof.value.set((focus - cam.near) / range, 1.2 / range, 6.0 / range, strength);
+    u.uNear.value.set(1.6 / range, 5.0 / range);
   }
 
   resize(w: number, h: number) {
