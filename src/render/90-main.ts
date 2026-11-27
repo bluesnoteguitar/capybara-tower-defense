@@ -59,6 +59,32 @@ export function startGame() {
   let gameTime = 0;
   scene.add(terrain.root);
   (scene.background as THREE.Color).setHex(terrain.biome.sky);
+
+  // 火光：每個火盆／燈籠一盞閃爍的點光源＋一圈加亮的光暈（Cinderwatch 夜戰的火把感）
+  const glowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,200,120,1)'); gr.addColorStop(0.35, 'rgba(255,140,50,0.45)'); gr.addColorStop(1, 'rgba(255,90,20,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const fires: { light: THREE.PointLight; glow: THREE.Sprite; ph: number }[] = [];
+  for (let i = 0; i < 6; i++) {
+    const light = new THREE.PointLight(0xff9a48, 0, 5.2, 1.6);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    glow.scale.setScalar(1.1); scene.add(light, glow);
+    fires.push({ light, glow, ph: i * 1.7 });
+  }
+  let fireOn = 1;
+  const baseLight = { hemi: 1, sun: 1 };
+  const applyBiome = () => {
+    const B = terrain.biome;
+    hemi.color.setHex(B.hemi[0]); hemi.groundColor.setHex(B.hemi[1]); baseLight.hemi = B.hemi[2];
+    sun.color.setHex(B.moon[0]); baseLight.sun = B.moon[1];
+    post.mat.uniforms.uExpo.value = B.expo;
+    fires.forEach((f, i) => { const p = terrain.fires[i]; f.light.visible = f.glow.visible = !!p; if (p) { f.light.position.copy(p); f.glow.position.copy(p); } });
+  };
+  applyBiome();
   const fx = new Fx(scene);
   let actors = new Actors(scene, fx, terrain);
   const ui = new UI(() => sim);
@@ -217,6 +243,7 @@ export function startGame() {
     scene.remove(actors.group);
     scene.remove(terrain.root); terrain = new Terrain(sim.map, sim.level); scene.add(terrain.root);
     (scene.background as THREE.Color).setHex(terrain.biome.sky);
+    applyBiome();
     actors = new Actors(scene, fx, terrain); wireActors();
     weather.setBiome(terrain.biome.weather);
     CAM.base = fitBase(CAM.aspect); resetCam();
@@ -242,12 +269,22 @@ export function startGame() {
       CAM.base = fitBase(CAM.aspect); resetCam();
       ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}・10 波後迎戰 Boss`);
       weather.setBiome(terrain.biome.weather);
+      applyBiome();
+    }
+    // 火光：碎裂時熄滅、新地圖組好後點亮；每盞各自閃爍
+    const wantFire = sim.phase === 'crumble' || (sim.phase === 'rise' && sim.phaseT < 2.6) ? 0 : 1;
+    fireOn += (wantFire - fireOn) * (1 - Math.exp(-4 * dt));
+    for (const f of fires) {
+      const fl = 0.82 + Math.sin(gameTime * 9 + f.ph) * 0.08 + Math.sin(gameTime * 23 + f.ph * 3) * 0.06 + (Math.random() - 0.5) * 0.06;
+      f.light.intensity = 9 * terrain.biome.fire * fl * fireOn;
+      (f.glow.material as THREE.SpriteMaterial).opacity = 0.55 * fl * fireOn;
+      f.glow.scale.setScalar(1.0 + fl * 0.25);
     }
     // 天氣：粒子跟著鏡頭焦點；下雨時日光變暗、天色變灰；雨天地面濺起小水花
     weather.update(dt, gameTime, new THREE.Vector3(CAM.x, 0, CAM.z));
     const gl = weather.gloom;
-    sun.intensity = 2.6 * (1 - 0.5 * gl); hemi.intensity = 1.25 * (1 - 0.22 * gl);
-    const sky = scene.background as THREE.Color, wantSky = new THREE.Color(terrain.biome.sky).lerp(new THREE.Color(0x98a4ae), gl * 0.65);
+    sun.intensity = baseLight.sun * (1 - 0.5 * gl); hemi.intensity = baseLight.hemi * (1 - 0.22 * gl);
+    const sky = scene.background as THREE.Color, wantSky = new THREE.Color(terrain.biome.sky).lerp(new THREE.Color(terrain.biome.skyGloom), gl);
     sky.lerp(wantSky, 1 - Math.exp(-2 * (dtMs / 1000)));
     const splash = { 大雨: 45, 暴風雨: 70, 毛毛雨: 10 }[weather.current] ?? 0;
     for (let k = Math.floor(splash * dt + Math.random()); k > 0; k--) {

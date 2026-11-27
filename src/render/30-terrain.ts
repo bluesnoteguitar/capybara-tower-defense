@@ -9,12 +9,41 @@ export const PX = 80;
 export const toWorld = (x: number, y: number, out = new THREE.Vector3()) => out.set((x - 360) / PX, 0, (y - 480) / PX);
 export const FIELD_W = 720 / PX, FIELD_H = 960 / PX;
 
-/** 地區外觀（Cinderwatch 29-biome 的做法）：每張地圖換一種 */
-export interface Biome { sky: number; grass: RGB; grassD: RGB; grassL: RGB; dirt: RGB; flowers: number; puddles: number; bushes: number; weather: string[] }
+/** 地區外觀（Cinderwatch 29-biome 的做法）：每張地圖換一種，五張輪替 */
+export interface Biome {
+  key: 'ash' | 'frost' | 'fen' | 'lava' | 'dusk'; name: string;
+  /** 背景色、壞天氣時的背景色 */ sky: number; skyGloom: number;
+  /** 半球光（天空色、地面色、強度）、主光（顏色、強度）、火光強度倍率、整體曝光 */
+  hemi: [number, number, number]; moon: [number, number]; fire: number; expo: number;
+  grass: RGB; grassD: RGB; grassL: RGB; dirt: RGB;
+  /** 台座側面土層、底部岩石 */ wall: RGB; rock: RGB; stone: RGB;
+  /** 小花（比例、兩種顏色）、灌木（數量比例、兩種顏色） */ flowers: number; flowerA: RGB; flowerB: RGB; bushes: number; bushA: RGB; bushB: RGB;
+  /** 水窪數量與顏色；glow＝自發光（熔岩） */ puddles: number; pool: RGB; poolL: RGB; poolGlow: boolean;
+  /** 火盆數量 */ braziers: number;
+  weather: string[];
+}
+const H = hex;
 export const BIOMES: Biome[] = [
-  { sky: 0xcdeeff, grass: COL.grass, grassD: COL.grassD, grassL: COL.grassL, dirt: hex(0xb49c6c), flowers: 1, puddles: 0, bushes: 1, weather: ['pollen', 'pollen', 'drizzle'] },             // 寧靜草地
-  { sky: 0xd8ead2, grass: hex(0x8fa35a), grassD: hex(0x6b7d40), grassL: hex(0xa9b874), dirt: hex(0x8f7650), flowers: 0.4, puddles: 9, bushes: 0.7, weather: ['leaves', 'drizzle', 'rain'] }, // 泥濘荒野
-  { sky: 0xeadfca, grass: hex(0x7d8848), grassD: hex(0x5f6a34), grassL: hex(0x98a05e), dirt: hex(0x705a3c), flowers: 0.15, puddles: 20, bushes: 0.4, weather: ['rain', 'drizzle', 'storm'] }, // 泥潭狂歡
+  { key: 'ash', name: '灰燼山道', sky: 0x1a1d29, skyGloom: 0x23252c, hemi: [0x6d83bd, 0x3a342e, 1.25], moon: [0xa9c0f6, 1.45], fire: 1.15, expo: 1.08,
+    grass: H(0x6f6a5e), grassD: H(0x4c4a44), grassL: H(0x8a8473), dirt: H(0x5b5048), wall: H(0x4a3f38), rock: H(0x3c3f4c), stone: H(0x8f8474),
+    flowers: 0.12, flowerA: H(0xff7a3a), flowerB: H(0xb7a98f), bushes: 0.45, bushA: H(0x3d3a34), bushB: H(0x55504a),
+    puddles: 6, pool: H(0x2b2a2e), poolL: H(0x3a3a40), poolGlow: false, braziers: 4, weather: ['ashfall', 'embers', 'ashfall'] },
+  { key: 'frost', name: '霜落雪原', sky: 0x1b2638, skyGloom: 0x2c3646, hemi: [0x86a8e0, 0x4a5466, 1.05], moon: [0xc6dcff, 1.35], fire: 1.0, expo: 0.95,
+    grass: H(0xc9d4e0), grassD: H(0x9aa8ba), grassL: H(0xe4ecf4), dirt: H(0x7a808c), wall: H(0x5d6678), rock: H(0x454e60), stone: H(0x9aa7b8),
+    flowers: 0.05, flowerA: H(0xbfe3ff), flowerB: H(0xffffff), bushes: 0.6, bushA: H(0x2c4a46), bushB: H(0x3d5e58),
+    puddles: 9, pool: H(0x7fa7c8), poolL: H(0xb8d6ee), poolGlow: false, braziers: 4, weather: ['snow', 'snow', 'blizzard'] },
+  { key: 'fen', name: '沼澤', sky: 0x101c17, skyGloom: 0x1a2420, hemi: [0x5fa492, 0x2f3a2a, 1.4], moon: [0xb6f0d0, 1.5], fire: 1.1, expo: 1.18,
+    grass: H(0x4e6a36), grassD: H(0x3a5030), grassL: H(0x6a8444), dirt: H(0x4a4430), wall: H(0x33301f), rock: H(0x2c3226), stone: H(0x5c6858),
+    flowers: 0.25, flowerA: H(0xc8f07a), flowerB: H(0x9a7ad0), bushes: 0.9, bushA: H(0x2a4620), bushB: H(0x3c5a2a),
+    puddles: 18, pool: H(0x1f3322), poolL: H(0x34502e), poolGlow: false, braziers: 3, weather: ['fog', 'fireflies', 'drizzle'] },
+  { key: 'lava', name: '熔岩傷痕', sky: 0x1c0d0a, skyGloom: 0x241412, hemi: [0x9a7068, 0x3a2018, 1.2], moon: [0xffc0a0, 1.25], fire: 1.3, expo: 1.15,
+    grass: H(0x524440), grassD: H(0x3a302c), grassL: H(0x6a5850), dirt: H(0x4a3028), wall: H(0x2c1e1a), rock: H(0x221816), stone: H(0x5a4a44),
+    flowers: 0.1, flowerA: H(0xff5a1e), flowerB: H(0xffb03a), bushes: 0.2, bushA: H(0x2a2220), bushB: H(0x3a2a24),
+    puddles: 14, pool: H(0xff5a14), poolL: H(0xffc040), poolGlow: true, braziers: 3, weather: ['lavaburst', 'embers', 'ashrain'] },
+  { key: 'dusk', name: '黃昏沙漠', sky: 0x2a1a2e, skyGloom: 0x3a2a30, hemi: [0x9a80b0, 0x5a3a28, 0.95], moon: [0xffa868, 1.25], fire: 0.9, expo: 0.95,
+    grass: H(0xc0a07a), grassD: H(0x9a7c5a), grassL: H(0xd8bc94), dirt: H(0x8e6a4c), wall: H(0x8a5a38), rock: H(0x6a4430), stone: H(0xc49a6e),
+    flowers: 0.08, flowerA: H(0xff6a8a), flowerB: H(0xffe0a0), bushes: 0.35, bushA: H(0x6a7a3a), bushB: H(0x88904a),
+    puddles: 2, pool: H(0x3a7a8a), poolL: H(0x70b0b8), poolGlow: false, braziers: 3, weather: ['dust', 'dust', 'sandstorm'] },
 ];
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -40,6 +69,8 @@ export class Terrain {
   slots: THREE.Vector3[] = [];
   pieces: Piece[] = [];
   biome: Biome;
+  /** 火光位置（世界座標）：火盆＋橘子樹的燈籠，主程式在這裡放點光源 */
+  fires: THREE.Vector3[] = [];
   private chunkW: number; private chunkD: number; private hw: number; private hh: number;
 
   constructor(map: any, public level = 0, seed = 3) {
@@ -102,7 +133,7 @@ export class Terrain {
       // 台座外緣：從地面邊緣往下補一道土牆，起伏的地面才不會懸空
       const wall = (xa: number, za: number, xb: number, zb: number) => {
         const ha = groundH(xa, za), hb = groundH(xb, zb), A = [xa - cx, ha, za - cz], Bv = [xb - cx, hb, zb - cz], C = [xb - cx, -0.6, zb - cz], D = [xa - cx, -0.6, za - cz];
-        const c = mixC(COL.pathD, COL.mudL, 0.3);
+        const c = B.wall;
         for (const t of [[A, D, C], [A, C, Bv], [A, C, D], [A, Bv, C]]) for (const v of t) { pos.push(...v); col.push(...c); }
       };
       const seg = 0.3;
@@ -112,15 +143,17 @@ export class Terrain {
       if (j === ROWS - 1) for (let x = x0; x < x0 + cw - 1e-6; x += seg) wall(x, z0 + cd, Math.min(x0 + cw, x + seg), z0 + cd);
       S.raw(new Float32Array(pos), new Float32Array(col));
       // 土層側面：跟地塊同寬，相鄰兩塊的側面貼齊，台座外緣看不出縫
-      S.box(cw, 0.9, cd, 0, -0.62, 0, COL.pathD, { jit: 0 }); // 頂面在 -0.17，比最低的路面（-0.04）還低，不會穿出地面
-      S.box(cw * 0.86, 0.5, cd * 0.86, 0, -1.2, 0, COL.stoneD, { jit: 0.08 });
-      S.cone(Math.min(cw, cd) * 0.32, 0.9, 0, -1.85, 0, COL.stoneD, { n: 5, r: [Math.PI, 0, 0], jit: 0.1 });
+      S.box(cw, 0.9, cd, 0, -0.62, 0, B.wall, { jit: 0 }); // 頂面在 -0.17，比最低的路面（-0.04）還低，不會穿出地面
+      S.box(cw * 0.86, 0.5, cd * 0.86, 0, -1.2, 0, B.rock, { jit: 0.08 });
+      S.cone(Math.min(cw, cd) * 0.32, 0.9, 0, -1.85, 0, B.rock, { n: 5, r: [Math.PI, 0, 0], jit: 0.1 });
       soups.push(S);
     }
+    // 自發光的部分（火焰、熔岩）另外一組網格，用不受光的材質，跟著所在地塊一起掉落
+    const glows = soups.map(() => new Soup());
     const idx = (x: number, z: number) => clamp(Math.floor((z + hh) / this.chunkD), 0, ROWS - 1) * COLS + clamp(Math.floor((x + hw) / this.chunkW), 0, COLS - 1);
     const center = (k: number) => [-hw + ((k % COLS) + 0.5) * this.chunkW, -hh + (Math.floor(k / COLS) + 0.5) * this.chunkD];
     /** 把東西放到它所在的那一塊（座標轉成那塊的區域座標） */
-    const put = (x: number, z: number) => { const k = idx(x, z), [cx, cz] = center(k); return { S: soups[k], x: x - cx, z: z - cz, h: groundH(x, z) }; };
+    const put = (x: number, z: number) => { const k = idx(x, z), [cx, cz] = center(k); return { S: soups[k], G: glows[k], x: x - cx, z: z - cz, h: groundH(x, z) }; };
 
     // 石板小路
     for (let i = 0; i < pts.length - 1; i++) {
@@ -131,18 +164,18 @@ export class Terrain {
         if (z < -hh) continue;
         const q = put(x, z);
         // 零星踏腳石與小石子（不再鋪滿木板石板）
-        if (rng() < 0.16) q.S.cyl(rng.range(0.1, 0.17), rng.range(0.12, 0.19), 0.04, q.x + rng.range(-0.22, 0.22), 0.0 + q.h, q.z + rng.range(-0.12, 0.12), mixC(COL.stone, B.dirt, rng.range(0.2, 0.5)), { n: 6, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
+        if (rng() < 0.16) q.S.cyl(rng.range(0.1, 0.17), rng.range(0.12, 0.19), 0.04, q.x + rng.range(-0.22, 0.22), 0.0 + q.h, q.z + rng.range(-0.12, 0.12), mixC(B.stone, B.dirt, rng.range(0.2, 0.5)), { n: 6, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
         for (const side of [-1, 1]) if (rng() < 0.3) {
           const ox = Math.cos(ang) * 0.42 * side, oz = -Math.sin(ang) * 0.42 * side, r = put(x + ox, z + oz);
-          r.S.sph(rng.range(0.035, 0.07), r.x, 0.02 + r.h, r.z, mixC(COL.stone, B.dirt, 0.3), { s: [1.3, 0.6, 1], w: 5, h: 3, jit: 0.1 });
+          r.S.sph(rng.range(0.035, 0.07), r.x, 0.02 + r.h, r.z, mixC(B.stone, B.dirt, 0.3), { s: [1.3, 0.6, 1], w: 5, h: 3, jit: 0.1 });
         }
       }
     }
     // 塔位
     for (const p of this.slots) {
       const q = put(p.x, p.z);
-      q.S.cyl(0.48, 0.52, 0.1, q.x, 0.06 + q.h, q.z, COL.stone, { n: 12, jit: 0.06 });
-      q.S.cyl(0.38, 0.38, 0.02, q.x, 0.115 + q.h, q.z, mixC(COL.stone, COL.white, 0.25), { n: 12, jit: 0.04 });
+      q.S.cyl(0.48, 0.52, 0.1, q.x, 0.06 + q.h, q.z, B.stone, { n: 12, jit: 0.06 });
+      q.S.cyl(0.38, 0.38, 0.02, q.x, 0.115 + q.h, q.z, mixC(B.stone, COL.white, 0.25), { n: 12, jit: 0.04 });
     }
     // 裝飾（依地區調整花、泥坑、草叢的量）
     const free = (x: number, z: number, r: number) => distToPath(x, z, pts) > 0.55 + r && this.slots.every(p => Math.hypot(p.x - x, p.z - z) > 0.65 + r);
@@ -150,31 +183,50 @@ export class Terrain {
       const x = rng.range(-hw + 0.2, hw - 0.2), z = rng.range(-hh + 0.2, hh - 0.2);
       if (!free(x, z, 0)) continue;
       const q = put(x, z);
-      if (i % 3 === 0 && rng() < B.flowers) { q.S.sph(0.055, q.x, 0.07 + q.h, q.z, rng() < 0.5 ? COL.flowerP : COL.flowerY, { w: 5, h: 3 }); q.S.cyl(0.012, 0.012, 0.07, q.x, 0.03 + q.h, q.z, COL.leaf, { n: 4 }); }
+      if (i % 3 === 0 && rng() < B.flowers) { q.S.sph(0.055, q.x, 0.07 + q.h, q.z, rng() < 0.5 ? B.flowerA : B.flowerB, { w: 5, h: 3 }); q.S.cyl(0.012, 0.012, 0.07, q.x, 0.03 + q.h, q.z, B.grassD, { n: 4 }); }
       else q.S.cone(0.045, rng.range(0.1, 0.2), q.x, 0.05 + q.h, q.z, rng() < 0.5 ? B.grassD : B.grassL, { n: 4 });
     }
     for (let i = 0; i < B.puddles; i++) {
       const x = rng.range(-hw + 0.4, hw - 0.4), z = rng.range(-hh + 0.4, hh - 0.4);
       if (!free(x, z, 0.25)) continue;
       const q = put(x, z), r = rng.range(0.22, 0.42);
-      q.S.cyl(r, r, 0.03, q.x, 0.03 + q.h, q.z, COL.mud, { n: 9, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
-      q.S.cyl(r * 0.6, r * 0.6, 0.03, q.x + 0.04, 0.04 + q.h, q.z, COL.mudL, { n: 8, jit: 0.06 });
+      const P = B.poolGlow ? q.G : q.S; // 熔岩池自發光
+      if (B.poolGlow) q.S.cyl(r * 1.15, r * 1.2, 0.03, q.x, 0.02 + q.h, q.z, B.rock, { n: 9, jit: 0.1 });
+      P.cyl(r, r, 0.03, q.x, 0.03 + q.h, q.z, B.pool, { n: 9, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
+      P.cyl(r * 0.6, r * 0.6, 0.03, q.x + 0.04, 0.04 + q.h, q.z, B.poolL, { n: 8, jit: 0.06 });
     }
     for (let i = 0; i < 26 * B.bushes; i++) {
       const x = rng() < 0.5 ? rng.range(-hw + 0.3, -hw + 0.9) : rng.range(hw - 0.9, hw - 0.3);
       const z = rng.range(-hh + 0.5, hh - 0.5);
       if (!free(x, z, 0.3)) continue;
-      for (let k = 0; k < 3; k++) { const q = put(x, z); q.S.sph(rng.range(0.18, 0.3), q.x + rng.range(-0.2, 0.2), rng.range(0.15, 0.26) + q.h, q.z + rng.range(-0.2, 0.2), k % 2 ? COL.leafL : COL.leaf, { w: 7, h: 5, jit: 0.08 }); }
+      for (let k = 0; k < 3; k++) { const q = put(x, z); q.S.sph(rng.range(0.18, 0.3), q.x + rng.range(-0.2, 0.2), rng.range(0.15, 0.26) + q.h, q.z + rng.range(-0.2, 0.2), k % 2 ? B.bushB : B.bushA, { w: 7, h: 5, jit: 0.08 }); }
     }
     for (let i = 0; i < 18; i++) {
       const x = rng.range(-hw + 0.3, hw - 0.3), z = rng.range(-hh + 0.3, hh - 0.3);
       if (!free(x, z, 0.1)) continue;
       const q = put(x, z);
-      q.S.sph(rng.range(0.08, 0.17), q.x, 0.05 + q.h, q.z, COL.stone, { s: [1.3, 0.6, 1], w: 6, h: 4, jit: 0.1 });
+      q.S.sph(rng.range(0.08, 0.17), q.x, 0.05 + q.h, q.z, B.stone, { s: [1.3, 0.6, 1], w: 6, h: 4, jit: 0.1 });
+    }
+    // 火盆：沿著小路兩旁、離塔位遠一點的地方（火光營造 Cinderwatch 的夜戰氣氛）
+    let placed = 0;
+    for (let tries = 0; tries < 200 && placed < B.braziers; tries++) {
+      const pi = Math.floor(rng.range(1, pts.length - 1)), a = pts[pi], b = pts[pi + 1] ?? a, t = rng();
+      const ang = Math.atan2(b.x - a.x, b.z - a.z), side = rng() < 0.5 ? -1 : 1;
+      const x = a.x + (b.x - a.x) * t + Math.cos(ang) * 0.78 * side, z = a.z + (b.z - a.z) * t - Math.sin(ang) * 0.78 * side;
+      if (Math.abs(x) > hw - 0.4 || Math.abs(z) > hh - 0.4 || !free(x, z, 0.05) || this.fires.some(f => Math.hypot(f.x - x, f.z - z) < 2.4)) continue;
+      const q = put(x, z);
+      q.S.cyl(0.05, 0.07, 0.42, q.x, 0.21 + q.h, q.z, COL.woodD, { n: 6 });
+      q.S.cyl(0.17, 0.09, 0.12, q.x, 0.47 + q.h, q.z, B.rock, { n: 8, jit: 0.04 });
+      for (let k = 0; k < 3; k++) q.S.box(0.05, 0.14, 0.05, q.x + Math.cos(k * 2.1) * 0.08, 0.06 + q.h, q.z + Math.sin(k * 2.1) * 0.08, COL.woodD, { r: [Math.cos(k * 2.1) * 0.5, 0, Math.sin(k * 2.1) * 0.5] });
+      q.G.cone(0.12, 0.26, q.x, 0.62 + q.h, q.z, H(0xff8a2a), { n: 6 });
+      q.G.cone(0.07, 0.18, q.x, 0.62 + q.h, q.z, H(0xffe08a), { n: 5 });
+      this.fires.push(new THREE.Vector3(x, 0.85 + q.h, z));
+      placed++;
     }
     soups.forEach((S, k) => {
       const m = new THREE.Mesh(S.build(), mat); m.castShadow = true; m.receiveShadow = true;
       const [cx, cz] = center(k); m.position.set(cx, 0, cz); this.root.add(m);
+      if (glows[k].count) m.add(new THREE.Mesh(glows[k].build(), Terrain.glowMat));
       const r = Math.floor(k / COLS), c = k % COLS;
       this.pieces.push({ mesh: m, cx, cz, delay: 0, spin: new THREE.Vector3(rng.range(-1.5, 1.5), rng.range(-1, 1), rng.range(-1.5, 1.5)), dusted: false, kind: 'chunk' });
       (this.pieces[this.pieces.length - 1] as any).sweep = (r + c) / (ROWS + COLS - 2);
@@ -197,10 +249,16 @@ export class Terrain {
       m.position.set(Math.cos(a) * r, y, Math.sin(a) * r + 0.12);
       this.tree.add(m); this.oranges.push(m);
     }
+    // 橘子樹旁的燈籠（樹也是火光來源）
+    const lan = new THREE.Mesh((() => { const S = new Soup(); S.cyl(0.03, 0.03, 0.7, 0.42, 0.35, -0.1, COL.woodD, { n: 5 }); S.box(0.3, 0.03, 0.03, 0.3, 0.7, -0.1, COL.woodD); return S.build(); })(), mat);
+    const flame = new THREE.Mesh((() => { const S = new Soup(); S.box(0.13, 0.17, 0.13, 0.2, 0.6, -0.1, H(0xffb050)); S.box(0.15, 0.03, 0.15, 0.2, 0.7, -0.1, H(0x7a3a1a)); return S.build(); })(), Terrain.glowMat);
+    this.tree.add(lan, flame);
     this.root.add(this.tree);
     this.treeHome = this.tree.position.clone();
+    this.fires.push(this.treeHome.clone().add(new THREE.Vector3(0.2, 0.75, -0.1)));
   }
   private treeHome: THREE.Vector3;
+  private static glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   /** 地面高度（世界座標） */
   heightAt: (x: number, z: number) => number = () => 0;
   /** 每個塔位石台頂面的高度 */
