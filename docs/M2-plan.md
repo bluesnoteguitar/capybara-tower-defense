@@ -122,7 +122,7 @@
 - 目標：新手 55–65%、熟練 ≥ 96%（`npm run balance -- 300`）。目前新手 65.3%、熟練 95.3%。
 - PR 說明貼平衡輸出全文、改了哪些數字與理由。
 
-### A8 動態難度數值微調　分支 `antigravity/press-tuning`
+### A8 動態難度數值微調　分支 `antigravity/press-tuning`　⏸ 暫停（製作人決定先做內容，等開平衡卡再做）
 **白名單：** `data/waves.json`（`press` 區塊與預算）、`data/enemies.json`、`data/roster.json`、`data/map.json`
 - 規則層已完成 Cinderwatch 完整版動態難度：零漏怪加壓、漏 3／6 隻放水、橘子剩 30% 再放水、壓力同時影響數量（`budgetExp`）與血量（`hpWeight`）、Boss 血量（`bossExp`）、換地圖拉回（`levelPull`）、輸了降壓（`lossMul`／`lossMin`）。
 - 目前：固定難度 新手 65.0%／熟練 96.0%；動態難度 新手 64.7%／熟練 91.0%、熟練一局 547 秒。

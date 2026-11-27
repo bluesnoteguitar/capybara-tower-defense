@@ -19,10 +19,12 @@
 
 ## 3. 品質門檻
 1. 改 `src/logic/` 必須補或更新 `*.test.ts`，`npm test` 全綠才算完成。
-2. 改數值後跑 `npm run balance`，兩段都要 ✅：
-   - **固定難度**（基礎數值，關掉動態難度）：新手機器人勝率 **50–70%**、熟練機器人 **≥ 95%**。
-   - **動態難度**（實際遊玩，Cinderwatch press）：新手 **60–75%**、熟練 **≥ 90%**、熟練平均一局 **≤ 600 秒**。
-   - 新手死在第 1–2 波合計 **≤ 2%**；撞樹傷害維持由弱到強。
+2. 平衡檢查分兩個時期（製作人決定：先做玩法與內容，需要時才調難度）：
+   - **內容開發期（現在）**：改到 `data/` 或 `src/logic/` 時只跑 `npm run balance:quick`（60 局、約 40 秒），只要全部 ✅ 就好：新手 35–90%、熟練 ≥ 85%、熟練一局 ≤ 720 秒。**不要為了精準勝率反覆調數值。**
+   - **平衡調校期（PM 開「平衡卡」時才做）**：`npm run balance -- 300`，兩段都要 ✅：
+     - 固定難度（基礎數值）：新手 50–70%、熟練 ≥ 95%。
+     - 動態難度（實際遊玩）：新手 60–75%、熟練 ≥ 90%、熟練一局 ≤ 600 秒。
+   - 兩個時期都要：新手死在第 1–2 波合計 ≤ 2%；撞樹傷害維持由弱到強。
 3. 手機直式 720×1280 邏輯解析度，觸控區不得小於 88px。
 4. 介面文字、註解、commit 訊息一律**繁體中文（台灣用語）**。
 5. 不得新增執行期依賴套件（`dependencies`），除非任務明確要求。
@@ -33,7 +35,7 @@
 1. 從最新的 `main` 開分支，命名：`antigravity/<任務簡述>`（Claude 用 `claude/<任務簡述>`）。
    例：`antigravity/budget-waves`、`antigravity/fix-card-ui`
 2. 只改任務白名單內的檔案。
-3. 推送前在本機跑過：`npm test`、`npm run balance`、`npm run build`，三個都要成功。
+3. 推送前在本機跑過：`npm test`、`npm run balance:quick`（調校期改跑完整版）、`npm run build`，三個都要成功。
 4. 開 PR 到 `main`，PR 說明照 `.github/pull_request_template.md` 填。
 5. GitHub Actions（`測試與打包`）必須是綠燈。紅燈就修到綠燈為止，不要開新 PR 繞過。
 6. **PR 由 PM（Claude）審查後合併**，你不要自己合併，也不要 force push 到別人的分支。
@@ -64,7 +66,8 @@
 | `npm i` | 安裝套件（第一次） |
 | `npm run dev` | 本機開發伺服器 |
 | `npm test` | 單元測試 |
-| `npm run balance` | 平衡模擬（可加局數：`npm run balance -- 300`） |
+| `npm run balance:quick` | 平衡快速檢查（內容開發期用，約 40 秒） |
+| `npm run balance` | 完整平衡模擬（調校期用：`npm run balance -- 300`） |
 | `npm run build` | 打包成 `dist/index.html` |
 
 ## 7. M2：導入 Cinderwatch（進行中）
