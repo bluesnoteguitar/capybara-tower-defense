@@ -9,6 +9,7 @@ import { Fx } from './40-fx';
 import { Actors } from './61-actors';
 import { Weather } from './41-weather';
 import { UI } from './72-ui';
+import * as audio from '../audio/80-audio';
 
 export function startGame() {
   const flags = parseFlags(location.search);
@@ -170,6 +171,7 @@ export function startGame() {
   const ptrs = new Map<number, { x: number; y: number; x0: number; y0: number }>();
   let gesture: 'tap' | 'pan' | 'pinch' | null = null, pinchD = 1, lastTap = 0;
   const el = renderer.domElement;
+  window.addEventListener('pointerdown', () => audio.unlock(), { once: true, passive: true });
   el.addEventListener('pointerdown', e => {
     el.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
@@ -300,6 +302,9 @@ export function startGame() {
 
     post.render(scene, cam);
     post.adapt(dtMs, stage.clientWidth, stage.clientHeight);
+    audio.setMuted(ui.paused);
+    audio.setWeather(weather.current);
+    audio.update(dtMs / 1000);
     if (fpsEl) fpsEl.textContent = `${dtMs.toFixed(1)} ms (${Math.round(1000 / Math.max(1, dtMs))} fps)`;
     ui.refresh();
     requestAnimationFrame(frame);

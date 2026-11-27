@@ -7,6 +7,7 @@ import { Fx } from './40-fx';
 import { Capy } from './50-rig';
 import { TowerView, TowerKind } from './60-towers';
 import { Terrain, toWorld, PX } from './30-terrain';
+import * as audio from '../audio/80-audio';
 
 /** 敵人種類 → 外觀髒度上限與體型 */
 const LOOK: Record<string, { dirt: number; scale: number }> = {
@@ -191,8 +192,10 @@ export class Actors {
       const coin = this.coins.find(c => !c.m.visible);
       if (coin) { coin.m.visible = true; coin.t = 0; coin.m.position.set(p.x, 1.0, p.z); }
       this.onFloat(p.setY(1.4), `+${e.reward}`, 'coin');
+      audio.play('clean', clamp(p.x / 6, -0.8, 0.8));
     } else if (e.t === 'hit') {
       const p = toWorld(e.x, e.y);
+      audio.play('splash', clamp(p.x / 6, -0.8, 0.8), 0.55);
       for (let k = 0; k < 3; k++) this.fx.spawn({ x: p.x, y: 0.55, z: p.z, vx: rng.range(-1.3, 1.3), vy: rng.range(0.8, 2.2), vz: rng.range(-1.3, 1.3), c: COL.waterW, size: 0.035, life: 0.35, g: -9 });
       if (rng() < 0.35) this.fx.spawn({ x: p.x, y: 0.6, z: p.z, vx: rng.range(-0.8, 0.8), vy: rng.range(0.5, 1.4), vz: rng.range(-0.8, 0.8), c: mixC(COL.mud, COL.mudD, rng()), size: rng.range(0.04, 0.065), life: 1.2, bounce: true });
       let best: View | null = null, bd = 0.45;
@@ -200,18 +203,30 @@ export class Actors {
       if (best && rng() < 0.5) best.c.hit();
     } else if (e.t === 'fire') {
       this.towers.get(e.id)?.fire(e.angle);
+      const tower = sim.towers.find(t => t.id === e.id);
+      const pan = tower ? clamp(toWorld(tower.x, tower.y).x / 6, -0.8, 0.8) : 0;
+      audio.play(tower?.type === 'cannon' ? 'blast' : 'spray', pan);
     } else if (e.t === 'pulse') {
       const tv = this.towers.get(e.id); tv?.pulse();
       const p = toWorld(e.x, e.y), r = e.r / PX;
+      audio.play('sprinkle', clamp(p.x / 6, -0.8, 0.8));
       for (let k = 0; k < 28; k++) { const a = (k / 28) * TAU; this.fx.spawn({ x: p.x, y: 0.75, z: p.z, vx: Math.cos(a) * r / 0.45, vy: 1.6, vz: Math.sin(a) * r / 0.45, c: k % 2 ? COL.waterL : COL.waterW, size: 0.045, life: 0.45, g: -7 }); }
     } else if (e.t === 'treeHit') {
       const tr = this.terrain.tree.position;
-      if (e.blocked) { this.onFloat(new THREE.Vector3(tr.x, 2, tr.z), '泡泡擋下！', 'info'); return; }
+      if (e.blocked) { this.onFloat(new THREE.Vector3(tr.x, 2, tr.z), '泡泡擋下！', 'info'); audio.play('splash', 0, 0.7); return; }
       this.terrain.treeShake = 1; this.shake = 0.6;
+      audio.play('hurt', 0);
       this.onFloat(new THREE.Vector3(tr.x, 2, tr.z), `-${e.dmg}`, 'hurt');
       for (let k = 0; k < 8; k++) this.fx.spawn({ x: tr.x + rng.range(-0.4, 0.4), y: 1.3, z: tr.z + rng.range(-0.4, 0.4), vx: rng.range(-1, 1), vy: rng.range(0, 1), vz: rng.range(-1, 1), c: k < 2 ? COL.orange : COL.leafL, size: k < 2 ? 0.09 : 0.06, life: 1.2, bounce: true });
+    } else if (e.t === 'dashWarn') {
+      audio.play('warn', 0);
     } else if (e.t === 'stun') {
       this.onFloat(this.boss.root.position.clone().setY(2), '擊退！暈眩！', 'info');
+    } else if (e.t === 'waveEnd') {
+      audio.play('coin', 0);
+    } else if (e.t === 'phase') {
+      if (e.phase === 'wave') audio.play('wave', 0);
+      else if (e.phase === 'card') audio.play('card', 0);
     }
   }
 }
