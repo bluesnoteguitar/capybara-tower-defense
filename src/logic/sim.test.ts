@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Sim } from './sim';
+import { Sim, defaultData } from './sim';
 import { runGame } from './bot';
 
 describe('路線', () => {
@@ -278,17 +278,18 @@ describe('動態難度（Cinderwatch press）', () => {
     (s as any).waveLeaks = leaks; s.enemies = [];
     s.step(1 / 60);
   };
-  it('零漏怪 ×1.17、漏 3 隻 ×0.9、漏 6 隻 ×0.8', () => {
-    const s = new Sim(1); clearWave(s, 0); expect(s.press).toBeCloseTo(1.17);
+  const UP = defaultData.waves.press.up;
+  it('零漏怪加壓（up）、漏 3 隻 ×0.9、漏 6 隻 ×0.8', () => {
+    const s = new Sim(1); clearWave(s, 0); expect(s.press).toBeCloseTo(UP);
     const b = new Sim(1); clearWave(b, 3); expect(b.press).toBeCloseTo(0.9);
     const c = new Sim(1); clearWave(c, 6); expect(c.press).toBeCloseTo(0.8);
   });
   it('橘子剩 30% 以下再放水', () => {
     const s = new Sim(1); s.hp = 3; clearWave(s, 0);
-    expect(s.press).toBeCloseTo(1.17 * 0.9);
+    expect(s.press).toBeCloseTo(UP * 0.9);
   });
   it('壓力值限制在 0.6～2.2', () => {
-    const s = new Sim(1); s.press = 2.15; clearWave(s, 0); expect(s.press).toBe(2.2);
+    const s = new Sim(1); s.press = 2.15; clearWave(s, 0); expect(s.press).toBe(2.2); // 2.15×UP 超過上限
     const b = new Sim(1); b.press = 0.62; clearWave(b, 9); expect(b.press).toBe(0.6);
   });
   it('壓力越高，怪越多、血越厚', () => {
