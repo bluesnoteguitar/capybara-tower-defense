@@ -157,10 +157,22 @@ export class UI {
   }
 
   /** 小提示（天氣變化、提早叫波獎勵） */
+  /** 提示排隊一則一則顯示，同時登場的新怪物說明才不會疊在一起 */
+  private toasts: { text: string; ms: number }[] = [];
+  private toastBusy = false;
   toast(text: string, ms = 2600) {
-    const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;
-    el.style.animationDuration = `${ms}ms`;
-    this.floats.appendChild(el); setTimeout(() => el.remove(), ms);
+    if (this.toasts.some(t => t.text === text)) return;
+    this.toasts.push({ text, ms });
+    if (!this.toastBusy) this.nextToast();
+  }
+  private nextToast() {
+    const t = this.toasts.shift();
+    if (!t) { this.toastBusy = false; return; }
+    this.toastBusy = true;
+    const el = document.createElement('div'); el.className = 'toast'; el.textContent = t.text;
+    el.style.animationDuration = `${t.ms}ms`;
+    this.floats.appendChild(el);
+    setTimeout(() => { el.remove(); this.nextToast(); }, t.ms);
   }
 
   banner(text: string) {
