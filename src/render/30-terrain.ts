@@ -10,11 +10,11 @@ export const toWorld = (x: number, y: number, out = new THREE.Vector3()) => out.
 export const FIELD_W = 720 / PX, FIELD_H = 960 / PX;
 
 /** 地區外觀（Cinderwatch 29-biome 的做法）：每張地圖換一種 */
-export interface Biome { sky: number; grass: RGB; grassD: RGB; grassL: RGB; flowers: number; puddles: number; bushes: number }
+export interface Biome { sky: number; grass: RGB; grassD: RGB; grassL: RGB; dirt: RGB; flowers: number; puddles: number; bushes: number; weather: string[] }
 export const BIOMES: Biome[] = [
-  { sky: 0xcdeeff, grass: COL.grass, grassD: COL.grassD, grassL: COL.grassL, flowers: 1, puddles: 0, bushes: 1 },             // 寧靜草地
-  { sky: 0xd8ead2, grass: hex(0x8fa35a), grassD: hex(0x6b7d40), grassL: hex(0xa9b874), flowers: 0.4, puddles: 9, bushes: 0.7 }, // 泥濘荒野
-  { sky: 0xeadfca, grass: hex(0x7d8848), grassD: hex(0x5f6a34), grassL: hex(0x98a05e), flowers: 0.15, puddles: 20, bushes: 0.4 }, // 泥潭狂歡
+  { sky: 0xcdeeff, grass: COL.grass, grassD: COL.grassD, grassL: COL.grassL, dirt: hex(0xb49c6c), flowers: 1, puddles: 0, bushes: 1, weather: ['pollen', 'pollen', 'drizzle'] },             // 寧靜草地
+  { sky: 0xd8ead2, grass: hex(0x8fa35a), grassD: hex(0x6b7d40), grassL: hex(0xa9b874), dirt: hex(0x8f7650), flowers: 0.4, puddles: 9, bushes: 0.7, weather: ['leaves', 'drizzle', 'rain'] }, // 泥濘荒野
+  { sky: 0xeadfca, grass: hex(0x7d8848), grassD: hex(0x5f6a34), grassL: hex(0x98a05e), dirt: hex(0x705a3c), flowers: 0.15, puddles: 20, bushes: 0.4, weather: ['rain', 'drizzle', 'storm'] }, // 泥潭狂歡
 ];
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -72,7 +72,15 @@ export class Terrain {
     const groundC = (x: number, z: number): RGB => {
       const n = fbm2(x * 0.42, z * 0.42, 5), m = fbm2(x * 1.7, z * 1.7, 11);
       const c = n < 0.45 ? mixC(B.grassD, B.grass, n / 0.45) : mixC(B.grass, B.grassL, (n - 0.45) / 0.55);
-      return mixC(c, B.grassD, m < 0.3 ? 0.25 : 0);
+      const g = mixC(c, B.grassD, m < 0.3 ? 0.25 : 0);
+      // 小路：草地慢慢過渡成泥土，邊緣用雜訊打散，不畫出清楚的邊線
+      const e = distToPath(x, z, pts) + (fbm2(x * 1.6, z * 1.6, 21) - 0.5) * 0.36;
+      // 踩出來的泥土小徑：中間較窄、顏色偏草地、一段一段被草蓋住，邊緣不規則
+      const worn = 0.62 + 0.38 * smooth01((fbm2(x * 0.9, z * 0.9, 41) - 0.32) / 0.4);
+      const pm = (1 - smooth01((e - 0.2) / 0.36)) * worn;
+      if (pm <= 0) return g;
+      const dirt = mixC(mixC(B.dirt, B.grassD, 0.25), B.grassD, fbm2(x * 2.4, z * 2.4, 31) * 0.45);
+      return mixC(g, dirt, pm * 0.86);
     };
     const CELL = 0.3;
     for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
@@ -104,7 +112,7 @@ export class Terrain {
       if (j === ROWS - 1) for (let x = x0; x < x0 + cw - 1e-6; x += seg) wall(x, z0 + cd, Math.min(x0 + cw, x + seg), z0 + cd);
       S.raw(new Float32Array(pos), new Float32Array(col));
       // 土層側面：跟地塊同寬，相鄰兩塊的側面貼齊，台座外緣看不出縫
-      S.box(cw, 0.9, cd, 0, -0.47, 0, COL.pathD, { jit: 0 });
+      S.box(cw, 0.9, cd, 0, -0.62, 0, COL.pathD, { jit: 0 }); // 頂面在 -0.17，比最低的路面（-0.04）還低，不會穿出地面
       S.box(cw * 0.86, 0.5, cd * 0.86, 0, -1.2, 0, COL.stoneD, { jit: 0.08 });
       S.cone(Math.min(cw, cd) * 0.32, 0.9, 0, -1.85, 0, COL.stoneD, { n: 5, r: [Math.PI, 0, 0], jit: 0.1 });
       soups.push(S);
@@ -122,10 +130,11 @@ export class Terrain {
         const t = k / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
         if (z < -hh) continue;
         const q = put(x, z);
-        q.S.box(0.82, 0.06, 0.32, q.x + rng.range(-0.03, 0.03), 0.045 + q.h, q.z, rng() < 0.3 ? COL.pathD : COL.path, { r: [0, ang + rng.range(-0.08, 0.08), 0], jit: 0.07 });
-        for (const side of [-1, 1]) if (rng() < 0.35) {
-          const ox = Math.cos(ang) * 0.5 * side, oz = -Math.sin(ang) * 0.5 * side, r = put(x + ox, z + oz);
-          r.S.sph(rng.range(0.04, 0.08), r.x, 0.03 + r.h, r.z, COL.stone, { s: [1.3, 0.6, 1], w: 5, h: 3, jit: 0.1 });
+        // 零星踏腳石與小石子（不再鋪滿木板石板）
+        if (rng() < 0.16) q.S.cyl(rng.range(0.1, 0.17), rng.range(0.12, 0.19), 0.04, q.x + rng.range(-0.22, 0.22), 0.0 + q.h, q.z + rng.range(-0.12, 0.12), mixC(COL.stone, B.dirt, rng.range(0.2, 0.5)), { n: 6, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
+        for (const side of [-1, 1]) if (rng() < 0.3) {
+          const ox = Math.cos(ang) * 0.42 * side, oz = -Math.sin(ang) * 0.42 * side, r = put(x + ox, z + oz);
+          r.S.sph(rng.range(0.035, 0.07), r.x, 0.02 + r.h, r.z, mixC(COL.stone, B.dirt, 0.3), { s: [1.3, 0.6, 1], w: 5, h: 3, jit: 0.1 });
         }
       }
     }

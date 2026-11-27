@@ -116,3 +116,33 @@ describe('決定性', () => {
     expect(runGame(42, 'novice')).toEqual(runGame(42, 'novice'));
   });
 });
+
+describe('連續波次（Cinderwatch nextIn）', () => {
+  const stepFor = (s: Sim, sec: number) => { for (let i = 0; i < Math.round(sec * 60); i++) s.step(1 / 60); };
+  it('開局倒數 firstDelay 秒後自動開第 1 波', () => {
+    const s = new Sim(3), a = s.d.waves.auto;
+    expect(s.nextIn).toBe(a.firstDelay);
+    stepFor(s, a.firstDelay - 0.5); expect(s.phase).toBe('build');
+    stepFor(s, 1); expect(s.phase).toBe('wave'); expect(s.wave).toBe(1);
+  });
+  it('一波打完後 nextDelay 秒自動開下一波', () => {
+    const s = new Sim(3); s.coins = 9999;
+    for (let i = 0; i < 6; i++) s.build(i, 'watergun');
+    s.startWave(); let g = 0; while (s.phase === 'wave' && g++ < 60 * 300) s.step(1 / 60);
+    expect(s.phase).toBe('build'); expect(s.nextIn).toBeCloseTo(s.d.waves.auto.nextDelay, 1);
+    stepFor(s, s.d.waves.auto.nextDelay + 0.2); expect(s.wave).toBe(2);
+  });
+  it('提早叫波：剩餘秒數 × 3 的水滴幣', () => {
+    const s = new Sim(3); stepFor(s, 10);
+    const c = s.coins, remain = s.nextIn;
+    const bonus = s.callEarly();
+    expect(bonus).toBe(Math.round(remain * s.d.waves.auto.earlyBonusPerSec));
+    expect(s.coins).toBe(c + bonus); expect(s.phase).toBe('wave');
+  });
+  it('關閉自動時不會自己開波', () => {
+    const data = JSON.parse(JSON.stringify(s0().d)); data.waves.auto.enabled = false;
+    const s = new Sim(3, data); stepFor(s, 60);
+    expect(s.phase).toBe('build'); expect(s.wave).toBe(0);
+  });
+  const s0 = () => new Sim(1);
+});
