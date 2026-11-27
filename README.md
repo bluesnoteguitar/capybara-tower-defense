@@ -2,7 +2,7 @@
 
 髒兮兮的卡皮巴拉沿著小路衝向橘子樹，用水系塔把牠們洗香香。手機直式網頁塔防＋卡牌 Roguelike。
 
-- 技術：Phaser 4 + TypeScript + Vite（輸出單一 HTML）
+- 技術：Three.js 3D（美術全部程式產生）+ TypeScript + Vite（輸出單一 HTML）
 - 架構與 AI 協作規則：見 [AGENTS.md](AGENTS.md)（所有 AI 共用）
 
 ## 指令
@@ -22,7 +22,7 @@
 | 路徑 | 內容 |
 |---|---|
 | `data/` | 塔、敵人、波次、卡牌、地圖數值（唯一數值來源） |
-| `src/logic/` | 純規則層，不依賴 Phaser |
-| `src/scenes/` | Phaser 畫面層 |
-| `src/assets/` | 去背切格後的 sprite sheet 與 `sprites.json` |
-| `tools/` | 平衡模擬、切圖腳本 |
+| `src/logic/` | 純規則層，不依賴畫面程式 |
+| `src/render/` | Three.js 畫面層（數字前綴＝依賴順序） |
+| `src/sample.ts` | 卡皮樣品頁（`npm run build:sample`） |
+| `tools/` | 平衡模擬 |
