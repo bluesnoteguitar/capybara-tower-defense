@@ -29,6 +29,11 @@ export class Actors {
   private projMesh: THREE.InstancedMesh;
   private projStart = new Map<number, number>();
   private coins: { m: THREE.Mesh; t: number }[] = [];
+  private puddles: { m: THREE.Mesh; t: number; maxT: number }[] = [];
+  private chains: { line: THREE.Line; t: number; maxT: number }[] = [];
+  private towels: { m: THREE.Mesh; t: number; vy: number; vx: number; vz: number }[] = [];
+  private puddleGeo = new THREE.CircleGeometry(1, 20);
+  private towelGeo = new THREE.BoxGeometry(0.32, 0.04, 0.24);
   private rng = makeRng(5);
   private seed = 100;
   private m4 = new THREE.Matrix4();
@@ -200,6 +205,7 @@ export class Actors {
       if (tg && m.fighting) { const q = toWorld(tg.x, tg.y); face = Math.atan2(q.x - p.x, q.z - p.z); }
       if (face != null) { let d = face - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.rotation.y += d * (1 - Math.exp(-12 * dt)); }
       r.position.set(p.x, this.terrain.heightAt(p.x, p.z), p.z);
+      v.setHp(m.hp / m.maxHp);
       v.speed = clamp(sp / 1.2, 0, 1.2);
       v.update(dt);
     }
@@ -213,6 +219,28 @@ export class Actors {
       c.t += dt; c.m.position.y += dt * 1.1; c.m.rotation.y += dt * 7;
       c.m.scale.setScalar(clamp(1.1 - c.t * 0.9, 0, 1.1));
       if (c.t > 1.1) c.m.visible = false;
+    }
+    for (let i = this.puddles.length - 1; i >= 0; i--) {
+      const pd = this.puddles[i];
+      pd.t += dt;
+      const mat = pd.m.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.52 * (1 - pd.t / pd.maxT);
+      if (pd.t >= pd.maxT) { this.group.remove(pd.m); mat.dispose(); this.puddles.splice(i, 1); }
+    }
+    for (let i = this.chains.length - 1; i >= 0; i--) {
+      const ch = this.chains[i];
+      ch.t += dt;
+      const mat = ch.line.material as THREE.LineBasicMaterial;
+      mat.opacity = (1 - ch.t / ch.maxT) * (0.65 + 0.35 * Math.sin(ch.t * 95));
+      if (ch.t >= ch.maxT) { this.group.remove(ch.line); ch.line.geometry.dispose(); mat.dispose(); this.chains.splice(i, 1); }
+    }
+    for (let i = this.towels.length - 1; i >= 0; i--) {
+      const tw = this.towels[i];
+      tw.t += dt; tw.vy -= 10 * dt;
+      tw.m.position.x += tw.vx * dt; tw.m.position.y += tw.vy * dt; tw.m.position.z += tw.vz * dt;
+      tw.m.rotation.x += dt * 9; tw.m.rotation.z += dt * 7;
+      (tw.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - tw.t / 0.9);
+      if (tw.t >= 0.9) { this.group.remove(tw.m); (tw.m.material as THREE.Material).dispose(); this.towels.splice(i, 1); }
     }
     this.shake = Math.max(0, this.shake - dt * 2.5);
   }
@@ -253,40 +281,75 @@ export class Actors {
       const tower = sim.towers.find(t => t.id === e.id);
       const pan = tower ? clamp(toWorld(tower.x, tower.y).x / 6, -0.8, 0.8) : 0;
       audio.play(tower?.type === 'balloon' ? 'blast' : 'spray', pan, tower?.type === 'balloon' ? 0.7 : 1);
+    } else if (e.t === 'lob') {
+      const p0 = toWorld(e.x0, e.y0), p1 = toWorld(e.x1, e.y1);
+      const angle = Math.atan2(e.y1 - e.y0, e.x1 - e.x0);
+      this.towers.get(e.id)?.lob(angle, Math.hypot(p1.x - p0.x, p1.z - p0.z));
+      audio.play('lob', clamp(p0.x / 6, -0.8, 0.8), 0.9);
     } else if (e.t === 'splash') {
-      // 水球落地：一圈水花＋泥點
+      // 水球落地：一圈水花＋泥點＋貼地水漬淡出
       const p = toWorld(e.x, e.y), r = e.r / PX;
-      audio.play('sprinkle', clamp(p.x / 6, -0.8, 0.8));
+      audio.play('splash', clamp(p.x / 6, -0.8, 0.8), 0.95);
       this.shake = Math.min(0.5, this.shake + 0.12);
+      const puddle = new THREE.Mesh(
+        this.puddleGeo,
+        new THREE.MeshBasicMaterial({ color: 0x7bc8ff, transparent: true, opacity: 0.52, depthWrite: false }),
+      );
+      puddle.rotation.x = -Math.PI / 2;
+      puddle.position.set(p.x, this.terrain.heightAt(p.x, p.z) + 0.025, p.z);
+      puddle.scale.setScalar(r * 0.85);
+      this.group.add(puddle);
+      this.puddles.push({ m: puddle, t: 0, maxT: 1.8 });
       for (let k = 0; k < 30; k++) { const a = (k / 30) * TAU + rng() * 0.2, v = r * rng.range(1.4, 2.4); this.fx.spawn({ x: p.x, y: 0.35, z: p.z, vx: Math.cos(a) * v, vy: rng.range(1.5, 3.2), vz: Math.sin(a) * v, c: k % 3 ? COL.waterL : COL.waterW, size: rng.range(0.04, 0.07), life: 0.55, g: -9 }); }
       for (let k = 0; k < 6; k++) this.fx.spawn({ x: p.x + rng.range(-r, r) * 0.6, y: 0.4, z: p.z + rng.range(-r, r) * 0.6, vx: rng.range(-1, 1), vy: rng.range(1, 2), vz: rng.range(-1, 1), c: mixC(COL.mud, COL.mudD, rng()), size: 0.06, life: 1, bounce: true });
     } else if (e.t === 'chain') {
-      // 肥皂泡連鎖：沿每一段彈跳路線冒出一串泡泡
+      // 肥皂泡連鎖：會閃的泡泡光帶＋被打中的卡皮身上冒泡泡
       const tv = this.towers.get(e.id); tv?.pulse();
       const from = tv ? tv.muzzleWorld(this.v2).clone() : toWorld(e.pts[0][0], e.pts[0][1]).setY(1.5);
-      audio.play('sprinkle', clamp(from.x / 6, -0.8, 0.8), 0.8);
+      audio.play('chain', clamp(from.x / 6, -0.8, 0.8), 0.85);
+      const pts: THREE.Vector3[] = [from];
       let a = from;
       for (let j = 1; j < e.pts.length; j++) {
-        const b = toWorld(e.pts[j][0], e.pts[j][1]).setY(0.6);
-        const n = Math.ceil(a.distanceTo(b) * 9);
-        for (let k = 0; k <= n; k++) {
-          const t = k / n;
-          this.fx.spawn({ x: a.x + (b.x - a.x) * t + rng.range(-0.04, 0.04), y: a.y + (b.y - a.y) * t + Math.sin(t * Math.PI) * 0.25, z: a.z + (b.z - a.z) * t + rng.range(-0.04, 0.04), vy: rng.range(0.1, 0.5), c: k % 3 === 0 ? [0.93, 0.62, 0.86] : COL.waterW, size: rng.range(0.035, 0.06), life: 0.35 + t * 0.15, g: 0 });
+        const b = toWorld(e.pts[j][0], e.pts[j][1]).setY(0.65);
+        const mid = a.clone().lerp(b, 0.5);
+        mid.y += 0.28 + rng.range(-0.08, 0.12);
+        mid.x += rng.range(-0.1, 0.1);
+        mid.z += rng.range(-0.1, 0.1);
+        pts.push(mid, b);
+        for (let k = 0; k < 8; k++) {
+          this.fx.spawn({
+            x: b.x + rng.range(-0.2, 0.2), y: 0.55 + rng.range(0, 0.3), z: b.z + rng.range(-0.2, 0.2),
+            vx: rng.range(-0.3, 0.3), vy: rng.range(0.7, 1.5), vz: rng.range(-0.3, 0.3),
+            c: k % 2 ? [0.93, 0.62, 0.86] : COL.waterW, size: rng.range(0.045, 0.075), life: 0.75, g: 0.4,
+          });
         }
-        for (let k = 0; k < 6; k++) this.fx.spawn({ x: b.x, y: 0.6, z: b.z, vx: rng.range(-0.8, 0.8), vy: rng.range(0.3, 1.2), vz: rng.range(-0.8, 0.8), c: COL.waterW, size: 0.05, life: 0.6, g: -1 });
         a = b;
       }
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: 0xf6b8ff, transparent: true, opacity: 0.95 }),
+      );
+      this.group.add(line);
+      this.chains.push({ line, t: 0, maxT: 0.28 });
     } else if (e.t === 'soldierSpawn') {
       this.towers.get(e.towerId)?.pulse();
     } else if (e.t === 'strike') {
       const p = toWorld(e.x, e.y);
       if (e.byMan) { const m = this.nearestMan(p.x, p.z); m?.swing(); }
       else { const m = this.nearestMan(p.x, p.z); if (m) { m.flash = 1; m.hit(); } }
-      audio.play('splash', clamp(p.x / 6, -0.8, 0.8), e.byMan ? 0.45 : 0.3);
+      audio.play('strike', clamp(p.x / 6, -0.8, 0.8), e.byMan ? 0.65 : 0.4);
       for (let k = 0; k < (e.byMan ? 5 : 3); k++) this.fx.spawn({ x: p.x, y: 0.55, z: p.z, vx: rng.range(-1.2, 1.2), vy: rng.range(0.8, 2), vz: rng.range(-1.2, 1.2), c: e.byMan ? COL.waterW : COL.mudL, size: 0.04, life: 0.35, g: -8 });
     } else if (e.t === 'soldierDie') {
       const p = toWorld(e.x, e.y);
+      audio.play('soldierDie', clamp(p.x / 6, -0.8, 0.8), 0.75);
       this.onFloat(p.clone().setY(1.2), '勇士累倒了', 'hurt');
+      const towel = new THREE.Mesh(
+        this.towelGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 }),
+      );
+      towel.position.set(p.x, this.terrain.heightAt(p.x, p.z) + 0.6, p.z);
+      this.group.add(towel);
+      this.towels.push({ m: towel, t: 0, vy: 3.4, vx: rng.range(-0.9, 0.9), vz: rng.range(-0.9, 0.9) });
       for (let k = 0; k < 12; k++) { const a = rng() * TAU; this.fx.spawn({ x: p.x, y: 0.4, z: p.z, vx: Math.cos(a) * 1.2, vy: rng.range(0.6, 1.8), vz: Math.sin(a) * 1.2, c: COL.white, size: 0.07, life: 0.7, g: -2, drag: 2 }); }
     } else if (e.t === 'treeHit') {
       const tr = this.terrain.tree.position;

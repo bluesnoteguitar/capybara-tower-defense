@@ -1,6 +1,6 @@
 // 60 塔：水槍塔 Lv1（木造瞭望台＋卡皮操作員＋藍色水槍）
 import * as THREE from 'three';
-import { COL, damp, mulC, TAU } from './00-util';
+import { COL, clamp, damp, mulC, TAU } from './00-util';
 import { mesh, makeMat } from './10-gfx';
 import { Capy } from './50-rig';
 
@@ -89,6 +89,12 @@ export class TowerView {
   door = new THREE.Vector3(0, 0, 0.45);
   yaw = Math.PI; recoil = 0; spin = 0; spinBoost = 0;
   private body = new THREE.Group();
+  private barrel: THREE.Group | null = null;
+  private pitch = 0.55;
+  private wantPitch = 0.55;
+  private curtain: THREE.Group | null = null;
+  private curtainFlip = 0;
+  private lvl = 0;
   private steam = 0;
   private key = -1;
   private static mat = makeMat();
@@ -102,6 +108,9 @@ export class TowerView {
   setLevel(level: number) {
     if (level === this.key) return;
     this.key = level;
+    this.lvl = level;
+    this.barrel = null;
+    this.curtain = null;
     for (const c of [...this.body.children]) { this.body.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); }
     this.turret = new THREE.Group(); this.spinner = new THREE.Group(); this.muzzle = new THREE.Object3D();
     const M = TowerView.mat, L = level;
@@ -159,6 +168,7 @@ export class TowerView {
       barrel.position.set(0, 0.05, 0.08); barrel.rotation.x = 0.55;
       this.muzzle.position.set(0, 0.6, 0);
       barrel.add(this.muzzle);
+      this.barrel = barrel;
       this.turret.add(barrel);
       op!.root.position.set(-0.26, 0.0, -0.26);
       const helm = mesh(s => { s.cyl(0.24, 0.27, 0.14, 0, 0.32, 0.14, RED, { n: 10 }); s.box(0.46, 0.03, 0.36, 0, 0.26, 0.14, RED); s.box(0.08, 0.08, 0.04, 0, 0.32, 0.3, BRASS); }, M);
@@ -193,14 +203,20 @@ export class TowerView {
         // 屋頂（兩片斜板）
         for (const sg of [-1, 1]) s.box(w + 0.06, 0.06, w * 0.62, 0, 0.7, sg * w * 0.22, L === 2 ? RED : COL.woodD, { r: [sg * -0.55, 0, 0] });
         s.box(w + 0.08, 0.06, 0.08, 0, 0.82, 0, COL.woodD);
-        // 門簾「湯」
-        s.box(0.36, 0.24, 0.02, 0, 0.42, (w - 0.16) / 2 + 0.03, CLOTH);
-        s.box(0.12, 0.1, 0.01, 0, 0.45, (w - 0.16) / 2 + 0.045, COL.white);
         // 煙囪
         s.box(0.12, 0.34, 0.12, 0.24, 0.86, -0.18, COL.stone);
         if (L >= 1) { s.cyl(0.16, 0.14, 0.18, -0.38, 0.09, 0.32, COL.wood, { n: 9 }); s.cyl(0.13, 0.13, 0.02, -0.38, 0.18, 0.32, COL.waterL, { n: 9 }); }
         if (L === 2) { s.box(0.03, 0.4, 0.03, -0.3, 1.0, 0, COL.woodD); s.box(0.22, 0.13, 0.02, -0.19, 1.13, 0, COL.orange); }
       }, M));
+      // 門簾「湯」（獨立群組，出兵時掀一下）
+      const curtain = new THREE.Group();
+      curtain.add(mesh(s => {
+        s.box(0.36, 0.24, 0.02, 0, -0.12, 0, CLOTH);
+        s.box(0.12, 0.1, 0.01, 0, -0.09, 0.015, COL.white);
+      }, M));
+      curtain.position.set(0, 0.54, (w - 0.16) / 2 + 0.03);
+      this.body.add(curtain);
+      this.curtain = curtain;
       this.door.set(0, 0, (w - 0.16) / 2 + 0.12);
     }
     this.body.add(this.turret);
@@ -208,13 +224,26 @@ export class TowerView {
 
   /** angle：sim 的射擊角（畫面座標 atan2(dy,dx)） */
   fire(angle: number) { this.yaw = Math.atan2(Math.cos(angle), Math.sin(angle)); this.recoil = 1; }
+  /** 水球砲拋射：依目標距離調整仰角並觸發後座 */
+  lob(angle: number, distWorld: number) {
+    this.fire(angle);
+    this.wantPitch = clamp(0.35 + distWorld * 0.09, 0.35, 0.92);
+  }
   /** 泡泡塔放電、澡堂出兵 */
-  pulse() { this.spinBoost = 1; }
+  pulse() { this.spinBoost = 1; this.curtainFlip = 1; }
 
   update(dt: number, fx?: { spawn(o: any): void }) {
     let d = this.yaw - this.turret.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.turret.rotation.y += d * (1 - Math.exp(-10 * dt));
     this.recoil = damp(this.recoil, 0, 12, dt);
+    this.pitch = damp(this.pitch, this.wantPitch, 10, dt);
+    if (this.barrel) {
+      this.barrel.rotation.x = this.pitch - this.recoil * 0.16;
+      this.barrel.position.y = 0.05 - this.recoil * 0.06;
+      this.barrel.position.z = 0.08 - this.recoil * 0.04;
+    }
+    this.curtainFlip = damp(this.curtainFlip, 0, 5, dt);
+    if (this.curtain) this.curtain.rotation.x = -this.curtainFlip * 0.95;
     this.spinBoost = damp(this.spinBoost, 0, 3, dt);
     this.spin += dt * (1.2 + this.spinBoost * 10);
     this.spinner.rotation.y = this.spin;
@@ -225,9 +254,24 @@ export class TowerView {
     if (this.kind === 'bath' && fx) {
       this.steam -= dt;
       if (this.steam <= 0) {
-        this.steam = 0.35;
+        this.steam = [0.35, 0.2, 0.12][this.lvl] ?? 0.2;
         const p = this.root.position;
-        fx.spawn({ x: p.x + 0.24, y: p.y + 1.05, z: p.z - 0.18, vx: 0.05, vy: 0.45, vz: 0, c: COL.waterW, size: 0.09, life: 1.4, g: 0, drag: 0.5 });
+        const n = 1 + this.lvl;
+        for (let i = 0; i < n; i++) {
+          fx.spawn({
+            x: p.x + 0.24 + (Math.random() - 0.5) * 0.08,
+            y: p.y + 1.05,
+            z: p.z - 0.18 + (Math.random() - 0.5) * 0.08,
+            vx: 0.05 + (Math.random() - 0.5) * 0.06,
+            vy: 0.45 + this.lvl * 0.08,
+            vz: (Math.random() - 0.5) * 0.06,
+            c: COL.waterW,
+            size: 0.09 + this.lvl * 0.015,
+            life: 1.4,
+            g: 0,
+            drag: 0.5,
+          });
+        }
       }
     }
   }

@@ -159,8 +159,11 @@ export class Capy {
 export class Scrubber extends Capy {
   brush = new THREE.Group();
   shield: THREE.Mesh;
+  private hpGroup = new THREE.Group();
+  private hpFill: THREE.Mesh;
   atk = -1; // 揮刷進度 0→1，-1＝沒在揮
   flash = 0;
+  knock = 0;
   constructor(seed = 1, scale = 0.5) {
     super(seed, 0, scale);
     this.showOrange = false; this.orange.visible = false; this.setDirt(0);
@@ -190,14 +193,41 @@ export class Scrubber extends Capy {
     })(), M);
     this.shield.position.set(-0.32, 0.45, 0.25); this.shield.rotation.y = -0.5;
     this.root.add(this.shield);
+
+    const bg = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.7, 0.1),
+      new THREE.MeshBasicMaterial({ color: 0x1a1a1a, side: THREE.DoubleSide }),
+    );
+    this.hpFill = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.66, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0x56d364, side: THREE.DoubleSide }),
+    );
+    this.hpFill.position.z = 0.005;
+    this.hpGroup.add(bg, this.hpFill);
+    this.hpGroup.position.set(0, 1.55, 0);
+    this.hpGroup.visible = false;
+    this.root.add(this.hpGroup);
   }
   swing() { this.atk = 0; }
+  hit() { super.hit(); this.knock = 0.22; }
+  setHp(ratio: number) {
+    const r = Math.max(0, Math.min(1, ratio));
+    this.hpGroup.visible = r < 0.999;
+    if (this.hpGroup.visible) {
+      this.hpFill.scale.x = Math.max(0.01, r);
+      this.hpFill.position.x = -(1 - Math.max(0.01, r)) * 0.33;
+    }
+  }
   update(dt: number) {
     super.update(dt);
-    if (this.atk >= 0) { this.atk += dt / 0.4; if (this.atk >= 1) this.atk = -1; }
+    if (this.atk >= 0) { this.atk += dt / 0.36; if (this.atk >= 1) this.atk = -1; }
     const a = this.atk >= 0 ? Math.sin(this.atk * Math.PI) : 0;
-    this.brush.rotation.x = 0.5 - a * 1.9;
-    this.brush.rotation.z = -0.2 + a * 0.4;
+    this.brush.rotation.x = 0.6 - a * 2.5;
+    this.brush.rotation.z = -0.35 + a * 0.9;
+    this.torso.rotation.x = a * 0.28;
+    this.knock = damp(this.knock, 0, 10, dt);
+    this.torso.position.z = -this.knock;
+    this.hpGroup.rotation.y = -this.root.rotation.y + Math.PI / 4;
     this.flash = damp(this.flash, 0, 8, dt);
     this.mat.emissive.setRGB(this.flash * 0.6, this.flash * 0.15, this.flash * 0.1);
   }
