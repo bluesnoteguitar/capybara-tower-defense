@@ -2,11 +2,13 @@
 import towersData from '../../data/towers.json';
 import enemiesData from '../../data/enemies.json';
 import wavesData from '../../data/waves.json';
+import rosterData from '../../data/roster.json';
 import cardsData from '../../data/cards.json';
 import mapData from '../../data/map.json';
 import levelsData from '../../data/levels.json';
 import { mulberry32 } from './sim-rng';
 import { generateLayout, MapDef } from './layout';
+import { generateWave, Spawn } from './waves';
 export { mulberry32 };
 
 export type TowerType = keyof typeof towersData;
@@ -15,10 +17,10 @@ export type EnemyType = keyof typeof enemiesData;
 export type Phase = 'build' | 'wave' | 'card' | 'clear' | 'crumble' | 'rise' | 'won' | 'lost';
 
 export interface GameData {
-  towers: any; enemies: any; waves: any; cards: any; map: any; levels: any;
+  towers: any; enemies: any; waves: any; roster: any; cards: any; map: any; levels: any;
 }
 export const defaultData: GameData = {
-  towers: towersData, enemies: enemiesData, waves: wavesData, cards: cardsData, map: mapData, levels: levelsData,
+  towers: towersData, enemies: enemiesData, waves: wavesData, roster: rosterData, cards: cardsData, map: mapData, levels: levelsData,
 };
 
 
@@ -63,7 +65,6 @@ export interface Mods {
   globalSlow: number; rewardMul: number;
 }
 
-interface Spawn { at: number; type: EnemyType }
 
 export class Sim {
   d: GameData;
@@ -87,8 +88,10 @@ export class Sim {
   pickedCards: Record<string, number> = {};
   cardChoices: Card[] = [];
   rerollCost: number;
+  press = 1;
   private spawnQueue: Spawn[] = [];
   private waveTime = 0;
+  private waveLeaks = 0;
   private nextId = 1;
   private segs: { x0: number; y0: number; x1: number; y1: number; len: number; start: number }[] = [];
   pathLength = 0;
@@ -128,7 +131,7 @@ export class Sim {
   get totalLevels() { return (this.d.levels?.waveBreaks?.length ?? 0) + 1; }
   get levelName() { return this.map.name; }
 
-  get totalWaves() { return this.d.waves.waves.length; }
+  get totalWaves() { return this.d.waves.totalWaves; }
   get oranges() { return Math.ceil((Math.max(0, this.hp) / this.maxHp) * 13); }
 
   posAt(dist: number) {
@@ -198,12 +201,10 @@ export class Sim {
   // ---------- 波次 ----------
   startWave(): boolean {
     if (this.phase !== 'build' || this.wave >= this.totalWaves) return false;
-    const groups = this.d.waves.waves[this.wave];
-    this.spawnQueue = [];
-    for (const g of groups) for (let i = 0; i < g.count; i++) this.spawnQueue.push({ at: g.delay + i * g.interval, type: g.enemy });
-    this.spawnQueue.sort((a, b) => a.at - b.at);
     this.wave++;
+    this.spawnQueue = generateWave(this.wave, this.d.waves, this.d.roster, this.rng, this.press);
     this.waveTime = 0;
+    this.waveLeaks = 0;
     this.setPhase('wave');
     return true;
   }
@@ -227,12 +228,13 @@ export class Sim {
     }
   }
 
-  private spawn(type: EnemyType) {
+  private spawn(type: EnemyType, hpMul = 1) {
     const def = this.d.enemies[type];
     const pos = this.posAt(0);
     const [a, b] = def.dash?.every ?? [0, 0];
+    const hp = def.hp * hpMul;
     this.enemies.push({
-      id: this.nextId++, type, hp: def.hp, maxHp: def.hp, dist: 0, x: pos.x, y: pos.y,
+      id: this.nextId++, type, hp, maxHp: hp, dist: 0, x: pos.x, y: pos.y,
       slow: 0, slowTime: 0, boss: !!def.boss, dashState: 'walk',
       dashTimer: def.dash ? a + this.rng() * (b - a) : 0, dashDamageAcc: 0, alive: true,
     });
@@ -275,7 +277,10 @@ export class Sim {
 
     if (this.phase === 'wave') {
       this.waveTime += dt;
-      while (this.spawnQueue.length && this.spawnQueue[0].at <= this.waveTime) this.spawn(this.spawnQueue.shift()!.type);
+      while (this.spawnQueue.length && this.spawnQueue[0].at <= this.waveTime) {
+        const next = this.spawnQueue.shift()!;
+        this.spawn(next.type, next.hpMul);
+      }
     }
 
     // 敵人移動
@@ -294,7 +299,7 @@ export class Sim {
       e.dist += speed * dt;
       const p = this.posAt(e.dist); e.x = p.x; e.y = p.y;
       if (e.dist >= this.pathLength) {
-        e.alive = false; this.stats.leaked++;
+        e.alive = false; this.stats.leaked++; this.waveLeaks++;
         this.hurtTree(def.damage);
       }
     }
@@ -353,6 +358,13 @@ export class Sim {
     if (this.hp <= 0) { this.hp = 0; this.setPhase('lost'); return; }
 
     if (this.phase === 'wave' && this.spawnQueue.length === 0 && this.enemies.length === 0) {
+      const pressCfg = this.d.waves.press;
+      if (pressCfg?.enabled) {
+        if (this.waveLeaks === 0) this.press *= 1.17;
+        else if (this.waveLeaks >= 6) this.press *= 0.8;
+        else if (this.waveLeaks >= 3) this.press *= 0.9;
+        this.press = Math.min(pressCfg.max, Math.max(pressCfg.min, this.press));
+      }
       const [base, per] = this.d.waves.waveBonus;
       const bonus = base + per * this.wave;
       this.coins += bonus; this.stats.coinsEarned += bonus;
