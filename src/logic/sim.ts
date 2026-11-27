@@ -173,7 +173,8 @@ export class Sim {
 
   get levelName() { return this.map.name; }
   get totalWaves() { return this.d.waves.totalWaves; }
-  get oranges() { return Math.ceil((Math.max(0, this.hp) / this.maxHp) * 13); }
+  /** 橘子樹剩幾顆橘子（＝生命數，Cinderwatch 的 lives）：撞一下扣幾顆就顯示幾顆 */
+  get oranges() { return Math.max(0, Math.ceil(this.hp)); }
   /** 這張地圖的難度倍率（怪物血量、預算、近戰傷害） */
   private get lv() {
     const L = this.d.levels ?? {};

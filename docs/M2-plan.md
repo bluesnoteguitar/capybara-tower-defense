@@ -106,7 +106,7 @@
 **白名單：** `src/render/60-towers.ts`、`src/render/50-rig.ts`（只改 `Scrubber`）、`src/render/61-actors.ts`、`src/audio/80-audio.ts`、`src/render/00-util.ts`（只加色票）。
 - 水球砲：砲管改成真正朝目標仰角、發射時後座；水球落地加一圈水漬貼地（淡出）。
 - 泡泡塔：連鎖改成一條會閃的泡泡光帶（短暫的 Line 或拉長的粒子），被打中的卡皮身上冒泡泡。
-- 勇士：揮刷動畫更明顯、被打時後退一步；戰死時毛巾飛起；頭上小血條（只有受傷時顯示）。
+- 勇士：揮刷動畫更明顯、被打時後退一步；戰死時毛巾飛起。
 - 澡堂：升級時蒸氣變多；出兵時門簾掀一下。
 - 音效：`lob`（咻）、`splash`（啪）、`chain`（泡泡啵啵連響）、`strike`（刷刷）、`soldierDie`（嗚）。
 **驗收：** `npm test`／`npm run balance`／`npm run build` 都過；附 405×760 DPR2 截圖 3 張（四塔全景、勇士互毆特寫、泡泡連鎖）。不得改 `src/logic/`。

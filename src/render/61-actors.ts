@@ -15,6 +15,41 @@ const LOOK: Record<string, { dirt: number; scale: number }> = {
 };
 
 interface View { c: Capy; x: number; z: number; type: string }
+
+/** 頭上血條（Cinderwatch 的 hbars）：兩組 instanced 面板，永遠面向鏡頭、畫在最上層 */
+class HpBars {
+  bg: THREE.InstancedMesh; fg: THREE.InstancedMesh;
+  private n = 0;
+  private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private sc = new THREE.Vector3(); private p = new THREE.Vector3(); private right = new THREE.Vector3();
+  private c = new THREE.Color();
+  constructor(group: THREE.Group, max = 160) {
+    const g = new THREE.PlaneGeometry(1, 1);
+    const mk = (order: number) => {
+      const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true }), max);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+      m.renderOrder = order; m.frustumCulled = false; m.count = 0; group.add(m); return m;
+    };
+    this.bg = mk(20); this.fg = mk(21);
+  }
+  begin(camQ: THREE.Quaternion) { this.n = 0; this.q.copy(camQ); this.right.set(1, 0, 0).applyQuaternion(camQ); }
+  /** f：剩餘比例；w：寬度（世界單位） */
+  add(x: number, y: number, z: number, f: number, w: number, fill: [number, number, number]) {
+    if (this.n >= this.bg.instanceMatrix.count) return;
+    const h = w > 0.8 ? 0.16 : 0.1, i = this.n++;
+    this.m4.compose(this.p.set(x, y, z), this.q, this.sc.set(w + 0.05, h + 0.045, 1));
+    this.bg.setMatrixAt(i, this.m4); this.bg.setColorAt(i, this.c.setRGB(0.08, 0.1, 0.08));
+    const fw = Math.max(0.001, w * f);
+    this.p.set(x, y, z).addScaledVector(this.right, -(w - fw) / 2);
+    this.m4.compose(this.p, this.q, this.sc.set(fw, h, 1));
+    this.fg.setMatrixAt(i, this.m4); this.fg.setColorAt(i, this.c.setRGB(...fill));
+  }
+  end() {
+    for (const m of [this.bg, this.fg]) { m.count = this.n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  }
+}
+const HP_FOE: [number, number, number] = [0.92, 0.3, 0.22];
+const HP_BOSS: [number, number, number] = [0.95, 0.2, 0.45];
+const HP_MAN: [number, number, number] = [0.4, 0.86, 0.45];
 interface Ghost { c: Capy; t: number; vy: number; y: number; dx: number; dz: number }
 
 export class Actors {
@@ -37,11 +72,15 @@ export class Actors {
   /** 給 UI 用：浮字 */
   onFloat: (p: THREE.Vector3, text: string, kind: 'coin' | 'hurt' | 'info') => void = () => {};
   shake = 0;
+  /** 由主迴圈設定：血條要面向的鏡頭 */
+  cam: THREE.Camera | null = null;
+  private bars: HpBars;
   /** 這一局的所有 3D 物件都放這裡，重開局時整組移除 */
   group = new THREE.Group();
 
   constructor(scene: THREE.Scene, private fx: Fx, public terrain: Terrain) {
     scene.add(this.group);
+    this.bars = new HpBars(this.group);
     const add = (o: THREE.Object3D) => this.group.add(o);
     this.boss = new Capy(4242, 1, LOOK.okapika.scale);
     const crown = mesh(s => {
@@ -214,6 +253,24 @@ export class Actors {
       c.m.scale.setScalar(clamp(1.1 - c.t * 0.9, 0, 1.1));
       if (c.t > 1.1) c.m.visible = false;
     }
+    // 血條：受傷的卡皮與勇士才顯示；Boss 一直顯示、比較寬
+    if (this.cam) {
+      this.bars.begin(this.cam.quaternion);
+      for (const e of sim.enemies) {
+        const v = this.views.get(e.id); if (!v) continue;
+        const f = clamp(e.hp / e.maxHp, 0, 1);
+        if (!e.boss && f > 0.999) continue;
+        const r = v.c.root, k = r.scale.x;
+        this.bars.add(r.position.x, r.position.y + (e.boss ? 2.6 : 0.55 + k * 0.6), r.position.z, f, e.boss ? 1.6 : 0.56, e.boss ? HP_BOSS : HP_FOE);
+      }
+      for (const m of sim.soldiers) {
+        if (m.hp >= m.maxHp) continue;
+        const v = this.men.get(m.id); if (!v) continue;
+        const r = v.root;
+        this.bars.add(r.position.x, r.position.y + 0.8, r.position.z, clamp(m.hp / m.maxHp, 0, 1), 0.42, HP_MAN);
+      }
+      this.bars.end();
+    }
     this.shake = Math.max(0, this.shake - dt * 2.5);
   }
 
@@ -293,7 +350,7 @@ export class Actors {
       if (e.blocked) { this.onFloat(new THREE.Vector3(tr.x, 2, tr.z), '泡泡擋下！', 'info'); audio.play('splash', 0, 0.7); return; }
       this.terrain.treeShake = 1; this.shake = 0.6;
       audio.play('hurt', 0);
-      this.onFloat(new THREE.Vector3(tr.x, 2, tr.z), `-${e.dmg}`, 'hurt');
+      this.onFloat(new THREE.Vector3(tr.x, 2, tr.z), `-${e.dmg}🍊`, 'hurt');
       for (let k = 0; k < 8; k++) this.fx.spawn({ x: tr.x + rng.range(-0.4, 0.4), y: 1.3, z: tr.z + rng.range(-0.4, 0.4), vx: rng.range(-1, 1), vy: rng.range(0, 1), vz: rng.range(-1, 1), c: k < 2 ? COL.orange : COL.leafL, size: k < 2 ? 0.09 : 0.06, life: 1.2, bounce: true });
     } else if (e.t === 'dashWarn') {
       audio.play('warn', 0);

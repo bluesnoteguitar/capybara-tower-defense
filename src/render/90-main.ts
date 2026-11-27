@@ -203,11 +203,14 @@ export function startGame() {
   el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
   ui.onResetView = resetCam;
-  addEventListener('keydown', e => { if (e.key === 'p' || e.key === 'P' || e.key === ' ') { e.preventDefault(); ui.togglePause(); } });
+  addEventListener('keydown', e => {
+    if (e.key === 'p' || e.key === 'P' || e.key === ' ') { e.preventDefault(); ui.togglePause(); }
+    else if (e.key >= '1' && e.key <= '4') ui.key14(Number(e.key) - 1);
+  });
   ui.slotScreen = i => toScreen(terrain.slots[i].clone().setY(terrain.slotTop[i]));
 
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam), r = renderer.domElement.getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
-  const wireActors = () => { actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
+  const wireActors = () => { actors.cam = cam; actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
   wireActors();
   ui.onRestart = () => {
     seed++; sim = new Sim(seed);
@@ -256,7 +259,7 @@ export function startGame() {
     else if (sim.phase === 'rise') { const n = terrain.rise(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + 0.5); }
     else if (sim.phase === 'build' && terrain.pieces[0].mesh.position.y !== 0) terrain.settle();
     fx.update(dt);
-    terrain.update(sim.oranges, dt);
+    terrain.update(Math.ceil(sim.oranges / sim.maxHp * 13), dt); // 樹上 13 顆模型依比例顯示
 
     const sel = ui.selected;
     selRing.visible = rangeRing.visible = false;
@@ -265,7 +268,16 @@ export function startGame() {
       selRing.visible = true; selRing.position.set(p.x, terrain.slotTop[sel] + 0.01, p.z);
       selRing.scale.setScalar(1 + Math.sin(now / 200) * 0.04);
       const t = sim.towerAt(sel);
-      if (t) { const r = sim.towerStats(t).range / 80; rangeRing.visible = true; rangeRing.position.set(p.x, terrain.slotTop[sel] + 0.005, p.z); rangeRing.scale.setScalar(r); }
+      // 射程圈：已蓋的塔，或建塔選單裡正在看的那一種；勇士澡堂畫在路上的集合點
+      const type = t?.type ?? ui.pending;
+      if (type) {
+        const st = t ? sim.towerStats(t) : sim.d.towers[type].levels[0];
+        rangeRing.visible = true; rangeRing.scale.setScalar(st.range / 80);
+        if (sim.d.towers[type].kind === 'barracks') {
+          const [sx, sy] = sim.map.slots[sel], q = sim.posAt(t ? t.rallyDist : sim.nearestDist(sx, sy)), w = toWorld(q.x, q.y);
+          rangeRing.position.set(w.x, terrain.heightAt(w.x, w.z) + 0.02, w.z);
+        } else rangeRing.position.set(p.x, terrain.slotTop[sel] + 0.005, p.z);
+      }
     }
 
     // 鏡頭跟著戰況（Cinderwatch updateCamera）：怪越接近終點權重越高、Boss ×16；
