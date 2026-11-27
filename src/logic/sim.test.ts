@@ -192,3 +192,18 @@ describe('連續波次（Cinderwatch nextIn）', () => {
   });
   const s0 = () => new Sim(1);
 });
+
+describe('橘子樹（生命數）', () => {
+  it('被撞扣的數字＝事件的 dmg＝畫面上少掉的橘子數', () => {
+    const s = new Sim(1);
+    expect(s.oranges).toBe(s.maxHp);
+    (s as any).spawn('full');
+    const e = s.enemies[0]; e.dist = s.pathLength - 1;
+    s.phase = 'wave';
+    s.step(1 / 60);
+    const ev = s.drainEvents().find(x => x.t === 'treeHit') as any;
+    expect(ev.dmg).toBe(s.d.enemies.full.damage);
+    expect(s.oranges).toBe(s.maxHp - ev.dmg);
+    expect(Number.isInteger(ev.dmg)).toBe(true);
+  });
+});

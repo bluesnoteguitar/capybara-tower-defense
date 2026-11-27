@@ -5,8 +5,25 @@ import type { Sim, TowerType } from '../logic/sim';
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const $ = (id: string) => document.getElementById(id)!;
 
+/** 塔的像素小圖示（12×12，程式畫出來的 SVG，不用圖檔） */
+const PAL: Record<string, string> = { B: '#3fa9f5', b: '#9ad8ff', w: '#e8f7ff', o: '#ff9800', d: '#86592f', g: '#9aa0a6', G: '#5f666c', p: '#f0a0dc', y: '#ffe066' };
+const ICONS: Record<string, string[]> = {
+  watergun: ['............', '........b...', '..oo.....b.b', '.oooo.......', '.oooo......b', 'BBBBBBBBBw..', 'BBBBBBBBBw..', 'BBB.........', '.dd.........', '.dd.........', '.dd.........', '............'],
+  balloon: ['......bbb...', '.....bBBBb..', '.....bBBBb..', '......bBb...', '.......y....', '...GGG.y....', '..GgggG.....', '..GgggG.....', '.GGgggGG....', '.dddddddd...', '.d.d..d.d...', '............'],
+  bubble: ['....www.....', '...wbbbw..p.', '...wbwbw.p.p', '...wbbbw..p.', '....www.....', '.....g......', '....ggg.....', '....gpg.....', '....ggg.....', '....ggg.....', '...GGGGG....', '..GGGGGGG...'],
+  bath: ['.y..........', '..y.........', '...y........', '..BByBBBBB..', '..BBByBBBB..', '..BwwByBBB..', '..BBBBBdBB..', '...BBBBBd...', '...BBBBB.d..', '....BBB.....', '.....B......', '............'],
+};
+export function towerIcon(type: string, px = 36) {
+  const rows = ICONS[type] ?? [];
+  let r = '';
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (PAL[ch]) r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${PAL[ch]}"/>`; }));
+  return `<svg class="ico" viewBox="0 0 12 12" width="${px}" height="${px}" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+}
+
 export class UI {
   selected: number | null = null;
+  /** 建塔選單：第一次點＝看說明與射程，再點一次＝蓋下去（Cinderwatch 手機操作） */
+  pending: TowerType | null = null;
   speed = 1;
   paused = false;
   private key = '';
@@ -37,7 +54,10 @@ export class UI {
   private act(a: string, v: string) {
     const s = this.sim();
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    if (a === 'build' && this.selected != null) { if (s.build(this.selected, v as TowerType)) this.hint.classList.add('gone'); }
+    if (a === 'build' && this.selected != null) {
+      if (this.pending !== v) this.pending = v as TowerType;
+      else if (s.build(this.selected, v as TowerType)) { this.hint.classList.add('gone'); this.pending = null; }
+    }
     else if (a === 'up' && sel) s.upgrade(sel.id);
     else if (a === 'sell' && sel) { s.sell(sel.id); this.selected = null; }
     else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 💧`); this.selected = null; }
@@ -50,7 +70,14 @@ export class UI {
 
   togglePause() { this.paused = !this.paused; this.key = ''; this.hudKey = ''; }
 
-  select(slot: number | null) { this.selected = slot === this.selected ? null : slot; this.key = ''; }
+  select(slot: number | null) { this.selected = slot === this.selected ? null : slot; this.pending = null; this.key = ''; }
+
+  /** 電腦鍵盤：1～4 選塔（再按一次蓋） */
+  key14(n: number) {
+    const s = this.sim();
+    if (this.selected == null || s.towerAt(this.selected) || !TYPES[n]) return;
+    this.act('build', TYPES[n]);
+  }
 
   refresh() {
     const s = this.sim();
@@ -64,14 +91,14 @@ export class UI {
     if (hk !== this.hudKey) {
       this.hudKey = hk;
       this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? '・👑Boss' : ''}</span></div>
-        <div class="hr"><b class="coin">💧${s.coins}</b><span class="hp">🍊 ${s.oranges}/13</span>
+        <div class="hr"><b class="coin">💧${s.coins}</b><span class="hp">🍊 ${s.oranges}/${s.maxHp}</span>
         <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${this.paused ? '▶' : '⏸'}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic" data-a="view" aria-label="回到全圖">⤢</button></div></div>`;
     }
 
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
     if (busy || s.phase === 'lost') this.selected = null;
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    const key = [s.phase, s.coins, this.selected, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused].join('|');
+    const key = [s.phase, s.coins, this.selected, this.pending, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused].join('|');
     if (key !== this.key) {
       this.key = key;
       this.overlay.hidden = s.phase !== 'lost';
@@ -99,16 +126,20 @@ export class UI {
 
   private menuHtml(s: Sim, sel: ReturnType<Sim['towerAt']>) {
     if (!sel) {
-      return `<div class="row">${TYPES.map(t => {
+      const P = this.pending, pd = P ? s.d.towers[P] : null, pc = P ? s.buildCost(P) : 0;
+      const info = pd
+        ? `<p class="info"><b>${esc(pd.name)}</b>${esc(pd.desc)}<span>${esc(this.statLine(pd.kind, pd.levels[0]))}</span><em>${s.coins >= pc ? `再點一次蓋下去・💧${pc}` : `還差 💧${pc - s.coins}`}</em></p>`
+        : `<p class="info"><b>選一座塔</b>點一下看功能和射程，再點一次蓋下去。</p>`;
+      return `<p class="hd">在這裡蓋塔</p><div class="row">${TYPES.map((t, i) => {
         const c = s.buildCost(t);
-        return `<button class="tw t-${t}" data-a="build" data-v="${t}" ${s.coins < c ? 'disabled' : ''}><b>${esc(s.d.towers[t].short)}</b><small>💧${c}</small></button>`;
-      }).join('')}</div>`;
+        return `<button class="tw t-${t}${P === t ? ' on' : ''}" data-a="build" data-v="${t}" ${s.coins < c && P === t ? 'disabled' : ''} aria-label="${esc(s.d.towers[t].name)}"><i>${i + 1}</i>${towerIcon(t)}<small class="${s.coins < c ? 'no' : ''}">💧${c}</small></button>`;
+      }).join('')}</div>${info}`;
     }
     const d = s.d.towers[sel.type], st = s.towerStats(sel), c = s.upgradeCost(sel);
     const ups = c != null
       ? `<button class="up" data-a="up" ${s.coins < c ? 'disabled' : ''}><b>升 Lv${sel.level + 2}</b><small>💧${c}</small></button>`
       : `<button class="up" disabled><b>滿級</b><small>Lv3</small></button>`;
-    return `<p class="ti"><b>${esc(d.name)}</b> Lv${sel.level + 1}<span>${esc(this.statLine(d.kind, st))}</span><span>${esc(d.desc)}</span></p>
+    return `<p class="ti">${towerIcon(sel.type, 22)}<b>${esc(d.name)}</b> Lv${sel.level + 1}<span>${esc(this.statLine(d.kind, st))}</span><span>${esc(d.desc)}</span></p>
       <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>💧${s.sellValue(sel)}</small></button></div>`;
   }
 
