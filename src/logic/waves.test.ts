@@ -51,7 +51,8 @@ describe('預算制波次生成器', () => {
 
   it('press 關閉時維持 1；開啟時依漏怪數調整並夾在上下限', () => {
     // 關閉時不變
-    const sOff = new Sim(1);
+    const dataOff = { ...defaultData, waves: { ...defaultData.waves, press: { ...defaultData.waves.press, enabled: false } } };
+    const sOff = new Sim(1, dataOff);
     sOff.startWave();
     while (sOff.phase === 'wave') sOff.step(1 / 60);
     expect(sOff.press).toBe(1);

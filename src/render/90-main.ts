@@ -213,7 +213,7 @@ export function startGame() {
   const wireActors = () => { actors.cam = cam; actors.onNotice = t => ui.toast(t, 4200); actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
   wireActors();
   ui.onRestart = () => {
-    seed++; sim = new Sim(seed);
+    seed++; sim = new Sim(seed, undefined, sim.phase === 'lost' ? sim.nextRunPress() : 1);
     scene.remove(actors.group);
     scene.remove(terrain.root); terrain = new Terrain(sim.map, sim.level); scene.add(terrain.root);
     (scene.background as THREE.Color).setHex(terrain.biome.sky);

@@ -87,10 +87,10 @@ export class UI {
       this.lastPhase = s.phase;
     }
     // 頂部：左邊波次與地圖，右邊水滴幣與橘子；沒有底條
-    const hk = [s.wave, s.level, s.coins, s.oranges, this.speed, s.phase, this.paused].join('|');
+    const hk = [s.wave, s.level, s.coins, s.oranges, this.speed, s.phase, this.paused, s.press.toFixed(2)].join('|');
     if (hk !== this.hudKey) {
       this.hudKey = hk;
-      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? '・👑Boss' : ''}</span></div>
+      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? '・👑Boss' : ''}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
         <div class="hr"><b class="coin">💧${s.coins}</b><span class="hp">🍊 ${s.oranges}/${s.maxHp}</span>
         <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${this.paused ? '▶' : '⏸'}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic" data-a="view" aria-label="回到全圖">⤢</button></div></div>`;
     }
