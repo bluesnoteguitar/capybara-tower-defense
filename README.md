@@ -14,6 +14,19 @@
 | `npm test` | 規則層單元測試 |
 | `npm run balance` | 無頭平衡模擬（新手／熟練機器人勝率） |
 | `npm run build` | 打包成 `dist/index.html` |
+| `npm run shot -- "<query>" out.png [--mobile]` | 無頭截圖（`--mobile` 為 405×760、DPR 2） |
+
+### URL 除錯旗標
+
+可在網址加上查詢參數進行除錯（例如 `dist/index.html?seed=1&wave=10&ff=20&fps=1`）：
+- `seed`：固定隨機種子（整數）
+- `wave`：直接從第 N 波開局並補發對應金幣
+- `ff`：開場快轉 N 秒
+- `speed`：模擬倍率
+- `manual`：`1`/`0`
+- `fps`：`1` 時於右下角顯示影格時間
+- `yaw` / `elev`：攝影機角度（度）
+- `post`：`0` 關閉後製效果
 
 推送到 `main` 會自動跑測試、平衡模擬並打包；打包好的 `index.html` 可在 Actions 頁面下載。
 
