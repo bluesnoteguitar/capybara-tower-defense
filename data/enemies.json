@@ -25,7 +25,7 @@
   },
   "full": {
     "name": "全髒卡皮",
-    "hp": 200,
+    "hp": 215,
     "speed": 66,
     "resist": 0.42,
     "damage": 2,
@@ -50,7 +50,7 @@
   "bird": {
     "name": "泥巴鳥",
     "tip": "飛在空中，只有水槍和泡泡打得到。",
-    "hp": 17,
+    "hp": 19,
     "speed": 95,
     "resist": 1.0,
     "damage": 1,
@@ -76,7 +76,7 @@
   "frog": {
     "name": "跳跳蛙",
     "tip": "一跳就是一大段。",
-    "hp": 64,
+    "hp": 54,
     "speed": 45,
     "resist": 1.0,
     "damage": 1,
@@ -92,7 +92,7 @@
   "angry": {
     "name": "暴躁卡皮",
     "tip": "越被洗越生氣，跑得越快。",
-    "hp": 33,
+    "hp": 28,
     "speed": 80,
     "resist": 1.0,
     "damage": 1,
@@ -115,13 +115,13 @@
     "atkT": 1,
     "explode": {
       "r": 75,
-      "men": 30
+      "men": 16
     }
   },
   "digger": {
     "name": "鑽泥卡皮",
     "tip": "會鑽進泥裡，這時水槍和勇士都碰不到。",
-    "hp": 48,
+    "hp": 32,
     "speed": 56,
     "resist": 1.0,
     "damage": 1,
@@ -137,10 +137,10 @@
   "mother": {
     "name": "卡皮媽媽",
     "tip": "被洗乾淨時，背上的小卡皮會跳下來。",
-    "hp": 190,
+    "hp": 220,
     "speed": 40,
     "resist": 1.0,
-    "damage": 2,
+    "damage": 3,
     "reward": 18,
     "radius": 28,
     "atk": 12,
@@ -153,10 +153,10 @@
   "drummer": {
     "name": "啦啦隊卡皮",
     "tip": "敲鼓讓附近的卡皮跑更快。",
-    "hp": 75,
+    "hp": 95,
     "speed": 50,
     "resist": 1.0,
-    "damage": 1,
+    "damage": 2,
     "reward": 11,
     "radius": 20,
     "atk": 5,
@@ -169,10 +169,10 @@
   "onsen": {
     "name": "泡湯大卡皮",
     "tip": "沒被持續洗就會慢慢回血。",
-    "hp": 300,
+    "hp": 400,
     "speed": 36,
     "resist": 0.8,
-    "damage": 2,
+    "damage": 3,
     "reward": 24,
     "radius": 28,
     "atk": 20,
