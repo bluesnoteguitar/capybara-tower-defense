@@ -1,6 +1,7 @@
 // 90 主迴圈：渲染器、攝影機、輸入、固定 1/60 秒步進（概念參考 Cinderwatch 90-main.js，MIT）
 import * as THREE from 'three';
 import { Sim } from '../logic/sim';
+import { parseFlags } from '../debug/flags';
 import { damp } from './00-util';
 import { Post } from './20-post';
 import { Terrain, FIELD_W, FIELD_H, toWorld } from './30-terrain';
@@ -9,9 +10,28 @@ import { Actors } from './61-actors';
 import { UI } from './72-ui';
 
 export function startGame() {
-  const Q = new URLSearchParams(location.search);
-  let seed = Number(Q.get('seed') ?? Date.now() % 100000);
+  const flags = parseFlags(location.search);
+  let seed = flags.seed ?? (Date.now() % 100000);
   let sim = new Sim(seed);
+  if (flags.wave && flags.wave > 1) {
+    const target = Math.min(flags.wave, sim.totalWaves);
+    const breaks: number[] = sim.d.levels?.waveBreaks ?? [];
+    const targetLevel = breaks.filter(b => b < target).length;
+    if (targetLevel > 0) {
+      sim.level = targetLevel;
+      (sim as any).loadMap((sim as any).makeMap(targetLevel));
+    }
+    const [base, per] = sim.d.waves.waveBonus;
+    for (let w = 1; w < target; w++) sim.coins += base + per * w + 45 + w * 12;
+    sim.wave = target - 1;
+    sim.startWave();
+  }
+  if (flags.ff && flags.ff > 0) {
+    if (sim.phase === 'build') sim.startWave();
+    const ticks = Math.round(flags.ff * 60);
+    for (let i = 0; i < ticks; i++) sim.step(1 / 60);
+    sim.drainEvents();
+  }
   const stage = document.getElementById('stage')!;
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -23,7 +43,7 @@ export function startGame() {
   renderer.setPixelRatio(1);
   stage.appendChild(renderer.domElement);
   const post = new Post(renderer);
-  post.enabled = Q.get('post') !== '0';
+  post.enabled = flags.post ?? true;
   // 戰場要看得清楚：清晰帶放寬、模糊減弱（樣品頁用的是較強的微縮感）
   post.mat.uniforms.uTilt.value.set(0.5, 0.38, 0.25, 1.4);
 
@@ -44,6 +64,16 @@ export function startGame() {
   const fx = new Fx(scene);
   let actors = new Actors(scene, fx, terrain);
   const ui = new UI(() => sim);
+  if (flags.speed != null) ui.speed = flags.speed;
+  const fpsEl = flags.fps ? document.createElement('div') : null;
+  if (fpsEl) {
+    Object.assign(fpsEl.style, {
+      position: 'fixed', right: '8px', bottom: '8px', zIndex: '999',
+      padding: '3px 7px', borderRadius: '6px', background: 'rgba(0,0,0,0.65)',
+      color: '#bfefff', font: '600 12px/1.2 monospace', pointerEvents: 'none',
+    });
+    document.body.appendChild(fpsEl);
+  }
 
   // 選取框與射程圈
   const selRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
@@ -51,9 +81,8 @@ export function startGame() {
   for (const r of [selRing, rangeRing]) { r.rotation.x = -Math.PI / 2; r.visible = false; scene.add(r); }
 
   // 攝影機：正交俯視（Cinderwatch 的做法：沒有透視縮小、仰角 38°），可拖曳平移、雙指／滾輪縮放
-  const Q2 = new URLSearchParams(location.search);
   const CAM = {
-    yaw: (Number(Q2.get('yaw') ?? 45) * Math.PI) / 180, elev: (Number(Q2.get('elev') ?? 42) * Math.PI) / 180, dist: 40,
+    yaw: ((flags.yaw ?? 45) * Math.PI) / 180, elev: ((flags.elev ?? 42) * Math.PI) / 180, dist: 40,
     x: 0, z: 0, zoom: 1, base: 12, aspect: 1, manual: false, tx: 0, tz: 0, tzoom: 1,
   };
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 90);
@@ -250,6 +279,7 @@ export function startGame() {
 
     post.render(scene, cam);
     post.adapt(dtMs, stage.clientWidth, stage.clientHeight);
+    if (fpsEl) fpsEl.textContent = `${dtMs.toFixed(1)} ms (${Math.round(1000 / Math.max(1, dtMs))} fps)`;
     ui.refresh();
     requestAnimationFrame(frame);
   }
