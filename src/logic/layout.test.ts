@@ -50,7 +50,7 @@ describe('關卡轉場（碎裂→重組）', () => {
     expect(s.hp).toBe(s.maxHp);
     expect(s.level).toBe(1);
     expect(s.map.path).not.toEqual(oldPath);
-    expect(s.levelName).toBe('泥濘荒野');
+    expect(s.levelName).toBe('霜落雪原');
     expect(s.build(0, 'watergun')).toBe(true);
   });
 

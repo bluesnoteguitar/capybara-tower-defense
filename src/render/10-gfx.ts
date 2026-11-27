@@ -13,6 +13,8 @@ const jitRng = makeRng(7);
 
 export class Soup {
   private parts: THREE.BufferGeometry[] = [];
+  /** 目前加了幾個零件（0＝空的） */
+  get count() { return this.parts.length; }
 
   private push(g: THREE.BufferGeometry, x: number, y: number, z: number, col: RGB, o: PartOpts = {}) {
     let geo = g.index ? g.toNonIndexed() : g;
