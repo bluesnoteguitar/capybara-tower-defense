@@ -4,15 +4,15 @@
 > 角色：**製作人 JobSu** 決定方向與審核美術／耐玩度；**PM（Claude）** 負責規格、架構、整合與合併；**其他 AI（如 Antigravity）** 依 PM 交辦的任務實作。
 
 ## 1. 專案是什麼
-手機直式網頁塔防＋卡牌 Roguelike：卡皮巴拉沿路衝向橘子樹，玩家蓋水系塔把牠們「洗乾淨」。
+手機直式網頁塔防（Cinderwatch 結構：一局一張地圖、10 波、第 10 波 Boss，守住後換下一張更難的地圖）：卡皮巴拉沿路衝向橘子樹，玩家蓋水系塔把牠們「洗乾淨」。
 技術：**Three.js 0.170（3D、美術全部程式產生）** + TypeScript + Vite，輸出單一 `dist/index.html`。
 
 ## 2. 架構（不可違反）
 | 路徑 | 規則 |
 |---|---|
-| `data/*.json` | **唯一數值來源**（塔、敵人、波次、卡牌、地圖）。加內容＝改資料，不改程式 |
+| `data/*.json` | **唯一數值來源**（塔、敵人、波次、地圖）。加內容＝改資料，不改程式 |
 | `src/logic/` | 純規則層，**禁止 import three 或任何畫面程式**。固定 1/60 秒步進、`mulberry32` 固定種子，同種子必定同結果 |
-| `src/render/` | Three.js 畫面層（數字前綴＝依賴順序：00-util、10-gfx、20-post、30-terrain、40-fx、41-weather、50-rig、60-towers、61-actors、72-ui、90-main）。只讀 `Sim` 狀態與 `drainEvents()` 事件、呼叫 `build/upgrade/sell/startWave/pickCard/reroll`，不得自行改數值 |
+| `src/render/` | Three.js 畫面層（數字前綴＝依賴順序：00-util、10-gfx、20-post、30-terrain、40-fx、41-weather、50-rig、60-towers、61-actors、72-ui、90-main）。只讀 `Sim` 狀態與 `drainEvents()` 事件、呼叫 `build/upgrade/sell/startWave/callEarly`，不得自行改數值 |
 | `src/logic/layout.ts` | 地圖生成：每張地圖用種子隨機產生小路與塔位（`data/levels.json` 控制分界與名稱） |
 | `src/sample.ts` | M2a 卡皮樣品頁（`npm run build:sample`） |
 | `tools/` | `balance.ts` 無頭平衡模擬 |
@@ -52,8 +52,8 @@
 - 角色用零件組合（參考 `50-rig.ts` 的 `Capy`），動畫在 `update(dt)` 裡用數學算，不用動畫檔。
 - 改畫面後：`npm run build`，用 Playwright 開 `dist/index.html` 以手機直式（405×760、DPR 2）截圖確認。
 
-### 加一張卡、一種敵人、一波怪
-只改 `data/cards.json`／`data/enemies.json`／`data/waves.json`；若需要新機制才動 `src/logic/sim.ts`，並補測試。
+### 調一種塔、一種敵人、一波怪
+只改 `data/towers.json`／`data/enemies.json`／`data/waves.json`；若需要新機制才動 `src/logic/sim.ts`，並補測試。
 
 ## 6. 指令
 | 指令 | 用途 |

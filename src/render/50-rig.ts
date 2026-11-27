@@ -151,3 +151,54 @@ export class Capy {
     this.happy = damp(this.happy, 0, 1.2, dt);
   }
 }
+
+/**
+ * 搓澡勇士（Cinderwatch 守衛哨的步兵）：乾淨的卡皮戴白毛巾頭巾、
+ * 一手刷子一手澡盆蓋當盾，站上小路擋住髒卡皮。動畫全用數學算。
+ */
+export class Scrubber extends Capy {
+  brush = new THREE.Group();
+  shield: THREE.Mesh;
+  atk = -1; // 揮刷進度 0→1，-1＝沒在揮
+  flash = 0;
+  constructor(seed = 1, scale = 0.5) {
+    super(seed, 0, scale);
+    this.showOrange = false; this.orange.visible = false; this.setDirt(0);
+    const M = this.mat;
+    const towel = new THREE.Mesh((() => {
+      const s = new Soup();
+      s.box(0.5, 0.12, 0.44, 0, 0.3, 0.12, COL.white, { jit: 0.04 });
+      s.sph(0.1, 0.14, 0.36, -0.04, COL.white, { w: 5, h: 4 });
+      s.box(0.06, 0.2, 0.05, -0.2, 0.2, -0.1, COL.white, { r: [0.3, 0, -0.2] });
+      return s.build();
+    })(), M);
+    this.head.add(towel);
+    this.brush.add(new THREE.Mesh((() => {
+      const s = new Soup();
+      s.box(0.05, 0.42, 0.05, 0, 0.21, 0, COL.woodL);
+      s.box(0.16, 0.08, 0.1, 0, 0.44, 0, COL.wood);
+      s.box(0.14, 0.06, 0.08, 0, 0.5, 0, COL.flowerY);
+      return s.build();
+    })(), M));
+    this.brush.position.set(0.3, 0.45, 0.2);
+    this.root.add(this.brush);
+    this.shield = new THREE.Mesh((() => {
+      const s = new Soup();
+      s.cyl(0.2, 0.2, 0.05, 0, 0, 0, COL.water, { n: 10, r: [Math.PI / 2, 0, 0] });
+      s.cyl(0.06, 0.06, 0.07, 0, 0, 0.02, COL.waterW, { n: 6, r: [Math.PI / 2, 0, 0] });
+      return s.build();
+    })(), M);
+    this.shield.position.set(-0.32, 0.45, 0.25); this.shield.rotation.y = -0.5;
+    this.root.add(this.shield);
+  }
+  swing() { this.atk = 0; }
+  update(dt: number) {
+    super.update(dt);
+    if (this.atk >= 0) { this.atk += dt / 0.4; if (this.atk >= 1) this.atk = -1; }
+    const a = this.atk >= 0 ? Math.sin(this.atk * Math.PI) : 0;
+    this.brush.rotation.x = 0.5 - a * 1.9;
+    this.brush.rotation.z = -0.2 + a * 0.4;
+    this.flash = damp(this.flash, 0, 8, dt);
+    this.mat.emissive.setRGB(this.flash * 0.6, this.flash * 0.15, this.flash * 0.1);
+  }
+}

@@ -18,16 +18,17 @@ describe('經濟', () => {
     const c0 = s.coins;
     expect(s.build(0, 'watergun')).toBe(true);
     expect(s.coins).toBe(c0 - 50);
-    expect(s.build(0, 'sprinkler')).toBe(false);
+    expect(s.build(0, 'bubble')).toBe(false);
     s.coins = 10;
-    expect(s.build(1, 'cannon')).toBe(false);
+    expect(s.build(1, 'balloon')).toBe(false);
   });
-  it('升級到分支、賣塔退 70%', () => {
+  it('三個等級、升到頂不能再升、賣塔退 70%', () => {
     const s = new Sim(1); s.coins = 1000;
     s.build(2, 'watergun'); const t = s.towers[0];
     expect(s.upgrade(t.id)).toBe(true);
-    expect(s.upgrade(t.id, 1)).toBe(true);
-    expect(t.branch).toBe(1);
+    expect(s.upgrade(t.id)).toBe(true);
+    expect(t.level).toBe(2);
+    expect(s.towerStats(t).shooters).toBe(3);
     expect(s.upgrade(t.id)).toBe(false);
     const spent = t.spent; const before = s.coins;
     s.sell(t.id);
@@ -68,35 +69,65 @@ describe('戰鬥', () => {
   });
 });
 
-describe('卡牌', () => {
-  it('第 3 波後進入抽卡，選卡套用 modifier 並回血', () => {
-    const s = new Sim(3);
-    s.coins = 2000;
-    for (const i of [1, 2, 4, 5]) s.build(i, 'watergun');
-    s.towers.forEach(t => { s.upgrade(t.id); s.upgrade(t.id, 0); });
-    for (let w = 0; w < 3; w++) { s.startWave(); while (s.phase === 'wave') s.step(1 / 60); }
-    expect(s.phase).toBe('card');
-    expect(s.cardChoices.length).toBe(3);
-    s.hp = 50;
-    const dm = s.mods.damageMul;
-    s.cardChoices[0] = (s.d.cards.cards as any[]).find(c => c.id === 'thick_r');
-    s.pickCard(0);
-    expect(s.mods.damageMul).toBeCloseTo(dm + 0.25);
-    expect(s.hp).toBe(65);
-    // 第 3 波是地圖分界：選完卡進入「守住」轉場
-    expect(s.phase).toBe('clear');
+describe('四種塔', () => {
+  const at = (s: any, type: string, x: number, y: number) => { s.spawn(type); const e = s.enemies[s.enemies.length - 1]; e.dist = s.nearestDist(x, y); const p = s.posAt(e.dist); e.x = p.x; e.y = p.y; return e; };
+  it('水球砲：飛行後落地範圍傷害，太近打不到', () => {
+    const s = new Sim(5); s.nextIn = -1; s.phase = 'wave';
+    s.build(0, 'balloon'); const t = s.towers[0];
+    // 放一隻在射程內、兩隻擠在一起
+    const d0 = s.nearestDist(t.x, t.y);
+    const e1 = at(s, 'half', t.x, t.y); e1.dist = d0 + 150; Object.assign(e1, s.posAt(e1.dist));
+    const e2 = at(s, 'half', t.x, t.y); e2.dist = d0 + 152; Object.assign(e2, s.posAt(e2.dist));
+    if (Math.hypot(e1.x - t.x, e1.y - t.y) > 205) return; // 此種子地形剛好不在射程內就跳過
+    const evs: any[] = [];
+    for (let i = 0; i < 60 * 3; i++) { s.step(1 / 60); evs.push(...s.drainEvents()); }
+    expect(evs.some(e => e.t === 'lob')).toBe(true);
+    expect(evs.some(e => e.t === 'splash')).toBe(true);
+    expect(e1.hp).toBeLessThan(e1.maxHp);
+    expect(e2.hp).toBeLessThan(e2.maxHp);
   });
-  it('重抽價格遞增', () => {
-    const s = new Sim(1); s.phase = 'card'; s.coins = 100; s.rollCards();
-    expect(s.reroll()).toBe(true); expect(s.rerollCost).toBe(30);
-    expect(s.coins).toBe(85);
+  it('泡泡塔：連鎖彈跳並減速，傷害逐跳遞減', () => {
+    const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1;
+    s.build(0, 'bubble'); const t = s.towers[0];
+    const base = s.nearestDist(t.x, t.y);
+    const es = [0, 30, 60].map(o => { const e = at(s, 'full', t.x, t.y); e.dist = base + o; Object.assign(e, s.posAt(e.dist)); return e; });
+    (s as any).stepTowers(1 / 60);
+    const ev = s.drainEvents().find(e => e.t === 'chain') as any;
+    expect(ev.pts.length).toBe(4); // 塔＋3 跳
+    for (const e of es) expect(e.slow).toBeGreaterThan(0);
+    const lost = es.map(e => e.maxHp - e.hp).sort((a, b) => b - a);
+    expect(lost[0]).toBeGreaterThan(lost[2]);
   });
-  it('同名卡不會同時出現兩張', () => {
-    for (let seed = 1; seed < 50; seed++) {
-      const s = new Sim(seed); s.rollCards();
-      const names = s.cardChoices.map(c => c.name);
-      expect(new Set(names).size).toBe(names.length);
-    }
+  it('勇士澡堂：派出勇士站上小路擋住卡皮，互毆會受傷', () => {
+    const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1;
+    s.build(3, 'bath'); const t = s.towers[0];
+    for (let i = 0; i < 60 * 3; i++) s.step(1 / 60);
+    expect(s.soldiers.length).toBe(2);
+    const e = at(s, 'full', 0, 0); e.dist = t.rallyDist - 60; Object.assign(e, s.posAt(e.dist));
+    for (let i = 0; i < 60 * 2; i++) s.step(1 / 60);
+    expect(e.foe).not.toBeNull();
+    const d = e.dist;
+    for (let i = 0; i < 30; i++) s.step(1 / 60);
+    expect(e.dist).toBeCloseTo(d, 5); // 被擋住不前進
+    for (let i = 0; i < 60 * 3; i++) s.step(1 / 60);
+    expect(s.soldiers.some(m => m.hp < m.maxHp) || s.drainEvents().some(x => x.t === 'soldierDie')).toBe(true);
+  });
+  it('勇士戰死後依 respawn 秒數補兵', () => {
+    const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1;
+    s.build(3, 'bath');
+    for (let i = 0; i < 60 * 3; i++) s.step(1 / 60);
+    const m = s.soldiers[0]; m.hp = 0; (s as any).dropSoldier(m, true);
+    for (let i = 0; i < 60; i++) s.step(1 / 60);
+    expect(s.soldiers.length).toBe(1); // 湊滿過一次後，補兵要等 respawn 秒
+    for (let i = 0; i < 60 * 7; i++) s.step(1 / 60);
+    expect(s.soldiers.length).toBe(2);
+  });
+  it('賣掉澡堂勇士一起消失', () => {
+    const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1;
+    s.build(3, 'bath');
+    for (let i = 0; i < 60 * 3; i++) s.step(1 / 60);
+    s.sell(s.towers[0].id);
+    expect(s.soldiers.length).toBe(0);
   });
 });
 
@@ -118,11 +149,11 @@ describe('決定性', () => {
 });
 
 describe('除錯跳波', () => {
-  it('debugJumpTo 切換至對應地圖、補發金幣並可立即開下一波', () => {
+  it('debugJumpTo 補發金幣並可立即開第 10 波（同一張地圖）', () => {
     const s = new Sim(1);
     const startCoins = s.coins;
     s.debugJumpTo(10);
-    expect(s.level).toBe(2);
+    expect(s.level).toBe(0);
     expect(s.coins).toBeGreaterThan(startCoins);
     expect(s.wave).toBe(9);
     expect(s.phase).toBe('build');

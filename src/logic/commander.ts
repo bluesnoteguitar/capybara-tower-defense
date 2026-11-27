@@ -1,12 +1,15 @@
-import { Sim, Tower, TowerType } from './sim';
+import { Sim, Tower, TowerType, TOWER_TYPES } from './sim';
 
-const TOWER_TYPES: TowerType[] = ['watergun', 'sprinkler', 'cannon'];
-
+/** Cinderwatch 的理想配比：弓箭 .36、臼砲 .22、尖塔 .2、守衛 .22 */
 const IDEAL_MIX: Record<TowerType, number> = {
-  watergun: 0.45,
-  sprinkler: 0.30,
-  cannon: 0.25,
+  watergun: 0.36,
+  balloon: 0.22,
+  bubble: 0.2,
+  bath: 0.22,
 };
+/** 升級划算度：水槍升級多一位射手、澡堂多一位勇士，特別划算 */
+const UP_GAIN: Partial<Record<TowerType, number>> = { watergun: 1.4, bath: 1.2 };
+const zero = (): Record<TowerType, number> => ({ watergun: 0, balloon: 0, bubble: 0, bath: 0 });
 
 export interface CommanderState {
   nextThinkTime: number;
@@ -101,50 +104,6 @@ function recentLoad(state: CommanderState, towerId: number): number {
   return sum;
 }
 
-function chooseCard(sim: Sim): number {
-  const cnt: Record<TowerType, number> = { watergun: 0, sprinkler: 0, cannon: 0 };
-  for (const t of sim.towers) cnt[t.type]++;
-
-  const baseScore: Record<string, number> = {
-    thick_e: 100,
-    refill_e: 96,
-    multi_e: 92,
-    thick_r: 86,
-    refill_r: 82,
-    multi_r: 78,
-    thick_c: 72,
-    refill_c: 68,
-    press_r: 64,
-    ice_r: 60,
-    tank_e: 56,
-    press_c: 52,
-    tank_r: 46,
-    bubble_e: 42,
-    bounty_c: 38,
-    tank_c: 34,
-  };
-
-  let bestIdx = 0;
-  let bestScore = -1;
-  sim.cardChoices.forEach((c, i) => {
-    let sc = baseScore[c.id] ?? 30;
-    if ((c.id === 'multi_e' || c.id === 'multi_r') && cnt.watergun >= 2) sc += 14;
-    if ((c.id === 'press_r' || c.id === 'press_c') && cnt.cannon >= 1) sc += 14;
-    if (c.id === 'bubble_e' && sim.hp < sim.maxHp * 0.5) sc += 30;
-    if (sc > bestScore) {
-      bestScore = sc;
-      bestIdx = i;
-    }
-  });
-  return bestIdx;
-}
-
-function preferredBranch(t: Tower): number {
-  if (t.type === 'watergun') return 0; // 連射
-  if (t.type === 'sprinkler') return 1; // 冷水減速
-  return 0; // 巨砲
-}
-
 interface ActionOption {
   sc: number;
   cost: number;
@@ -152,20 +111,14 @@ interface ActionOption {
   type?: TowerType;
   slot?: number;
   tower?: Tower;
-  branch?: number;
 }
 
 /**
  * AI 指揮官（參考 Cinderwatch 62-game.js）：
- * - 抽卡階段依目前塔配置挑選最有利的卡（傷害、射速優先）
  * - 每 0.5 秒（模擬時間）評估所有蓋塔與升級選項並打分
  * - 買不起最高分選項時等待；等超過 9 秒則改選分數 ≥ 最高分 45% 的可負擔選項
  */
 export function commanderAct(sim: Sim, state: CommanderState): boolean {
-  if (sim.phase === 'card') {
-    if (!sim.cardChoices.length) return false;
-    return sim.pickCard(chooseCard(sim));
-  }
   if (!sim.canAct()) return false;
   if (sim.time < state.nextThinkTime) return false;
   state.nextThinkTime = sim.time + 0.5;
@@ -178,7 +131,7 @@ export function commanderAct(sim: Sim, state: CommanderState): boolean {
     .map((_, i) => i)
     .filter(i => !sim.towerAt(i));
 
-  const cnt: Record<TowerType, number> = { watergun: 0, sprinkler: 0, cannon: 0 };
+  const cnt = zero();
   for (const t of towers) cnt[t.type]++;
 
   const opts: ActionOption[] = [];
@@ -189,9 +142,9 @@ export function commanderAct(sim: Sim, state: CommanderState): boolean {
     const cost: number = def.levels[0].cost;
 
     let need = IDEAL_MIX[type] * (N + 1.6) - cnt[type] + 0.35;
-    if (type === 'watergun' && cnt.watergun < 2) need += 0.8;
-    if (type === 'sprinkler' && N >= 2 && cnt.sprinkler === 0) need += 0.6;
-    if (type === 'cannon' && N >= 2 && cnt.cannon === 0) need += 0.5;
+    if (type === 'watergun') need += N === 0 ? 1 : 0;
+    if (type === 'balloon') need += N >= 2 && cnt.balloon === 0 ? 0.5 : 0;
+    if (type === 'bath') need += N >= 1 && cnt.bath === 0 ? 0.9 : 0;
     if (need <= 0) continue;
 
     for (const slot of empty) {
@@ -202,18 +155,17 @@ export function commanderAct(sim: Sim, state: CommanderState): boolean {
       const rel = slotPathProgress(sim, x, y);
       if (N < 2) sc *= 1 - Math.abs(rel - 0.42) * 0.6;
 
+      // 勇士擋路 × 遠程輸出互補（Cinderwatch 的 guard 綜效）
       let syn = 0;
       for (const t of towers) {
         const d = Math.hypot(t.x - x, t.y - y);
-        if (type === 'sprinkler' && t.type !== 'sprinkler' && d < sim.towerStats(t).range + 20) syn += 0.14;
-        if (type !== 'sprinkler' && t.type === 'sprinkler' && d < baseRange + 20) syn += 0.18;
-        if (t.type === type && d < 120) syn -= 0.12;
+        if (type === 'bath' && t.type !== 'bath' && d < sim.towerStats(t).range + 40) syn += 0.16;
+        if (type !== 'bath' && t.type === 'bath' && d < baseRange + 30) syn += 0.2;
+        if (t.type === type && d < 160) syn -= 0.12;
       }
-      if (type === 'sprinkler') {
-        sc *= 0.85 + 0.35 * rel;
-        for (const t of towers) {
-          if (t.type === 'sprinkler' && Math.hypot(t.x - x, t.y - y) < 140) syn -= 0.35;
-        }
+      if (type === 'bath') {
+        sc *= 0.8 + 0.5 * rel;
+        for (const t of towers) if (t.type === 'bath' && Math.abs(t.rallyDist - sim.nearestDist(x, y)) < 240) syn -= 0.5;
       }
       sc *= 1 + syn;
 
@@ -222,17 +174,16 @@ export function commanderAct(sim: Sim, state: CommanderState): boolean {
   }
 
   for (const t of towers) {
-    if (t.level >= 2) continue;
-    const branch = preferredBranch(t);
-    const cost = sim.upgradeCost(t, branch);
+    const cost = sim.upgradeCost(t);
     if (cost == null) continue;
     const use = Math.min(1, recentLoad(state, t.id) / 20);
     const sc =
       (0.6 + use * 0.9 + (t.level === 0 ? 0.18 : 0)) *
       (N >= 3 ? 1.55 : 0.75) *
       (empty.length === 0 ? 1.6 : 1) *
+      (UP_GAIN[t.type] ?? 1) *
       (100 / cost);
-    opts.push({ sc, cost, act: 'up', tower: t, branch });
+    opts.push({ sc, cost, act: 'up', tower: t });
   }
 
   if (!opts.length) return false;
@@ -252,7 +203,7 @@ export function commanderAct(sim: Sim, state: CommanderState): boolean {
     return sim.build(pick.slot, pick.type);
   }
   if (pick.act === 'up' && pick.tower) {
-    return sim.upgrade(pick.tower.id, pick.branch ?? 0);
+    return sim.upgrade(pick.tower.id);
   }
   return false;
 }

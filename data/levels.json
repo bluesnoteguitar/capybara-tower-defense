@@ -1,9 +1,16 @@
 {
   "generated": true,
-  "waveBreaks": [3, 6],
-  "names": ["寧靜草地", "泥濘荒野", "泥潭狂歡"],
-  "refund": 1.0,
+  "names": [
+    "寧靜草地",
+    "泥濘荒野",
+    "泥潭狂歡"
+  ],
   "clearTime": 1.2,
   "crumbleTime": 2.8,
-  "riseTime": 3.2
+  "riseTime": 3.2,
+  "hpPerLevel": 0.27,
+  "budgetPerLevel": 0.25,
+  "coinsPerLevel": 40,
+  "meleeBase": 1.5,
+  "meleePerLevel": 0.2
 }

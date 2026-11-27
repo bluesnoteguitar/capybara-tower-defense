@@ -1,10 +1,10 @@
 // 61 角色層：把 Sim 的敵人、投射物、事件畫成 3D（只讀 Sim，不改數值）
 import * as THREE from 'three';
 import type { Sim, SimEvent } from '../logic/sim';
-import { COL, TAU, makeRng, clamp, mixC } from './00-util';
+import { COL, RGB, TAU, makeRng, clamp, mixC } from './00-util';
 import { mesh, makeMat, Soup } from './10-gfx';
 import { Fx } from './40-fx';
-import { Capy } from './50-rig';
+import { Capy, Scrubber } from './50-rig';
 import { TowerView, TowerKind } from './60-towers';
 import { Terrain, toWorld, PX } from './30-terrain';
 import * as audio from '../audio/80-audio';
@@ -24,6 +24,8 @@ export class Actors {
   private boss: Capy;
   private bossRing: THREE.Mesh;
   towers = new Map<number, TowerView>();
+  private men = new Map<number, Scrubber>();
+  private menPool: Scrubber[] = [];
   private projMesh: THREE.InstancedMesh;
   private projStart = new Map<number, number>();
   private coins: { m: THREE.Mesh; t: number }[] = [];
@@ -31,6 +33,7 @@ export class Actors {
   private seed = 100;
   private m4 = new THREE.Matrix4();
   private v = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
   /** 給 UI 用：浮字 */
   onFloat: (p: THREE.Vector3, text: string, kind: 'coin' | 'hurt' | 'info') => void = () => {};
   shake = 0;
@@ -135,19 +138,27 @@ export class Actors {
     const col = new THREE.Color();
     for (const pr of sim.projectiles) {
       const p = toWorld(pr.x, pr.y, this.v);
-      if (!this.projStart.has(pr.id)) this.projStart.set(pr.id, sim.time);
-      const age = sim.time - this.projStart.get(pr.id)!;
-      const startY = pr.towerType === 'cannon' ? 0.75 : 1.25;
-      const y = 0.5 + (startY - 0.5) * Math.exp(-age * 5);
-      const big = pr.kind === 'pierce';
-      const s = big ? 0.13 : 0.065;
-      this.m4.makeScale(s, s, big ? s * 2.2 : s * 1.4);
-      this.m4.premultiply(new THREE.Matrix4().makeRotationY(Math.atan2(pr.vx, pr.vy)));
+      let y: number, sc: number, c: RGB;
+      if (pr.kind === 'lob') {
+        // 水球：拋物線，高度依飛行進度
+        const k = Math.min(1, pr.t / pr.T), d = Math.hypot(pr.tx - pr.x0, pr.ty - pr.y0) / PX;
+        const top = this.towers.get(this.towerIdAt(sim, pr.x0, pr.y0))?.muzzleWorld(this.v2).y ?? 1;
+        y = top + (0.4 - top) * k + Math.sin(k * Math.PI) * (1.2 + d * 0.25);
+        sc = 0.15; c = (pr.id % 3 === 0 ? [0.93, 0.62, 0.86] : COL.waterL) as RGB;
+        this.m4.makeScale(sc, sc * (0.9 + Math.sin(sim.time * 30 + pr.id) * 0.08), sc);
+      } else {
+        if (!this.projStart.has(pr.id)) this.projStart.set(pr.id, sim.time);
+        const age = sim.time - this.projStart.get(pr.id)!;
+        y = 0.5 + (1.25 - 0.5) * Math.exp(-age * 5);
+        sc = 0.065; c = COL.waterL;
+        this.m4.makeScale(sc, sc, sc * 1.4);
+        this.m4.premultiply(new THREE.Matrix4().makeRotationY(Math.atan2(pr.vx, pr.vy)));
+      }
       this.m4.setPosition(p.x, y, p.z);
       this.projMesh.setMatrixAt(n, this.m4);
-      this.projMesh.setColorAt(n, col.setRGB(...(big ? COL.waterW : COL.waterL)));
+      this.projMesh.setColorAt(n, col.setRGB(...c));
       n++;
-      if (this.rng() < 0.5) this.fx.spawn({ x: p.x, y, z: p.z, c: big ? COL.waterW : COL.waterL, size: big ? 0.06 : 0.035, life: 0.25, g: -2 });
+      if (this.rng() < 0.5) this.fx.spawn({ x: p.x, y, z: p.z, c: COL.waterL, size: pr.kind === 'lob' ? 0.05 : 0.035, life: 0.25, g: -2 });
     }
     if (sim.projectiles.length === 0) this.projStart.clear();
     this.projMesh.count = n; this.projMesh.instanceMatrix.needsUpdate = true;
@@ -159,8 +170,8 @@ export class Actors {
       tAlive.add(t.id);
       let tv = this.towers.get(t.id);
       if (!tv) { tv = new TowerView(t.type as TowerKind); const p = toWorld(t.x, t.y); tv.root.position.set(p.x, this.terrain.slotTop[t.slot] ?? 0.09, p.z); this.group.add(tv.root); this.towers.set(t.id, tv); this.puff(p.x, p.z); }
-      tv.setLevel(t.level, t.branch);
-      tv.update(dt);
+      tv.setLevel(t.level);
+      tv.update(dt, this.fx);
     }
     for (const [id, tv] of this.towers) {
       if (tAlive.has(id)) continue;
@@ -170,6 +181,33 @@ export class Actors {
       else { this.group.remove(tv.root); this.puff(tv.root.position.x, tv.root.position.z); }
     }
 
+    // 搓澡勇士
+    const mAlive = new Set<number>();
+    for (const m of sim.soldiers) {
+      mAlive.add(m.id);
+      let v = this.men.get(m.id);
+      const p = toWorld(m.x, m.y, this.v);
+      if (!v) {
+        v = this.menPool.pop() ?? (() => { const n = new Scrubber(this.seed++, 0.5); this.group.add(n.root); return n; })();
+        v.root.visible = true; this.men.set(m.id, v);
+        const tv = this.towers.get(m.towerId);
+        if (tv) { const d = tv.door.clone(); tv.root.localToWorld(d); v.root.position.copy(d); }
+        else v.root.position.set(p.x, 0, p.z);
+      }
+      const r = v.root, dx = p.x - r.position.x, dz = p.z - r.position.z, sp = Math.hypot(dx, dz) / Math.max(dt, 1e-4);
+      let face: number | null = sp > 0.05 ? Math.atan2(dx, dz) : null;
+      const tg = m.target != null ? sim.enemies.find(e => e.id === m.target) : null;
+      if (tg && m.fighting) { const q = toWorld(tg.x, tg.y); face = Math.atan2(q.x - p.x, q.z - p.z); }
+      if (face != null) { let d = face - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.rotation.y += d * (1 - Math.exp(-12 * dt)); }
+      r.position.set(p.x, this.terrain.heightAt(p.x, p.z), p.z);
+      v.speed = clamp(sp / 1.2, 0, 1.2);
+      v.update(dt);
+    }
+    for (const [id, v] of this.men) {
+      if (mAlive.has(id)) continue;
+      this.men.delete(id); v.root.visible = false; v.atk = -1; this.menPool.push(v);
+    }
+
     for (const c of this.coins) {
       if (!c.m.visible) continue;
       c.t += dt; c.m.position.y += dt * 1.1; c.m.rotation.y += dt * 7;
@@ -177,6 +215,15 @@ export class Actors {
       if (c.t > 1.1) c.m.visible = false;
     }
     this.shake = Math.max(0, this.shake - dt * 2.5);
+  }
+
+  private towerIdAt(sim: Sim, x: number, y: number) {
+    return sim.towers.find(t => t.x === x && t.y === y)?.id ?? -1;
+  }
+  private nearestMan(x: number, z: number, max = 0.6) {
+    let best: Scrubber | null = null, bd = max;
+    for (const v of this.men.values()) { const d = Math.hypot(v.root.position.x - x, v.root.position.z - z); if (d < bd) { bd = d; best = v; } }
+    return best;
   }
 
   private puff(x: number, z: number) {
@@ -205,12 +252,42 @@ export class Actors {
       this.towers.get(e.id)?.fire(e.angle);
       const tower = sim.towers.find(t => t.id === e.id);
       const pan = tower ? clamp(toWorld(tower.x, tower.y).x / 6, -0.8, 0.8) : 0;
-      audio.play(tower?.type === 'cannon' ? 'blast' : 'spray', pan);
-    } else if (e.t === 'pulse') {
-      const tv = this.towers.get(e.id); tv?.pulse();
+      audio.play(tower?.type === 'balloon' ? 'blast' : 'spray', pan, tower?.type === 'balloon' ? 0.7 : 1);
+    } else if (e.t === 'splash') {
+      // 水球落地：一圈水花＋泥點
       const p = toWorld(e.x, e.y), r = e.r / PX;
       audio.play('sprinkle', clamp(p.x / 6, -0.8, 0.8));
-      for (let k = 0; k < 28; k++) { const a = (k / 28) * TAU; this.fx.spawn({ x: p.x, y: 0.75, z: p.z, vx: Math.cos(a) * r / 0.45, vy: 1.6, vz: Math.sin(a) * r / 0.45, c: k % 2 ? COL.waterL : COL.waterW, size: 0.045, life: 0.45, g: -7 }); }
+      this.shake = Math.min(0.5, this.shake + 0.12);
+      for (let k = 0; k < 30; k++) { const a = (k / 30) * TAU + rng() * 0.2, v = r * rng.range(1.4, 2.4); this.fx.spawn({ x: p.x, y: 0.35, z: p.z, vx: Math.cos(a) * v, vy: rng.range(1.5, 3.2), vz: Math.sin(a) * v, c: k % 3 ? COL.waterL : COL.waterW, size: rng.range(0.04, 0.07), life: 0.55, g: -9 }); }
+      for (let k = 0; k < 6; k++) this.fx.spawn({ x: p.x + rng.range(-r, r) * 0.6, y: 0.4, z: p.z + rng.range(-r, r) * 0.6, vx: rng.range(-1, 1), vy: rng.range(1, 2), vz: rng.range(-1, 1), c: mixC(COL.mud, COL.mudD, rng()), size: 0.06, life: 1, bounce: true });
+    } else if (e.t === 'chain') {
+      // 肥皂泡連鎖：沿每一段彈跳路線冒出一串泡泡
+      const tv = this.towers.get(e.id); tv?.pulse();
+      const from = tv ? tv.muzzleWorld(this.v2).clone() : toWorld(e.pts[0][0], e.pts[0][1]).setY(1.5);
+      audio.play('sprinkle', clamp(from.x / 6, -0.8, 0.8), 0.8);
+      let a = from;
+      for (let j = 1; j < e.pts.length; j++) {
+        const b = toWorld(e.pts[j][0], e.pts[j][1]).setY(0.6);
+        const n = Math.ceil(a.distanceTo(b) * 9);
+        for (let k = 0; k <= n; k++) {
+          const t = k / n;
+          this.fx.spawn({ x: a.x + (b.x - a.x) * t + rng.range(-0.04, 0.04), y: a.y + (b.y - a.y) * t + Math.sin(t * Math.PI) * 0.25, z: a.z + (b.z - a.z) * t + rng.range(-0.04, 0.04), vy: rng.range(0.1, 0.5), c: k % 3 === 0 ? [0.93, 0.62, 0.86] : COL.waterW, size: rng.range(0.035, 0.06), life: 0.35 + t * 0.15, g: 0 });
+        }
+        for (let k = 0; k < 6; k++) this.fx.spawn({ x: b.x, y: 0.6, z: b.z, vx: rng.range(-0.8, 0.8), vy: rng.range(0.3, 1.2), vz: rng.range(-0.8, 0.8), c: COL.waterW, size: 0.05, life: 0.6, g: -1 });
+        a = b;
+      }
+    } else if (e.t === 'soldierSpawn') {
+      this.towers.get(e.towerId)?.pulse();
+    } else if (e.t === 'strike') {
+      const p = toWorld(e.x, e.y);
+      if (e.byMan) { const m = this.nearestMan(p.x, p.z); m?.swing(); }
+      else { const m = this.nearestMan(p.x, p.z); if (m) { m.flash = 1; m.hit(); } }
+      audio.play('splash', clamp(p.x / 6, -0.8, 0.8), e.byMan ? 0.45 : 0.3);
+      for (let k = 0; k < (e.byMan ? 5 : 3); k++) this.fx.spawn({ x: p.x, y: 0.55, z: p.z, vx: rng.range(-1.2, 1.2), vy: rng.range(0.8, 2), vz: rng.range(-1.2, 1.2), c: e.byMan ? COL.waterW : COL.mudL, size: 0.04, life: 0.35, g: -8 });
+    } else if (e.t === 'soldierDie') {
+      const p = toWorld(e.x, e.y);
+      this.onFloat(p.clone().setY(1.2), '勇士累倒了', 'hurt');
+      for (let k = 0; k < 12; k++) { const a = rng() * TAU; this.fx.spawn({ x: p.x, y: 0.4, z: p.z, vx: Math.cos(a) * 1.2, vy: rng.range(0.6, 1.8), vz: Math.sin(a) * 1.2, c: COL.white, size: 0.07, life: 0.7, g: -2, drag: 2 }); }
     } else if (e.t === 'treeHit') {
       const tr = this.terrain.tree.position;
       if (e.blocked) { this.onFloat(new THREE.Vector3(tr.x, 2, tr.z), '泡泡擋下！', 'info'); audio.play('splash', 0, 0.7); return; }
@@ -222,11 +299,12 @@ export class Actors {
       audio.play('warn', 0);
     } else if (e.t === 'stun') {
       this.onFloat(this.boss.root.position.clone().setY(2), '擊退！暈眩！', 'info');
+    } else if (e.t === 'levelClear') {
+      audio.play('card', 0);
     } else if (e.t === 'waveEnd') {
       audio.play('coin', 0);
     } else if (e.t === 'phase') {
       if (e.phase === 'wave') audio.play('wave', 0);
-      else if (e.phase === 'card') audio.play('card', 0);
     }
   }
 }

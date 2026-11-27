@@ -32,12 +32,13 @@ describe('AI 指揮官', () => {
     expect(s.coins).toBeLessThan(spent1);
   });
 
-  it('買不起最高分選項時先等，等超過 9 秒改選 >= 45% 分數的可負擔選項', () => {
+  it('買不起最高分選項時先等，低於 45% 分數的選項即使等很久也不選', () => {
     const s = new Sim(1);
     s.coins = 200;
     s.build(0, 'watergun');
-    s.build(1, 'sprinkler');
-    s.coins = 60; // 夠升級水槍(60)，不夠蓋水砲(90)或灑水器(70)
+    s.build(1, 'bubble');
+    s.build(2, 'bath');
+    s.coins = 50; // 只夠蓋水槍(50)，不夠升級(65)或蓋其他塔
     const st = createCommanderState();
 
     // 等滿 9 秒前（wait <= 9），次高分未達 80% 門檻會繼續等
@@ -46,27 +47,17 @@ describe('AI 指揮官', () => {
       commanderAct(s, st);
       s.step(0.5);
     }
-    expect(s.towers.length).toBe(2);
+    expect(s.towers.length).toBe(3);
     expect(s.towers[0].level).toBe(0);
 
-    // 超過 9 秒後觸發 45% 門檻，改選可負擔的選項（蓋水槍或升級）
+    // 超過 9 秒後門檻降到 45%；蓋水槍只有升級水槍分數的約 30%，所以仍然存錢
+    st.nextThinkTime = s.time;
+    expect(commanderAct(s, st)).toBe(false);
+    // 存到升級費用就立刻升級
+    s.coins = 65;
     st.nextThinkTime = s.time;
     expect(commanderAct(s, st)).toBe(true);
-    expect(s.towers.length === 3 || s.towers[0].level === 1).toBe(true);
-  });
-
-  it('抽卡優先選傷害或射速卡', () => {
-    const s = new Sim(1);
-    s.phase = 'card';
-    const cards = s.d.cards.cards as any[];
-    s.cardChoices = [
-      cards.find(c => c.id === 'tank_c'),
-      cards.find(c => c.id === 'thick_e'),
-      cards.find(c => c.id === 'bounty_c'),
-    ];
-    const st = createCommanderState();
-    expect(commanderAct(s, st)).toBe(true);
-    expect(s.pickedCards['thick_e']).toBe(1);
+    expect(s.towers[0].level).toBe(1);
   });
 
   it('同種子同結果（決定性）', () => {

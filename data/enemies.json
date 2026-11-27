@@ -6,7 +6,9 @@
     "resist": 1.0,
     "damage": 3,
     "reward": 3,
-    "radius": 18
+    "radius": 18,
+    "atk": 5,
+    "atkT": 0.9
   },
   "half": {
     "name": "半髒卡皮",
@@ -15,7 +17,9 @@
     "resist": 1.0,
     "damage": 5,
     "reward": 6,
-    "radius": 21
+    "radius": 21,
+    "atk": 8,
+    "atkT": 0.95
   },
   "full": {
     "name": "全髒卡皮",
@@ -24,11 +28,13 @@
     "resist": 0.42,
     "damage": 8,
     "reward": 12,
-    "radius": 24
+    "radius": 24,
+    "atk": 11,
+    "atkT": 1.05
   },
   "okapika": {
     "name": "泥潭巨無霸 歐卡皮卡",
-    "hp": 2800,
+    "hp": 1300,
     "speed": 42,
     "resist": 1.0,
     "damage": 30,
@@ -46,6 +52,8 @@
       "stunOnDamagePct": 0.05,
       "stunTime": 1.4,
       "stunDamageMul": 1.6
-    }
+    },
+    "atk": 40,
+    "atkT": 1.8
   }
 }
