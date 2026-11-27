@@ -3,7 +3,7 @@
 髒兮兮的卡皮巴拉沿著小路衝向橘子樹，用水系塔把牠們洗香香。手機直式網頁塔防＋卡牌 Roguelike。
 
 - 技術：Phaser 4 + TypeScript + Vite（輸出單一 HTML）
-- 架構與 AI 協作規則：見 [CLAUDE.md](CLAUDE.md)
+- 架構與 AI 協作規則：見 [AGENTS.md](AGENTS.md)（所有 AI 共用）
 
 ## 指令
 
