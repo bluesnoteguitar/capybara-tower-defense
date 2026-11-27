@@ -1,0 +1,144 @@
+// 50 角色：用零件拼出低多邊形卡皮巴拉（概念參考 Cinderwatch 50-rig.js 的零件角色，MIT）
+import * as THREE from 'three';
+import { COL, RGB, mixC, makeRng, damp, TAU } from './00-util';
+import { Soup, makeMat } from './10-gfx';
+
+const fur = (s: Soup) => s;
+const MUD_N = 18;
+
+function buildBody(s: Soup) {
+  s.sph(1, 0, 0.5, 0.04, COL.fur, { s: [0.46, 0.38, 0.6], w: 10, h: 7 });
+  s.sph(1, 0, 0.52, -0.2, COL.fur, { s: [0.48, 0.4, 0.42], w: 10, h: 7 });
+  s.sph(1, 0, 0.36, 0.02, COL.furL, { s: [0.36, 0.22, 0.48], w: 9, h: 5 });
+  // 小尾巴（幾乎看不到，卡皮的特徵）
+  s.sph(0.06, 0, 0.6, -0.6, COL.furD, { w: 5, h: 4 });
+}
+function buildHead(s: Soup) {
+  s.box(0.46, 0.38, 0.42, 0, 0.1, 0.18, COL.fur, { jit: 0.06 });
+  s.sph(1, 0, 0.16, 0.16, COL.fur, { s: [0.25, 0.2, 0.25], w: 8, h: 5 });
+  s.box(0.4, 0.27, 0.26, 0, 0.03, 0.44, COL.snout, { jit: 0.05 });
+  s.box(0.38, 0.06, 0.2, 0, 0.18, 0.42, COL.fur, { jit: 0.04 });
+  for (const x of [-1, 1]) {
+    s.box(0.065, 0.035, 0.03, x * 0.08, 0.1, 0.575, COL.nose, { jit: 0 });
+    s.sph(0.058, x * 0.19, 0.2, 0.3, COL.eye, { w: 6, h: 4, jit: 0 });
+    s.sph(0.021, x * 0.2, 0.232, 0.345, COL.white, { w: 4, h: 3, jit: 0 });
+    s.sph(1, x * 0.22, 0.05, 0.37, COL.blush, { s: [0.025, 0.055, 0.075], w: 6, h: 4, jit: 0 });
+    s.sph(1, x * 0.17, 0.33, 0.04, COL.furD, { s: [0.065, 0.07, 0.04], w: 6, h: 4 });
+  }
+  s.box(0.12, 0.018, 0.02, 0, -0.06, 0.575, COL.nose, { jit: 0 });
+}
+function buildLeg(s: Soup) {
+  s.cyl(0.085, 0.075, 0.24, 0, -0.12, 0, COL.furD, { n: 7 });
+  s.box(0.13, 0.05, 0.16, 0, -0.25, 0.03, COL.nose, { jit: 0.05 });
+}
+function buildOrange(s: Soup) {
+  s.sph(0.1, 0, 0.1, 0, COL.orange, { w: 8, h: 6 });
+  s.sph(0.03, 0, 0.19, 0, COL.leaf, { w: 4, h: 3 });
+  s.box(0.09, 0.015, 0.05, 0.05, 0.2, 0, COL.leafL, { r: [0, 0, -0.4] });
+}
+
+// 共用幾何：所有卡皮共用，只換材質顏色
+let GEO: Record<string, THREE.BufferGeometry> | null = null;
+function geo() {
+  if (GEO) return GEO;
+  const b = (f: (s: Soup) => void) => { const s = new Soup(); f(fur(s)); return s.build(); };
+  const mudBlob = new Soup(); mudBlob.sph(1, 0, 0, 0, COL.mud, { s: [1, 0.55, 1], w: 7, h: 4, jit: 0.12 });
+  const drip = new Soup(); drip.cone(0.035, 0.12, 0, -0.06, 0, COL.mudD, { n: 5, r: [Math.PI, 0, 0] });
+  GEO = { body: b(buildBody), head: b(buildHead), leg: b(buildLeg), orange: b(buildOrange), mud: mudBlob.build(), drip: drip.build() };
+  return GEO;
+}
+
+export class Capy {
+  root = new THREE.Group();
+  torso = new THREE.Group();
+  head = new THREE.Group();
+  legs: THREE.Object3D[] = [];
+  orange: THREE.Mesh;
+  mud: { m: THREE.Mesh; th: number; base: number }[] = [];
+  mat: THREE.MeshStandardMaterial;
+  dirt = 1;
+  walk = 0;          // 走路相位
+  speed = 0;         // 目前移動速度（決定擺腿幅度）
+  squashV = 0; squash = 0; // 被噴到的壓扁彈簧
+  blinkT = 2; earT = 3;
+  happy = 0;         // 洗乾淨後的開心值（抬頭、眯眼）
+  showOrange = true;
+
+  constructor(seed = 1, dirt = 1, scale = 1) {
+    const G = geo(), rng = makeRng(seed);
+    this.mat = makeMat();
+    const add = (g: THREE.BufferGeometry, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
+      const m = new THREE.Mesh(g, this.mat); m.castShadow = true; m.receiveShadow = true;
+      m.position.set(x, y, z); parent.add(m); return m;
+    };
+    this.root.add(this.torso);
+    add(G.body, this.torso);
+    this.head.position.set(0, 0.6, 0.42);
+    this.head.scale.setScalar(1.12);
+    this.torso.add(this.head);
+    add(G.head, this.head);
+    this.orange = add(G.orange, this.head, 0, 0.3, 0.14);
+    for (const [x, z] of [[-0.24, 0.3], [0.24, 0.3], [-0.24, -0.34], [0.24, -0.34]]) {
+      const pivot = new THREE.Group(); pivot.position.set(x, 0.3, z);
+      add(G.leg, pivot); this.root.add(pivot); this.legs.push(pivot);
+    }
+    // 泥巴塊：撒在身體上半部與頭上，髒度越高出現越多
+    const mudMat = makeMat({ rough: 0.95 });
+    for (let i = 0; i < MUD_N; i++) {
+      const onHead = i % 5 === 4;
+      const a = rng() * TAU, up = rng.range(0.15, 0.95);
+      const parent = onHead ? this.head : this.torso;
+      const pos = onHead
+        ? new THREE.Vector3(Math.cos(a) * 0.2, 0.22 + up * 0.1, 0.18 + Math.sin(a) * 0.18)
+        : new THREE.Vector3(Math.cos(a) * 0.44 * Math.sqrt(1 - up * up * 0.6), 0.5 + up * 0.34, Math.sin(a) * 0.56 - 0.06);
+      const m = new THREE.Mesh(G.mud, mudMat); m.castShadow = true;
+      m.position.copy(pos);
+      m.lookAt(onHead ? new THREE.Vector3(0, 0, 0.18) : new THREE.Vector3(0, 0.45, -0.05));
+      m.rotateX(Math.PI / 2);
+      const base = rng.range(0.11, 0.2);
+      if (rng() < 0.45) { const d = new THREE.Mesh(G.drip, mudMat); d.position.set(0, -0.5, 0); d.scale.setScalar(1 / base * 0.12); m.add(d); }
+      parent.add(m);
+      this.mud.push({ m, th: (i + 0.5) / MUD_N, base });
+    }
+    this.root.scale.setScalar(scale);
+    this.setDirt(dirt);
+  }
+
+  setDirt(d: number) {
+    this.dirt = Math.max(0, Math.min(1, d));
+    const tint: RGB = mixC([1, 1, 1], [0.5, 0.42, 0.35], this.dirt * 0.8);
+    this.mat.color.setRGB(tint[0], tint[1], tint[2]);
+    for (const b of this.mud) {
+      const k = Math.max(0, Math.min(1, (this.dirt - b.th) * 4 + 1));
+      b.m.visible = k > 0.02;
+      b.m.scale.setScalar(b.base * k);
+    }
+    this.orange.visible = this.showOrange && this.dirt < 0.02;
+  }
+
+  hit() { this.squashV -= 6; }
+
+  update(dt: number) {
+    // 走路：身體彈跳、對角腳一起擺
+    this.walk += dt * (4 + this.speed * 9);
+    const amp = Math.min(1, this.speed / 0.6);
+    const sw = Math.sin(this.walk);
+    this.legs[0].rotation.x = sw * 0.7 * amp; this.legs[3].rotation.x = sw * 0.7 * amp;
+    this.legs[1].rotation.x = -sw * 0.7 * amp; this.legs[2].rotation.x = -sw * 0.7 * amp;
+    const bob = Math.abs(Math.sin(this.walk)) * 0.05 * amp;
+    // 壓扁回彈（彈簧）
+    this.squashV += (-this.squash * 140 - this.squashV * 9) * dt;
+    this.squash += this.squashV * dt;
+    const sq = this.squash;
+    this.torso.scale.set(1 - sq * 0.6, 1 + sq, 1 - sq * 0.4);
+    this.torso.position.y = bob;
+    // 呼吸、點頭、眨眼、抖耳朵
+    const breathe = Math.sin(performance.now() / 600) * 0.012;
+    this.torso.scale.y += breathe;
+    this.head.rotation.x = Math.sin(this.walk * 2) * 0.05 * amp - this.happy * 0.35;
+    this.head.rotation.z = Math.sin(this.walk) * 0.04 * amp;
+    this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 2 + Math.random() * 3;
+    this.head.scale.y = this.blinkT < 0.12 ? 1.05 : 1.12;
+    this.happy = damp(this.happy, 0, 1.2, dt);
+  }
+}
