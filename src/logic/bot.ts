@@ -1,5 +1,6 @@
 // 平衡測試用的機器人玩家
 import { Sim, mulberry32, TowerType } from './sim';
+import { CommanderState, commanderAct, createCommanderState } from './commander';
 
 const TYPES: TowerType[] = ['watergun', 'sprinkler', 'cannon'];
 
@@ -23,55 +24,36 @@ export function noviceAct(sim: Sim, rnd: () => number) {
   if (sim.phase === 'build') sim.startWave();
 }
 
-/** 依目前地圖算塔位順序：射程內路徑越長越優先（地圖每關隨機，不能寫死格位） */
-const orderCache = new WeakMap<object, [number, TowerType][]>();
-function expertOrder(sim: Sim): [number, TowerType][] {
-  const cached = orderCache.get(sim.map);
-  if (cached) return cached;
-  const path = sim.map.path, R = 190;
-  const cover = sim.map.slots.map(([x, y]: number[], i: number) => {
-    let n = 0;
-    for (let k = 0; k < path.length - 1; k++) {
-      const [ax, ay] = path[k], [bx, by] = path[k + 1], m = Math.ceil(Math.hypot(bx - ax, by - ay) / 30);
-      for (let j = 0; j <= m; j++) { const t = j / m; if (Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y) < R) n++; }
-    }
-    return { i, n };
-  }).sort((a: any, b: any) => b.n - a.n);
-  const mix: TowerType[] = ['watergun', 'sprinkler', 'watergun', 'cannon', 'watergun', 'sprinkler', 'cannon', 'watergun', 'cannon', 'watergun'];
-  const order = cover.map((c: any, k: number) => [c.i, mix[k % mix.length]] as [number, TowerType]);
-  orderCache.set(sim.map, order);
-  return order;
-}
-
-/** 熟練：先水槍鋪場、中段補灑水器、後段水砲，優先升級；抽卡偏好傷害／射速 */
-export function expertAct(sim: Sim) {
+/** 熟練：呼叫 AI 指揮官（commanderAct）依路徑覆蓋率與塔配比決策 */
+export function expertAct(sim: Sim, state: CommanderState = createCommanderState()) {
   if (sim.phase === 'card') {
-    const pref = ['thick_e', 'refill_e', 'multi_e', 'thick_r', 'refill_r', 'multi_r', 'tank_e', 'thick_c', 'refill_c'];
-    let best = 0, bestScore = 99;
-    sim.cardChoices.forEach((c, i) => { const s = pref.indexOf(c.id); const sc = s < 0 ? 50 : s; if (sc < bestScore) { bestScore = sc; best = i; } });
-    sim.pickCard(best); return;
+    commanderAct(sim, state);
+    return;
   }
   if (!sim.canAct()) return;
-  const order = expertOrder(sim);
-  for (let guard = 0; guard < 6; guard++) {
-    const up = sim.towers.find(t => t.level < 2 && sim.towers.length >= 3);
-    if (up && sim.upgrade(up.id, up.type === 'watergun' ? 0 : up.type === 'sprinkler' ? 1 : 0)) continue;
-    const next = order.find(([s]) => !sim.towerAt(s));
-    if (next && sim.build(next[0], next[1])) continue;
-    break;
+  if (sim.phase === 'build') {
+    state.nextThinkTime = sim.time;
+    for (let guard = 0; guard < 6; guard++) {
+      state.nextThinkTime = sim.time;
+      if (!commanderAct(sim, state)) break;
+    }
+    sim.startWave();
+    return;
   }
-  if (sim.phase === 'build') sim.startWave();
+  commanderAct(sim, state);
 }
 
 export function runGame(seed: number, policy: 'novice' | 'expert', speedDt = 1 / 30, data?: any) {
   const sim = new Sim(seed, data);
   const rnd = mulberry32(seed * 7919 + 13);
+  const cmdState = createCommanderState();
   let t = 0, actTimer = 0;
+  const actInterval = policy === 'expert' ? 0.5 : 1.5;
   while (sim.phase !== 'won' && sim.phase !== 'lost' && t < 3600) {
     actTimer -= speedDt;
     if (actTimer <= 0 || sim.phase === 'build' || sim.phase === 'card') {
-      policy === 'novice' ? noviceAct(sim, rnd) : expertAct(sim);
-      actTimer = 1.5;
+      policy === 'novice' ? noviceAct(sim, rnd) : expertAct(sim, cmdState);
+      actTimer = actInterval;
     }
     sim.step(speedDt); sim.drainEvents(); t += speedDt;
   }
