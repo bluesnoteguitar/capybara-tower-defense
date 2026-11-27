@@ -1,21 +1,15 @@
 {
-  "startCoins": 130,
+  "startCoins": 125,
   "waveBonus": [
     20,
     2
   ],
-  "cardAfterWaves": [
-    3,
-    6,
-    9
-  ],
-  "healAfterCard": 15,
   "totalWaves": 10,
   "bossWaves": [
     10
   ],
   "budgetBase": 28,
-  "budgetPerWave": 25,
+  "budgetPerWave": 27,
   "hpPerWave": 0.09,
   "newUnlockWeightMul": 2.2,
   "heavyCost": 12,
@@ -30,7 +24,6 @@
     "enabled": true,
     "firstDelay": 20,
     "nextDelay": 6.5,
-    "afterMapDelay": 14,
     "earlyBonusPerSec": 3
   }
 }

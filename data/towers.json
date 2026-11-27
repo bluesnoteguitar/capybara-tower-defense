@@ -1,44 +1,46 @@
 {
   "watergun": {
     "name": "水槍塔",
-    "color": "#3fa9f5",
+    "short": "水槍",
+    "desc": "連發水柱，升級多一位射手。",
     "kind": "bullet",
-    "air": true,
     "levels": [
-      { "cost": 50, "range": 170, "interval": 0.4, "damage": 6, "projSpeed": 720 },
-      { "cost": 60, "range": 185, "interval": 0.36, "damage": 9, "projSpeed": 760 }
-    ],
-    "branches": [
-      { "id": "rapid", "name": "連射", "cost": 100, "range": 190, "interval": 0.17, "damage": 9, "projSpeed": 800 },
-      { "id": "sniper", "name": "狙擊", "cost": 100, "range": 290, "interval": 0.7, "damage": 34, "projSpeed": 1100 }
+      { "cost": 50, "range": 170, "interval": 0.42, "damage": 6, "shooters": 1, "projSpeed": 720 },
+      { "cost": 65, "range": 185, "interval": 0.38, "damage": 7, "shooters": 2, "projSpeed": 760 },
+      { "cost": 100, "range": 200, "interval": 0.34, "damage": 9, "shooters": 3, "projSpeed": 800 }
     ]
   },
-  "sprinkler": {
-    "name": "灑水器",
-    "color": "#7bd389",
-    "kind": "pulse",
-    "air": false,
+  "balloon": {
+    "name": "水球砲",
+    "short": "水球",
+    "desc": "拋出大水球，落地範圍潑濕。太近打不到。",
+    "kind": "lob",
     "levels": [
-      { "cost": 70, "range": 115, "interval": 1.0, "damage": 7 },
-      { "cost": 80, "range": 125, "interval": 0.9, "damage": 11 }
-    ],
-    "branches": [
-      { "id": "wide", "name": "大範圍", "cost": 110, "range": 170, "interval": 0.85, "damage": 13 },
-      { "id": "cold", "name": "冷水", "cost": 110, "range": 130, "interval": 0.8, "damage": 12, "slow": 0.35, "slowTime": 1.2 }
+      { "cost": 85, "range": 205, "minRange": 62, "interval": 2.9, "damage": 36, "splash": 50 },
+      { "cost": 90, "range": 220, "minRange": 62, "interval": 2.7, "damage": 58, "splash": 58 },
+      { "cost": 135, "range": 235, "minRange": 62, "interval": 2.5, "damage": 92, "splash": 66 }
     ]
   },
-  "cannon": {
-    "name": "高壓水砲",
-    "color": "#9b7bf5",
-    "kind": "pierce",
-    "air": true,
+  "bubble": {
+    "name": "泡泡塔",
+    "short": "泡泡",
+    "desc": "肥皂泡連鎖彈跳，打中會滑倒減速。",
+    "kind": "chain",
     "levels": [
-      { "cost": 90, "range": 230, "interval": 1.6, "damage": 30, "projSpeed": 620, "pierce": 3 },
-      { "cost": 90, "range": 240, "interval": 1.45, "damage": 45, "projSpeed": 660, "pierce": 4 }
-    ],
-    "branches": [
-      { "id": "huge", "name": "巨砲", "cost": 140, "range": 250, "interval": 1.6, "damage": 95, "projSpeed": 640, "pierce": 6 },
-      { "id": "quick", "name": "速射", "cost": 140, "range": 240, "interval": 0.85, "damage": 48, "projSpeed": 720, "pierce": 4 }
+      { "cost": 80, "range": 150, "interval": 2.3, "damage": 17, "jumps": 3, "jumpRange": 85, "slow": 0.36, "slowTime": 1.3 },
+      { "cost": 85, "range": 162, "interval": 2.1, "damage": 25, "jumps": 4, "jumpRange": 85, "slow": 0.42, "slowTime": 1.5 },
+      { "cost": 125, "range": 175, "interval": 1.9, "damage": 35, "jumps": 6, "jumpRange": 85, "slow": 0.48, "slowTime": 1.7 }
+    ]
+  },
+  "bath": {
+    "name": "勇士澡堂",
+    "short": "勇士",
+    "desc": "派搓澡勇士上路擋住卡皮、當場刷洗。",
+    "kind": "barracks",
+    "levels": [
+      { "cost": 60, "range": 110, "soldiers": 2, "hp": 62, "damage": 7, "respawn": 7 },
+      { "cost": 65, "range": 120, "soldiers": 3, "hp": 90, "damage": 10, "respawn": 6 },
+      { "cost": 105, "range": 130, "soldiers": 3, "hp": 135, "damage": 15, "respawn": 5 }
     ]
   }
 }

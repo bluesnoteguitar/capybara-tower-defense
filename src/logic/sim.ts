@@ -1,9 +1,9 @@
-// 純規則層：不得 import Phaser。所有數值來自 data/*.json。
+// 純規則層：不得 import three 或任何畫面程式。所有數值來自 data/*.json。
+// Cinderwatch 結構：一局＝一張地圖、10 波、第 10 波 Boss；守住後地圖碎裂，換下一張更難的地圖。
 import towersData from '../../data/towers.json';
 import enemiesData from '../../data/enemies.json';
 import wavesData from '../../data/waves.json';
 import rosterData from '../../data/roster.json';
-import cardsData from '../../data/cards.json';
 import mapData from '../../data/map.json';
 import levelsData from '../../data/levels.json';
 import { mulberry32 } from './sim-rng';
@@ -13,16 +13,16 @@ export { mulberry32 };
 
 export type TowerType = keyof typeof towersData;
 export type EnemyType = keyof typeof enemiesData;
+export const TOWER_TYPES = Object.keys(towersData) as TowerType[];
 /** clear＝守住、crumble＝地圖碎裂、rise＝新地圖組起（Cinderwatch 的關卡轉場） */
-export type Phase = 'build' | 'wave' | 'card' | 'clear' | 'crumble' | 'rise' | 'won' | 'lost';
+export type Phase = 'build' | 'wave' | 'clear' | 'crumble' | 'rise' | 'lost';
 
 export interface GameData {
-  towers: any; enemies: any; waves: any; roster: any; cards: any; map: any; levels: any;
+  towers: any; enemies: any; waves: any; roster: any; map: any; levels: any;
 }
 export const defaultData: GameData = {
-  towers: towersData, enemies: enemiesData, waves: wavesData, roster: rosterData, cards: cardsData, map: mapData, levels: levelsData,
+  towers: towersData, enemies: enemiesData, waves: wavesData, roster: rosterData, map: mapData, levels: levelsData,
 };
-
 
 export interface Enemy {
   id: number; type: EnemyType; hp: number; maxHp: number;
@@ -31,40 +31,60 @@ export interface Enemy {
   boss: boolean;
   dashState: 'walk' | 'warn' | 'dash' | 'stun';
   dashTimer: number; dashDamageAcc: number;
+  /** 正在跟牠互毆的勇士 id（被擋住） */
+  foe: number | null;
+  /** 有幾位勇士鎖定牠 */
+  engaged: number;
+  atkCd: number;
   alive: boolean;
 }
 
 export interface Tower {
   id: number; type: TowerType; slot: number; x: number; y: number;
-  level: number; // 0,1 = levels index; 2 = branch
-  branch: number | null; cooldown: number; spent: number; angle: number;
+  /** 0、1、2＝Lv1～Lv3 */
+  level: number;
+  cooldown: number; spent: number; angle: number;
+  /** 勇士澡堂：集合點在路上的距離、補兵倒數 */
+  rallyDist: number; respawn: number;
+  /** 第一次湊滿勇士前快速出兵 */
+  filled: boolean;
+}
+
+/** 搓澡勇士（Cinderwatch 的守衛步兵）：站上小路擋住卡皮、當場刷洗 */
+export interface Soldier {
+  id: number; towerId: number; slot: number;
+  x: number; y: number; hp: number; maxHp: number; damage: number;
+  target: number | null; cd: number; fighting: boolean; alive: boolean;
 }
 
 export interface Projectile {
-  id: number; kind: 'bullet' | 'pierce'; x: number; y: number;
+  id: number; kind: 'bullet' | 'lob'; x: number; y: number;
   vx: number; vy: number; speed: number; damage: number;
-  targetId: number | null; pierceLeft: number; hit: Set<number>;
-  life: number; slow: number; slowTime: number; towerType: TowerType;
+  targetId: number | null; life: number; towerType: TowerType;
+  /** 拋物線水球：起點、落點、經過時間、總飛行時間、潑濕半徑 */
+  x0: number; y0: number; tx: number; ty: number; t: number; T: number; splash: number;
 }
 
 export type SimEvent =
-  | { t: 'pulse'; id: number; x: number; y: number; r: number }
   | { t: 'fire'; id: number; angle: number }
+  | { t: 'lob'; id: number; x0: number; y0: number; x1: number; y1: number; T: number }
+  | { t: 'splash'; x: number; y: number; r: number }
+  | { t: 'chain'; id: number; pts: [number, number][] }
   | { t: 'hit'; x: number; y: number }
   | { t: 'clean'; id: number; x: number; y: number; reward: number; type: EnemyType }
   | { t: 'treeHit'; dmg: number; blocked: boolean }
   | { t: 'dashWarn'; id: number }
   | { t: 'stun'; id: number }
+  | { t: 'soldierSpawn'; id: number; towerId: number }
+  | { t: 'strike'; x: number; y: number; byMan: boolean }
+  | { t: 'soldierDie'; id: number; x: number; y: number }
   | { t: 'waveEnd'; wave: number }
+  | { t: 'levelClear'; level: number }
   | { t: 'phase'; phase: Phase };
 
-export interface Card { id: string; name: string; rarity: string; desc: string; mods: any[]; max?: number }
-
-export interface Mods {
-  damageMul: number; rateMul: number; extraShots: number; pierceAdd: number;
-  globalSlow: number; rewardMul: number;
-}
-
+const SOLDIER_SPEED = 90; // px/秒
+const SOLDIER_RAD = 12;
+const SOLDIER_ATK = 0.9; // 秒／刀
 
 export class Sim {
   d: GameData;
@@ -72,22 +92,21 @@ export class Sim {
   phase: Phase = 'build';
   /** 目前階段已經過的秒數（轉場動畫依此計算，維持決定性） */
   phaseT = 0;
-  /** 第幾張地圖（0 起算） */
+  /** 第幾張地圖（0 起算），每守住一張 +1，越後面越難 */
   level = 0;
+  /** 本次遊玩守住了幾張地圖 */
+  levelsCleared = 0;
   map: MapDef;
   readonly seed: number;
   time = 0;
-  wave = 0; // 已開始的波數（1-based 進行中）
+  wave = 0; // 本張地圖已開始的波數（1-based 進行中）
   coins: number;
-  hp: number; maxHp: number; shield = 0;
+  hp: number; maxHp: number;
   enemies: Enemy[] = [];
   towers: Tower[] = [];
+  soldiers: Soldier[] = [];
   projectiles: Projectile[] = [];
   events: SimEvent[] = [];
-  mods: Mods = { damageMul: 1, rateMul: 1, extraShots: 0, pierceAdd: 0, globalSlow: 0, rewardMul: 1 };
-  pickedCards: Record<string, number> = {};
-  cardChoices: Card[] = [];
-  rerollCost: number;
   press = 1;
   /** 距離自動開下一波的秒數（Cinderwatch 的 nextIn）；小於 0 表示不自動 */
   nextIn = -1;
@@ -102,19 +121,27 @@ export class Sim {
   constructor(seed = 1, data: GameData = defaultData) {
     this.d = data;
     this.rng = mulberry32(seed);
-    this.coins = data.waves.startCoins;
-    this.hp = this.maxHp = data.map.treeHp;
-    this.rerollCost = data.cards.rerollBase;
     this.seed = seed;
-    this.nextIn = this.autoCfg ? this.autoCfg.firstDelay : -1;
+    this.hp = this.maxHp = data.map.treeHp;
+    this.coins = 0;
     this.map = this.makeMap(0);
     this.loadMap(this.map);
+    this.resetLevel();
+  }
+
+  /** 每張地圖開局：金幣重置（Cinderwatch：300＋80×關）、橘子樹補滿、波數歸零 */
+  private resetLevel() {
+    this.coins = this.d.waves.startCoins + (this.d.levels?.coinsPerLevel ?? 0) * this.level;
+    this.hp = this.maxHp;
+    this.wave = 0;
+    this.nextIn = this.autoCfg ? this.autoCfg.firstDelay : -1;
   }
 
   private makeMap(level: number): MapDef {
     const L = this.d.levels;
     if (!L?.generated) return this.d.map;
-    return generateLayout(this.seed, level, L.names[level] ?? L.names[L.names.length - 1], this.d.map.treeHp);
+    const names: string[] = L.names;
+    return generateLayout(this.seed, level, names[level % names.length], this.d.map.treeHp);
   }
 
   private loadMap(map: MapDef) {
@@ -144,11 +171,18 @@ export class Sim {
     return bonus;
   }
 
-  get totalLevels() { return (this.d.levels?.waveBreaks?.length ?? 0) + 1; }
   get levelName() { return this.map.name; }
-
   get totalWaves() { return this.d.waves.totalWaves; }
   get oranges() { return Math.ceil((Math.max(0, this.hp) / this.maxHp) * 13); }
+  /** 這張地圖的難度倍率（怪物血量、預算、近戰傷害） */
+  private get lv() {
+    const L = this.d.levels ?? {};
+    return {
+      hp: 1 + (L.hpPerLevel ?? 0) * this.level,
+      budget: 1 + (L.budgetPerLevel ?? 0) * this.level,
+      melee: (L.meleeBase ?? 1) + (L.meleePerLevel ?? 0) * this.level,
+    };
+  }
 
   posAt(dist: number) {
     for (const s of this.segs) {
@@ -160,27 +194,30 @@ export class Sim {
     const last = this.segs[this.segs.length - 1];
     return { x: last.x1, y: last.y1 };
   }
+  /** 路徑在 dist 處的前進方向（單位向量） */
+  dirAt(dist: number) {
+    let s = this.segs[this.segs.length - 1];
+    for (const g of this.segs) if (dist <= g.start + g.len) { s = g; break; }
+    return { x: (s.x1 - s.x0) / s.len, y: (s.y1 - s.y0) / s.len };
+  }
+  /** 座標最靠近的路上距離 */
+  nearestDist(x: number, y: number) {
+    let best = 0, bd = Infinity;
+    for (const s of this.segs) {
+      const dx = s.x1 - s.x0, dy = s.y1 - s.y0;
+      const k = Math.max(0, Math.min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (s.len * s.len)));
+      const d = Math.hypot(s.x0 + dx * k - x, s.y0 + dy * k - y);
+      if (d < bd) { bd = d; best = s.start + s.len * k; }
+    }
+    return best;
+  }
 
   // ---------- 塔 ----------
-  towerStats(t: Tower) {
-    const def = this.d.towers[t.type];
-    const base = t.level < 2 ? def.levels[t.level] : def.branches[t.branch!];
-    return {
-      range: base.range,
-      interval: base.interval / this.mods.rateMul,
-      damage: base.damage * this.mods.damageMul,
-      projSpeed: base.projSpeed ?? 0,
-      pierce: (base.pierce ?? 1) + (def.kind === 'pierce' ? this.mods.pierceAdd : 0),
-      slow: Math.max(base.slow ?? 0, this.mods.globalSlow),
-      slowTime: base.slowTime ?? 1.0,
-    };
-  }
-  buildCost(type: TowerType) { return this.d.towers[type].levels[0].cost; }
-  upgradeCost(t: Tower, branch = 0): number | null {
-    const def = this.d.towers[t.type];
-    if (t.level === 0) return def.levels[1].cost;
-    if (t.level === 1) return def.branches[branch].cost;
-    return null;
+  towerStats(t: Tower) { return this.d.towers[t.type].levels[t.level]; }
+  buildCost(type: TowerType): number { return this.d.towers[type].levels[0].cost; }
+  upgradeCost(t: Tower): number | null {
+    const L = this.d.towers[t.type].levels;
+    return t.level + 1 < L.length ? L[t.level + 1].cost : null;
   }
   sellValue(t: Tower) { return Math.floor(t.spent * 0.7); }
   towerAt(slot: number) { return this.towers.find(t => t.slot === slot) ?? null; }
@@ -188,28 +225,41 @@ export class Sim {
   canAct() { return this.phase === 'build' || this.phase === 'wave'; }
 
   build(slot: number, type: TowerType): boolean {
-    if (!this.canAct() || this.towerAt(slot)) return false;
+    if (!this.canAct() || this.towerAt(slot) || !this.map.slots[slot]) return false;
     const cost = this.buildCost(type);
     if (this.coins < cost) return false;
     const [x, y] = this.map.slots[slot];
     this.coins -= cost;
-    this.towers.push({ id: this.nextId++, type, slot, x, y, level: 0, branch: null, cooldown: 0, spent: cost, angle: -Math.PI / 2 });
+    this.towers.push({
+      id: this.nextId++, type, slot, x, y, level: 0, cooldown: 0, spent: cost, angle: -Math.PI / 2,
+      rallyDist: this.d.towers[type].kind === 'barracks' ? this.rallyFor(x, y) : 0, respawn: 0.3, filled: false,
+    });
     return true;
   }
-  upgrade(towerId: number, branch = 0): boolean {
+  /** 集合點：塔附近的路上，避開起點與終點 */
+  private rallyFor(x: number, y: number) {
+    return Math.max(60, Math.min(this.pathLength - 80, this.nearestDist(x, y)));
+  }
+  upgrade(towerId: number): boolean {
     const t = this.towers.find(t => t.id === towerId);
     if (!t || !this.canAct()) return false;
-    const cost = this.upgradeCost(t, branch);
+    const cost = this.upgradeCost(t);
     if (cost == null || this.coins < cost) return false;
     this.coins -= cost; t.spent += cost;
-    if (t.level === 1) t.branch = branch;
     t.level++;
+    // 升級時在場勇士跟著變強（血量比例至少保留 60%）
+    const s = this.towerStats(t);
+    for (const m of this.soldiers) if (m.towerId === t.id && m.alive) {
+      const r = m.hp / m.maxHp; m.maxHp = s.hp; m.hp = s.hp * Math.max(r, 0.6); m.damage = s.damage;
+    }
     return true;
   }
   sell(towerId: number): boolean {
     const i = this.towers.findIndex(t => t.id === towerId);
     if (i < 0 || !this.canAct()) return false;
     this.coins += this.sellValue(this.towers[i]);
+    for (const m of this.soldiers) if (m.towerId === towerId) this.dropSoldier(m, false);
+    this.soldiers = this.soldiers.filter(m => m.alive);
     this.towers.splice(i, 1);
     return true;
   }
@@ -219,7 +269,10 @@ export class Sim {
     if (this.phase !== 'build' || this.wave >= this.totalWaves) return false;
     this.wave++;
     this.nextIn = -1;
-    this.spawnQueue = generateWave(this.wave, this.d.waves, this.d.roster, this.rng, this.press);
+    const lv = this.lv, w = this.d.waves;
+    const params = { ...w, budgetBase: w.budgetBase * lv.budget, budgetPerWave: w.budgetPerWave * lv.budget };
+    this.spawnQueue = generateWave(this.wave, params, this.d.roster, this.rng, this.press)
+      .map(s => ({ ...s, hpMul: s.hpMul * lv.hp }));
     this.waveTime = 0;
     this.waveLeaks = 0;
     this.setPhase('wave');
@@ -228,21 +281,20 @@ export class Sim {
 
   private setPhase(p: Phase) { this.phase = p; this.phaseT = 0; this.events.push({ t: 'phase', phase: p }); }
 
-  /** 關卡轉場：守住 → 地圖碎裂（塔退費）→ 新地圖組起 → 可以蓋塔 */
+  /** 關卡轉場：守住 → 地圖碎裂（塔拆除）→ 新地圖組起 → 重新佈陣 */
   private stepTransition(dt: number) {
     this.phaseT += dt;
     const L = this.d.levels;
     if (this.phase === 'clear' && this.phaseT >= L.clearTime) {
-      for (const t of this.towers) this.coins += Math.floor(t.spent * L.refund);
-      this.towers = []; this.projectiles = [];
+      this.towers = []; this.projectiles = []; this.soldiers = [];
       this.setPhase('crumble');
     } else if (this.phase === 'crumble' && this.phaseT >= L.crumbleTime) {
       this.level++;
       this.loadMap(this.makeMap(this.level));
       this.setPhase('rise');
     } else if (this.phase === 'rise' && this.phaseT >= L.riseTime) {
+      this.resetLevel();
       this.setPhase('build');
-      this.armNext(this.autoCfg?.afterMapDelay ?? -1);
     }
   }
 
@@ -254,7 +306,8 @@ export class Sim {
     this.enemies.push({
       id: this.nextId++, type, hp, maxHp: hp, dist: 0, x: pos.x, y: pos.y,
       slow: 0, slowTime: 0, boss: !!def.boss, dashState: 'walk',
-      dashTimer: def.dash ? a + this.rng() * (b - a) : 0, dashDamageAcc: 0, alive: true,
+      dashTimer: def.dash ? a + this.rng() * (b - a) : 0, dashDamageAcc: 0,
+      foe: null, engaged: 0, atkCd: def.atkT ?? 1, alive: true,
     });
   }
 
@@ -274,22 +327,118 @@ export class Sim {
     }
     if (e.hp <= 0) {
       e.alive = false;
-      const reward = Math.round(def.reward * this.mods.rewardMul);
+      const reward = def.reward;
       this.coins += reward; this.stats.coinsEarned += reward; this.stats.cleaned++;
       this.events.push({ t: 'clean', id: e.id, x: e.x, y: e.y, reward, type: e.type });
     }
   }
 
   private hurtTree(dmg: number) {
-    if (this.shield > 0) { this.shield--; this.events.push({ t: 'treeHit', dmg: 0, blocked: true }); return; }
     this.hp -= dmg; this.stats.damageTaken += dmg;
     this.events.push({ t: 'treeHit', dmg, blocked: false });
+  }
+
+  // ---------- 勇士 ----------
+  private rallyPos(t: Tower, slot: number, n: number) {
+    const lat = (n === 2 ? [-20, 20] : [-28, 0, 28])[slot % n] ?? 0;
+    const p = this.posAt(t.rallyDist), d = this.dirAt(t.rallyDist);
+    return { x: p.x - d.y * lat, y: p.y + d.x * lat };
+  }
+  private spawnSoldier(t: Tower) {
+    const s = this.towerStats(t);
+    const used = this.soldiers.filter(m => m.towerId === t.id).map(m => m.slot);
+    let slot = 0; while (used.includes(slot)) slot++;
+    const m: Soldier = {
+      id: this.nextId++, towerId: t.id, slot, x: t.x, y: t.y, hp: s.hp, maxHp: s.hp, damage: s.damage,
+      target: null, cd: 0.3 + this.rng() * 0.3, fighting: false, alive: true,
+    };
+    this.soldiers.push(m);
+    this.events.push({ t: 'soldierSpawn', id: m.id, towerId: t.id });
+  }
+  private dropSoldier(m: Soldier, died: boolean) {
+    if (!m.alive) return;
+    m.alive = false;
+    const e = this.enemies.find(e => e.id === m.target);
+    if (e) { e.engaged = Math.max(0, e.engaged - 1); if (e.foe === m.id) e.foe = null; }
+    for (const e of this.enemies) if (e.foe === m.id) e.foe = null;
+    if (died) this.events.push({ t: 'soldierDie', id: m.id, x: m.x, y: m.y });
+  }
+
+  private stepSoldiers(dt: number) {
+    // 澡堂補兵
+    for (const t of this.towers) {
+      if (this.d.towers[t.type].kind !== 'barracks') continue;
+      const s = this.towerStats(t);
+      const n = this.soldiers.filter(m => m.towerId === t.id && m.alive).length;
+      if (n >= s.soldiers) { if (!t.filled) { t.filled = true; t.respawn = s.respawn; } continue; }
+      t.respawn -= dt;
+      if (t.respawn <= 0) { this.spawnSoldier(t); t.respawn = t.filled ? s.respawn : 0.6; }
+    }
+    for (const m of this.soldiers) {
+      if (!m.alive) continue;
+      const t = this.towers.find(t => t.id === m.towerId);
+      if (!t) { this.dropSoldier(m, false); continue; }
+      const s = this.towerStats(t);
+      let e = m.target != null ? this.enemies.find(q => q.id === m.target && q.alive) ?? null : null;
+      if (m.target != null && (!e || Math.abs(e.dist - t.rallyDist) > s.range + 30)) {
+        if (e) { e.engaged = Math.max(0, e.engaged - 1); if (e.foe === m.id) e.foe = null; }
+        m.target = null; e = null;
+      }
+      if (!e) {
+        let best: Enemy | null = null, bd = Infinity;
+        for (const q of this.enemies) {
+          if (!q.alive || Math.abs(q.dist - t.rallyDist) > s.range) continue;
+          const d = Math.hypot(q.x - m.x, q.y - m.y) + q.engaged * 60;
+          if (d < bd) { bd = d; best = q; }
+        }
+        if (best) { e = best; m.target = best.id; best.engaged++; }
+      }
+      let gx: number, gy: number;
+      m.fighting = false;
+      if (e) {
+        const dir = this.dirAt(e.dist), reach = this.d.enemies[e.type].radius + SOLDIER_RAD + 6;
+        gx = e.x + dir.x * reach; gy = e.y + dir.y * reach;
+        const d = Math.hypot(e.x - m.x, e.y - m.y);
+        if (d < reach + 10) {
+          m.fighting = true;
+          if (e.foe == null) e.foe = m.id;
+          if (d < reach + 4) { gx = m.x; gy = m.y; }
+        }
+      } else {
+        const n = s.soldiers;
+        const r = this.rallyPos(t, m.slot, n); gx = r.x; gy = r.y;
+      }
+      const dx = gx - m.x, dy = gy - m.y, dl = Math.hypot(dx, dy);
+      if (dl > 1) { const st = Math.min(dl, SOLDIER_SPEED * dt); m.x += dx / dl * st; m.y += dy / dl * st; }
+      m.cd -= dt;
+      if (m.fighting && e && m.cd <= 0) {
+        m.cd = SOLDIER_ATK * (0.9 + this.rng() * 0.2);
+        this.events.push({ t: 'strike', x: (m.x + e.x) / 2, y: (m.y + e.y) / 2, byMan: true });
+        this.damage(e, m.damage);
+        if (!e.alive) { m.target = null; }
+      }
+    }
+    this.soldiers = this.soldiers.filter(m => m.alive);
+  }
+
+  /** 被擋住的卡皮反擊勇士；Boss 一掌拍飛附近所有勇士 */
+  private enemyMelee(e: Enemy, dt: number) {
+    const m = e.foe != null ? this.soldiers.find(s => s.id === e.foe && s.alive) : null;
+    if (!m) { e.foe = null; return; }
+    const def = this.d.enemies[e.type];
+    e.atkCd -= dt;
+    if (e.atkCd > 0) return;
+    e.atkCd = def.atkT ?? 1;
+    const dmg = (def.atk ?? 0) * this.lv.melee;
+    const list = e.boss ? this.soldiers.filter(s => s.alive && Math.hypot(s.x - e.x, s.y - e.y) < 60) : [m];
+    this.events.push({ t: 'strike', x: (m.x + e.x) / 2, y: (m.y + e.y) / 2, byMan: false });
+    for (const s of list) { s.hp -= dmg; if (s.hp <= 0) this.dropSoldier(s, true); }
   }
 
   // ---------- 主迴圈 ----------
   step(dt: number) {
     if (this.phase === 'clear' || this.phase === 'crumble' || this.phase === 'rise') { this.stepTransition(dt); return; }
-    if (this.phase === 'won' || this.phase === 'lost' || this.phase === 'card') return;
+    if (this.phase === 'lost') return;
     this.phaseT += dt;
     // 連續波次：倒數到 0 自動開下一波
     if (this.phase === 'build' && this.nextIn >= 0) { this.nextIn -= dt; if (this.nextIn <= 0) { this.nextIn = -1; this.startWave(); } }
@@ -302,6 +451,8 @@ export class Sim {
         this.spawn(next.type, next.hpMul);
       }
     }
+
+    this.stepSoldiers(dt);
 
     // 敵人移動
     for (const e of this.enemies) {
@@ -316,6 +467,10 @@ export class Sim {
         else if (e.dashState === 'stun') { speed = 0; if (e.dashTimer <= 0) this.resetDash(e); }
       }
       if (e.slowTime > 0) { e.slowTime -= dt; speed *= 1 - e.slow; if (e.slowTime <= 0) e.slow = 0; }
+      if (e.foe != null) {
+        this.enemyMelee(e, dt);
+        if (e.foe != null) speed *= e.boss ? 0.55 : 0; // 被勇士擋住；Boss 只會被拖慢
+      }
       e.dist += speed * dt;
       const p = this.posAt(e.dist); e.x = p.x; e.y = p.y;
       if (e.dist >= this.pathLength) {
@@ -324,55 +479,8 @@ export class Sim {
       }
     }
 
-    // 塔攻擊
-    for (const t of this.towers) {
-      t.cooldown -= dt;
-      if (t.cooldown > 0) continue;
-      const s = this.towerStats(t);
-      const def = this.d.towers[t.type];
-      const inRange = this.enemies.filter(e => e.alive && Math.hypot(e.x - t.x, e.y - t.y) <= s.range);
-      if (!inRange.length) continue;
-      inRange.sort((a, b) => b.dist - a.dist); // 目標：最前面的
-      if (def.kind === 'pulse') {
-        for (const e of inRange) this.damage(e, s.damage, s.slow, s.slowTime);
-        this.events.push({ t: 'pulse', id: t.id, x: t.x, y: t.y, r: s.range });
-      } else {
-        const shots = def.kind === 'bullet' ? 1 + this.mods.extraShots : 1;
-        for (let i = 0; i < shots; i++) {
-          const target = inRange[i % inRange.length];
-          const ang = Math.atan2(target.y - t.y, target.x - t.x) + (shots > 1 ? (i - (shots - 1) / 2) * 0.12 : 0);
-          t.angle = ang;
-          this.projectiles.push({
-            id: this.nextId++, kind: def.kind, x: t.x, y: t.y,
-            vx: Math.cos(ang), vy: Math.sin(ang), speed: s.projSpeed, damage: s.damage,
-            targetId: def.kind === 'bullet' ? target.id : null, pierceLeft: s.pierce, hit: new Set(),
-            life: (s.range * 1.4) / s.projSpeed, slow: s.slow, slowTime: s.slowTime, towerType: t.type,
-          });
-        }
-      }
-      if (def.kind !== 'pulse') this.events.push({ t: 'fire', id: t.id, angle: t.angle });
-      t.cooldown = s.interval;
-    }
-
-    // 投射物
-    for (const p of this.projectiles) {
-      if (p.kind === 'bullet' && p.targetId != null) {
-        const tg = this.enemies.find(e => e.id === p.targetId && e.alive);
-        if (tg) { const a = Math.atan2(tg.y - p.y, tg.x - p.x); p.vx = Math.cos(a); p.vy = Math.sin(a); }
-      }
-      p.x += p.vx * p.speed * dt; p.y += p.vy * p.speed * dt; p.life -= dt;
-      for (const e of this.enemies) {
-        if (!e.alive || p.hit.has(e.id)) continue;
-        const r = this.d.enemies[e.type].radius + 6;
-        if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= r * r) {
-          p.hit.add(e.id); this.damage(e, p.damage, p.slow, p.slowTime);
-          this.events.push({ t: 'hit', x: p.x, y: p.y });
-          p.pierceLeft--;
-          if (p.pierceLeft <= 0) { p.life = 0; break; }
-        }
-      }
-    }
-    this.projectiles = this.projectiles.filter(p => p.life > 0);
+    this.stepTowers(dt);
+    this.stepProjectiles(dt);
     this.enemies = this.enemies.filter(e => e.alive);
 
     if (this.hp <= 0) { this.hp = 0; this.setPhase('lost'); return; }
@@ -390,10 +498,115 @@ export class Sim {
       this.coins += bonus; this.stats.coinsEarned += bonus;
       this.projectiles = [];
       this.events.push({ t: 'waveEnd', wave: this.wave });
-      if (this.wave >= this.totalWaves) this.setPhase('won');
-      else if (this.d.waves.cardAfterWaves.includes(this.wave)) { this.rollCards(); this.setPhase('card'); }
-      else { this.setPhase('build'); this.armNext(this.autoCfg?.nextDelay ?? -1); }
+      if (this.wave >= this.totalWaves) {
+        this.levelsCleared++;
+        this.events.push({ t: 'levelClear', level: this.level });
+        this.setPhase('clear');
+      } else { this.setPhase('build'); this.armNext(this.autoCfg?.nextDelay ?? -1); }
     }
+  }
+
+  private stepTowers(dt: number) {
+    for (const t of this.towers) {
+      const def = this.d.towers[t.type];
+      if (def.kind === 'barracks') continue;
+      t.cooldown -= dt;
+      if (t.cooldown > 0) continue;
+      const s = this.towerStats(t);
+      const minR = s.minRange ?? 0;
+      const inRange = this.enemies.filter(e => {
+        if (!e.alive) return false;
+        const d = Math.hypot(e.x - t.x, e.y - t.y);
+        return d <= s.range && d >= minR;
+      });
+      if (!inRange.length) continue;
+      inRange.sort((a, b) => b.dist - a.dist); // 目標：最前面的
+      if (def.kind === 'bullet') {
+        for (let i = 0; i < s.shooters; i++) {
+          const target = inRange[i % inRange.length];
+          const ang = Math.atan2(target.y - t.y, target.x - t.x);
+          t.angle = ang;
+          this.projectiles.push(this.proj({
+            kind: 'bullet', x: t.x, y: t.y, vx: Math.cos(ang), vy: Math.sin(ang), speed: s.projSpeed,
+            damage: s.damage, targetId: target.id, life: (s.range * 1.4) / s.projSpeed, towerType: t.type,
+          }));
+        }
+        this.events.push({ t: 'fire', id: t.id, angle: t.angle });
+      } else if (def.kind === 'lob') {
+        const e = inRange[0];
+        const dist = Math.hypot(e.x - t.x, e.y - t.y);
+        const T = 0.5 + dist / 380;
+        const lead = e.foe != null ? 0 : this.d.enemies[e.type].speed * (1 - e.slow) * T * 0.9;
+        const q = this.posAt(Math.min(this.pathLength, e.dist + lead));
+        t.angle = Math.atan2(q.y - t.y, q.x - t.x);
+        this.projectiles.push(this.proj({
+          kind: 'lob', x: t.x, y: t.y, x0: t.x, y0: t.y, tx: q.x, ty: q.y, t: 0, T, splash: s.splash,
+          damage: s.damage, life: T + 1, towerType: t.type,
+        }));
+        this.events.push({ t: 'fire', id: t.id, angle: t.angle });
+        this.events.push({ t: 'lob', id: t.id, x0: t.x, y0: t.y, x1: q.x, y1: q.y, T });
+      } else if (def.kind === 'chain') {
+        let cur: Enemy | undefined = inRange[0], dmg = s.damage;
+        const hit = new Set<number>(), pts: [number, number][] = [[t.x, t.y]];
+        for (let j = 0; j < s.jumps && cur; j++) {
+          hit.add(cur.id); pts.push([cur.x, cur.y]);
+          const cx = cur.x, cy = cur.y;
+          this.damage(cur, dmg, s.slow, s.slowTime);
+          dmg *= 0.86;
+          let nb: Enemy | undefined, nd = s.jumpRange;
+          for (const q of this.enemies) {
+            if (!q.alive || hit.has(q.id)) continue;
+            const d = Math.hypot(q.x - cx, q.y - cy);
+            if (d < nd) { nd = d; nb = q; }
+          }
+          cur = nb;
+        }
+        t.angle = Math.atan2(pts[1][1] - t.y, pts[1][0] - t.x);
+        this.events.push({ t: 'chain', id: t.id, pts });
+      }
+      t.cooldown = s.interval;
+    }
+  }
+
+  private proj(p: Partial<Projectile>): Projectile {
+    return {
+      id: this.nextId++, kind: 'bullet', x: 0, y: 0, vx: 0, vy: 0, speed: 0, damage: 0, targetId: null, life: 1,
+      towerType: 'watergun', x0: 0, y0: 0, tx: 0, ty: 0, t: 0, T: 0, splash: 0, ...p,
+    } as Projectile;
+  }
+
+  private stepProjectiles(dt: number) {
+    for (const p of this.projectiles) {
+      if (p.kind === 'lob') {
+        p.t += dt;
+        const k = Math.min(1, p.t / p.T);
+        p.x = p.x0 + (p.tx - p.x0) * k; p.y = p.y0 + (p.ty - p.y0) * k;
+        if (k >= 1) {
+          p.life = 0;
+          this.events.push({ t: 'splash', x: p.tx, y: p.ty, r: p.splash });
+          for (const e of this.enemies) {
+            if (!e.alive) continue;
+            const d = Math.hypot(e.x - p.tx, e.y - p.ty);
+            const r = p.splash + this.d.enemies[e.type].radius * 0.5;
+            if (d <= r) this.damage(e, p.damage * (1 - 0.5 * d / r));
+          }
+        }
+        continue;
+      }
+      const tg = p.targetId != null ? this.enemies.find(e => e.id === p.targetId && e.alive) : undefined;
+      if (tg) { const a = Math.atan2(tg.y - p.y, tg.x - p.x); p.vx = Math.cos(a); p.vy = Math.sin(a); }
+      p.x += p.vx * p.speed * dt; p.y += p.vy * p.speed * dt; p.life -= dt;
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const r = this.d.enemies[e.type].radius + 6;
+        if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= r * r) {
+          this.damage(e, p.damage);
+          this.events.push({ t: 'hit', x: p.x, y: p.y });
+          p.life = 0; break;
+        }
+      }
+    }
+    this.projectiles = this.projectiles.filter(p => p.life > 0);
   }
 
   private resetDash(e: Enemy) {
@@ -401,60 +614,11 @@ export class Sim {
     e.dashState = 'walk'; e.dashTimer = a + this.rng() * (b - a);
   }
 
-  // ---------- 卡牌 ----------
-  private availableCards(): Card[] {
-    return (this.d.cards.cards as Card[]).filter(c => c.max == null || (this.pickedCards[c.id] ?? 0) < c.max);
-  }
-  rollCards() {
-    const pool = this.availableCards();
-    const w = this.d.cards.rarityWeights;
-    const choices: Card[] = [];
-    let guard = 0;
-    while (choices.length < 3 && guard++ < 200) {
-      const r = this.rng() * (w.common + w.rare + w.epic);
-      const rarity = r < w.common ? 'common' : r < w.common + w.rare ? 'rare' : 'epic';
-      const cands = pool.filter(c => c.rarity === rarity && !choices.some(x => x.name === c.name));
-      if (!cands.length) continue;
-      choices.push(cands[Math.floor(this.rng() * cands.length)]);
-    }
-    this.cardChoices = choices;
-  }
-  reroll(): boolean {
-    if (this.phase !== 'card' || this.coins < this.rerollCost) return false;
-    this.coins -= this.rerollCost; this.rerollCost += this.d.cards.rerollStep;
-    this.rollCards();
-    return true;
-  }
-  pickCard(i: number): boolean {
-    if (this.phase !== 'card' || !this.cardChoices[i]) return false;
-    const c = this.cardChoices[i];
-    for (const m of c.mods) {
-      if (m.stat === 'coins') { this.coins += m.value; continue; }
-      if (m.stat === 'shield') { this.shield += m.value; continue; }
-      const k = m.stat as keyof Mods;
-      this.mods[k] = m.op === 'max' ? Math.max(this.mods[k], m.value) : this.mods[k] + m.value;
-    }
-    this.pickedCards[c.id] = (this.pickedCards[c.id] ?? 0) + 1;
-    this.hp = Math.min(this.maxHp, this.hp + this.d.waves.healAfterCard);
-    this.cardChoices = [];
-    if (this.d.levels?.waveBreaks?.includes(this.wave)) this.setPhase('clear');
-    else { this.setPhase('build'); this.armNext(this.autoCfg?.nextDelay ?? -1); }
-    return true;
-  }
-
-  /** 除錯用：跳至指定波數（1 起算）所屬地圖、補發金幣，並設為可開該波的 build 狀態 */
+  /** 除錯用：在目前地圖跳到第 wave 波（1 起算）前，補發中間各波的金幣 */
   debugJumpTo(wave: number) {
     const target = Math.max(1, Math.min(Math.floor(wave), this.totalWaves));
-    const breaks: number[] = this.d.levels?.waveBreaks ?? [];
-    const targetLevel = breaks.filter(b => b < target).length;
-    if (targetLevel !== this.level) {
-      this.level = targetLevel;
-      this.loadMap(this.makeMap(targetLevel));
-    }
     const [base, per] = this.d.waves.waveBonus;
-    for (let w = 1; w < target; w++) {
-      this.coins += base + per * w + 45 + w * 12;
-    }
+    for (let w = 1; w < target; w++) this.coins += base + per * w + 45 + w * 12;
     this.wave = target - 1;
     this.phase = 'build';
   }

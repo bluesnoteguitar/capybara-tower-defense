@@ -237,7 +237,7 @@ export function startGame() {
       terrain = new Terrain(sim.map, sim.level); terrain.hideAll(); scene.add(terrain.root);
       actors.terrain = terrain;
       CAM.base = fitBase(CAM.aspect); resetCam();
-      ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}`);
+      ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}・10 波後迎戰 Boss`);
       weather.setBiome(terrain.biome.weather);
     }
     // 天氣：粒子跟著鏡頭焦點；下雨時日光變暗、天色變灰；雨天地面濺起小水花

@@ -44,7 +44,7 @@ export class Terrain {
 
   constructor(map: any, public level = 0, seed = 3) {
     const rng = makeRng(seed + level * 101), mat = makeMat();
-    const B = this.biome = BIOMES[Math.min(level, BIOMES.length - 1)];
+    const B = this.biome = BIOMES[level % BIOMES.length];
     const pts = (map.path as number[][]).map(([x, y]) => toWorld(x, y));
     this.slots = (map.slots as number[][]).map(([x, y]) => toWorld(x, y));
     const hw = this.hw = FIELD_W / 2 + 0.35, hh = this.hh = FIELD_H / 2 + 0.35;
