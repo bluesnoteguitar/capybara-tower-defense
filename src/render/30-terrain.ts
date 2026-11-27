@@ -178,7 +178,10 @@ export class Terrain {
       q.S.cyl(0.38, 0.38, 0.02, q.x, 0.115 + q.h, q.z, mixC(B.stone, COL.white, 0.25), { n: 12, jit: 0.04 });
     }
     // 裝飾（依地區調整花、泥坑、草叢的量）
-    const free = (x: number, z: number, r: number) => distToPath(x, z, pts) > 0.55 + r && this.slots.every(p => Math.hypot(p.x - x, p.z - z) > 0.65 + r);
+    const free = (x: number, z: number, r: number) =>
+      distToPath(x, z, pts) > 0.55 + r &&
+      this.slots.every(p => Math.hypot(p.x - x, p.z - z) > 0.65 + r) &&
+      Math.hypot(tw.x - x, tw.z + 0.15 - z) > 0.85 + r;
     for (let i = 0; i < 160; i++) {
       const x = rng.range(-hw + 0.2, hw - 0.2), z = rng.range(-hh + 0.2, hh - 0.2);
       if (!free(x, z, 0)) continue;
@@ -192,8 +195,12 @@ export class Terrain {
       const q = put(x, z), r = rng.range(0.22, 0.42);
       const P = B.poolGlow ? q.G : q.S; // 熔岩池自發光
       if (B.poolGlow) q.S.cyl(r * 1.15, r * 1.2, 0.03, q.x, 0.02 + q.h, q.z, B.rock, { n: 9, jit: 0.1 });
+      if (B.key === 'frost') q.S.cyl(r * 1.18, r * 1.22, 0.025, q.x, 0.02 + q.h, q.z, COL.white, { n: 9, s: [1, 1, rng.range(0.65, 1)], jit: 0.06 });
       P.cyl(r, r, 0.03, q.x, 0.03 + q.h, q.z, B.pool, { n: 9, s: [1, 1, rng.range(0.6, 1)], jit: 0.08 });
       P.cyl(r * 0.6, r * 0.6, 0.03, q.x + 0.04, 0.04 + q.h, q.z, B.poolL, { n: 8, jit: 0.06 });
+      if (B.key === 'fen') {
+        for (let k = 0; k < 2; k++) q.S.cyl(0.07, 0.07, 0.015, q.x + rng.range(-r * 0.45, r * 0.45), 0.055 + q.h, q.z + rng.range(-r * 0.35, r * 0.35), B.grassL, { n: 6 });
+      }
     }
     for (let i = 0; i < 26 * B.bushes; i++) {
       const x = rng() < 0.5 ? rng.range(-hw + 0.3, -hw + 0.9) : rng.range(hw - 0.9, hw - 0.3);
@@ -206,6 +213,149 @@ export class Terrain {
       if (!free(x, z, 0.1)) continue;
       const q = put(x, z);
       q.S.sph(rng.range(0.08, 0.17), q.x, 0.05 + q.h, q.z, B.stone, { s: [1.3, 0.6, 1], w: 6, h: 4, jit: 0.1 });
+    }
+    // 五張戰場的招牌場景物件（用 put() 放進地塊，碎裂時一起掉落）
+    const placedProps: { x: number; z: number; r: number }[] = [];
+    const pickSpot = (r: number, edge = false) => {
+      for (let t = 0; t < 50; t++) {
+        const x = edge
+          ? (rng() < 0.5 ? rng.range(-hw + 0.35, -hw + 1.15) : rng.range(hw - 1.15, hw - 0.35))
+          : rng.range(-hw + 0.4, hw - 0.4);
+        const z = rng.range(-hh + 0.4, hh - 0.4);
+        if (!free(x, z, r)) continue;
+        if (placedProps.some(p => Math.hypot(p.x - x, p.z - z) < p.r + r + 0.25)) continue;
+        placedProps.push({ x, z, r });
+        return put(x, z);
+      }
+      return null;
+    };
+    if (B.key === 'ash') {
+      // 焦黑枯樹
+      for (let i = 0; i < 5; i++) {
+        const q = pickSpot(0.28, true); if (!q) continue;
+        const h = rng.range(0.85, 1.25), c = H(0x282321);
+        q.S.cyl(0.06, 0.12, h, q.x, h / 2 + q.h, q.z, c, { n: 6, jit: 0.06 });
+        for (let b = 0; b < 3; b++) {
+          const a = (b / 3) * TAU + rng() * 0.6;
+          q.S.cyl(0.025, 0.05, 0.45, q.x + Math.cos(a) * 0.16, h * 0.78 + q.h, q.z + Math.sin(a) * 0.16, c, { n: 5, r: [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9] });
+        }
+      }
+      // 蓋著灰的大石
+      for (let i = 0; i < 5; i++) {
+        const q = pickSpot(0.32); if (!q) continue;
+        const s = rng.range(0.24, 0.34);
+        q.S.sph(s, q.x, s * 0.45 + q.h, q.z, B.rock, { s: [1.2, 0.85, 1], w: 6, h: 4, jit: 0.12 });
+        q.S.sph(s * 0.72, q.x, s * 0.72 + q.h, q.z, B.grassL, { s: [1.1, 0.35, 0.95], w: 6, h: 3, jit: 0.08 });
+      }
+      // 倒塌石牆殘骸
+      for (let i = 0; i < 3; i++) {
+        const q = pickSpot(0.35); if (!q) continue;
+        const ry = rng.range(0, TAU);
+        q.S.box(0.55, 0.34, 0.16, q.x, 0.16 + q.h, q.z, B.stone, { r: [0.1, ry, 0.12], jit: 0.08 });
+        q.S.box(0.22, 0.16, 0.16, q.x + 0.25, 0.08 + q.h, q.z + 0.18, B.rock, { r: [0.3, ry + 0.5, 0.2], jit: 0.06 });
+      }
+    } else if (B.key === 'frost') {
+      // 積雪松樹
+      for (let i = 0; i < 6; i++) {
+        const q = pickSpot(0.3, true); if (!q) continue;
+        q.S.cyl(0.06, 0.08, 0.38, q.x, 0.19 + q.h, q.z, COL.woodD, { n: 6 });
+        for (let k = 0; k < 3; k++) {
+          const r = 0.34 - k * 0.07, y = 0.45 + k * 0.24 + q.h;
+          q.S.cone(r, 0.36, q.x, y, q.z, B.bushA, { n: 7 });
+          q.S.cone(r * 0.78, 0.2, q.x, y + 0.1, q.z, COL.white, { n: 7 });
+        }
+      }
+      // 冰晶
+      for (let i = 0; i < 5; i++) {
+        const q = pickSpot(0.24); if (!q) continue;
+        for (let k = 0; k < 3; k++) {
+          const ox = rng.range(-0.1, 0.1), oz = rng.range(-0.1, 0.1), ch = rng.range(0.32, 0.58);
+          q.G.cone(rng.range(0.06, 0.1), ch, q.x + ox, ch * 0.45 + q.h, q.z + oz, k % 2 ? H(0x88dcff) : H(0xc8f2ff), { n: 5, r: [rng.range(-0.25, 0.25), 0, rng.range(-0.25, 0.25)] });
+        }
+      }
+    } else if (B.key === 'fen') {
+      // 垂柳
+      for (let i = 0; i < 4; i++) {
+        const q = pickSpot(0.36, true); if (!q) continue;
+        q.S.cyl(0.08, 0.12, 0.78, q.x, 0.39 + q.h, q.z, COL.woodD, { n: 6, r: [0.1, 0, 0.08] });
+        q.S.sph(0.42, q.x + 0.04, 0.88 + q.h, q.z, B.bushA, { s: [1.15, 0.75, 1.15], w: 7, h: 5, jit: 0.08 });
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * TAU;
+          q.S.cyl(0.03, 0.015, 0.48, q.x + Math.cos(a) * 0.34, 0.62 + q.h, q.z + Math.sin(a) * 0.34, B.grassL, { n: 4 });
+        }
+      }
+      // 蘆葦叢
+      for (let i = 0; i < 7; i++) {
+        const q = pickSpot(0.18); if (!q) continue;
+        for (let k = 0; k < 5; k++) {
+          const ox = rng.range(-0.12, 0.12), oz = rng.range(-0.12, 0.12), rh = rng.range(0.35, 0.55);
+          q.S.cyl(0.014, 0.018, rh, q.x + ox, rh / 2 + q.h, q.z + oz, B.grass, { n: 4, r: [rng.range(-0.12, 0.12), 0, rng.range(-0.12, 0.12)] });
+          q.S.cyl(0.03, 0.03, 0.1, q.x + ox, rh + q.h, q.z + oz, COL.mud, { n: 5 });
+        }
+      }
+      // 發光小蘑菇
+      for (let i = 0; i < 7; i++) {
+        const q = pickSpot(0.15); if (!q) continue;
+        for (let k = 0; k < 3; k++) {
+          const ox = rng.range(-0.1, 0.1), oz = rng.range(-0.1, 0.1), mh = rng.range(0.08, 0.14);
+          q.S.cyl(0.018, 0.022, mh, q.x + ox, mh / 2 + q.h, q.z + oz, COL.white, { n: 5 });
+          q.G.cone(rng.range(0.055, 0.08), 0.05, q.x + ox, mh + 0.02 + q.h, q.z + oz, k % 2 ? H(0x7affc8) : H(0xb8ff6a), { n: 6 });
+        }
+      }
+    } else if (B.key === 'lava') {
+      // 黑曜石尖刺
+      for (let i = 0; i < 6; i++) {
+        const q = pickSpot(0.28); if (!q) continue;
+        for (let k = 0; k < 3; k++) {
+          const sh = rng.range(0.35, 0.7);
+          q.S.cone(rng.range(0.08, 0.14), sh, q.x + rng.range(-0.12, 0.12), sh * 0.45 + q.h, q.z + rng.range(-0.12, 0.12), H(0x1e1624), { n: 5, r: [rng.range(-0.3, 0.3), 0, rng.range(-0.3, 0.3)] });
+        }
+      }
+      // 地面發光裂縫
+      for (let i = 0; i < 6; i++) {
+        const q = pickSpot(0.32); if (!q) continue;
+        const ry = rng.range(0, TAU);
+        q.G.box(0.65, 0.03, 0.07, q.x, 0.025 + q.h, q.z, H(0xff5a14), { r: [0, ry, 0] });
+        q.G.box(0.38, 0.035, 0.04, q.x + 0.1, 0.03 + q.h, q.z + 0.08, H(0xffc040), { r: [0, ry + 0.6, 0] });
+      }
+      // 冒煙的噴氣孔
+      for (let i = 0; i < 4; i++) {
+        const q = pickSpot(0.28); if (!q) continue;
+        q.S.cyl(0.14, 0.28, 0.24, q.x, 0.12 + q.h, q.z, B.rock, { n: 8, jit: 0.08 });
+        q.G.cyl(0.09, 0.09, 0.03, q.x, 0.24 + q.h, q.z, H(0xff6a1a), { n: 7 });
+        for (let s = 0; s < 3; s++) q.S.sph(0.07 + s * 0.025, q.x + s * 0.04, 0.38 + s * 0.18 + q.h, q.z, H(0x7a7270), { w: 5, h: 4 });
+      }
+    } else if (B.key === 'dusk') {
+      // 仙人掌
+      for (let i = 0; i < 6; i++) {
+        const q = pickSpot(0.24); if (!q) continue;
+        const ch = rng.range(0.52, 0.78), cg = H(0x4f8a48);
+        q.S.cyl(0.07, 0.08, ch, q.x, ch / 2 + q.h, q.z, cg, { n: 7 });
+        q.S.box(0.22, 0.08, 0.08, q.x + 0.11, ch * 0.55 + q.h, q.z, cg);
+        q.S.cyl(0.045, 0.05, 0.24, q.x + 0.2, ch * 0.55 + 0.12 + q.h, q.z, cg, { n: 6 });
+        if (i % 2 === 0) {
+          q.S.box(0.18, 0.07, 0.07, q.x - 0.1, ch * 0.42 + q.h, q.z, cg);
+          q.S.cyl(0.04, 0.045, 0.2, q.x - 0.18, ch * 0.42 + 0.1 + q.h, q.z, cg, { n: 6 });
+        }
+      }
+      // 砂岩拱門／方山
+      const arch = pickSpot(0.45, true);
+      if (arch) {
+        const sc = H(0xb86f44);
+        arch.S.box(0.18, 0.65, 0.2, arch.x - 0.26, 0.32 + arch.h, arch.z, sc, { jit: 0.06 });
+        arch.S.box(0.18, 0.65, 0.2, arch.x + 0.26, 0.32 + arch.h, arch.z, sc, { jit: 0.06 });
+        arch.S.box(0.74, 0.16, 0.22, arch.x, 0.68 + arch.h, arch.z, B.wall, { jit: 0.06 });
+      }
+      for (let i = 0; i < 3; i++) {
+        const q = pickSpot(0.38, true); if (!q) continue;
+        q.S.cyl(0.3, 0.42, 0.42, q.x, 0.21 + q.h, q.z, H(0xb86f44), { n: 6, jit: 0.06 });
+        q.S.cyl(0.24, 0.28, 0.16, q.x, 0.5 + q.h, q.z, B.wall, { n: 6, jit: 0.04 });
+      }
+      // 沙丘紋路
+      for (let i = 0; i < 8; i++) {
+        const q = pickSpot(0.28); if (!q) continue;
+        q.S.sph(0.22, q.x, 0.03 + q.h, q.z, B.grassL, { s: [2.2, 0.22, 0.7], w: 6, h: 3 });
+      }
     }
     // 火盆：沿著小路兩旁、離塔位遠一點的地方（火光營造 Cinderwatch 的夜戰氣氛）
     let placed = 0;
