@@ -1,0 +1,23 @@
+{
+  "rarityWeights": { "common": 60, "rare": 30, "epic": 10 },
+  "rerollBase": 15,
+  "rerollStep": 15,
+  "cards": [
+    { "id": "thick_c", "name": "水柱增粗", "rarity": "common", "desc": "全部塔洗淨力 +15%", "mods": [{ "stat": "damageMul", "op": "add", "value": 0.15 }] },
+    { "id": "thick_r", "name": "水柱增粗", "rarity": "rare", "desc": "全部塔洗淨力 +25%", "mods": [{ "stat": "damageMul", "op": "add", "value": 0.25 }] },
+    { "id": "thick_e", "name": "水柱增粗", "rarity": "epic", "desc": "全部塔洗淨力 +40%", "mods": [{ "stat": "damageMul", "op": "add", "value": 0.40 }] },
+    { "id": "multi_r", "name": "多重水柱", "rarity": "rare", "desc": "水槍塔一次多射 +1 發", "mods": [{ "stat": "extraShots", "op": "add", "value": 1 }], "max": 2 },
+    { "id": "multi_e", "name": "多重水柱", "rarity": "epic", "desc": "水槍塔一次多射 +2 發", "mods": [{ "stat": "extraShots", "op": "add", "value": 2 }], "max": 1 },
+    { "id": "press_c", "name": "強力加壓", "rarity": "common", "desc": "水砲穿透 +1", "mods": [{ "stat": "pierceAdd", "op": "add", "value": 1 }] },
+    { "id": "press_r", "name": "強力加壓", "rarity": "rare", "desc": "水砲穿透 +2，洗淨力 +10%", "mods": [{ "stat": "pierceAdd", "op": "add", "value": 2 }, { "stat": "damageMul", "op": "add", "value": 0.1 }] },
+    { "id": "tank_c", "name": "擴充水箱", "rarity": "common", "desc": "立刻 +40 水滴幣", "mods": [{ "stat": "coins", "op": "add", "value": 40 }] },
+    { "id": "tank_r", "name": "擴充水箱", "rarity": "rare", "desc": "立刻 +80 水滴幣", "mods": [{ "stat": "coins", "op": "add", "value": 80 }] },
+    { "id": "tank_e", "name": "擴充水箱", "rarity": "epic", "desc": "立刻 +150 水滴幣", "mods": [{ "stat": "coins", "op": "add", "value": 150 }] },
+    { "id": "refill_c", "name": "快速補水", "rarity": "common", "desc": "全部塔射速 +10%", "mods": [{ "stat": "rateMul", "op": "add", "value": 0.10 }] },
+    { "id": "refill_r", "name": "快速補水", "rarity": "rare", "desc": "全部塔射速 +18%", "mods": [{ "stat": "rateMul", "op": "add", "value": 0.18 }] },
+    { "id": "refill_e", "name": "快速補水", "rarity": "epic", "desc": "全部塔射速 +30%", "mods": [{ "stat": "rateMul", "op": "add", "value": 0.30 }] },
+    { "id": "ice_r", "name": "冰鎮水彈", "rarity": "rare", "desc": "所有攻擊附帶 15% 減速", "mods": [{ "stat": "globalSlow", "op": "max", "value": 0.15 }], "max": 1 },
+    { "id": "bubble_e", "name": "泡泡護盾", "rarity": "epic", "desc": "橘子樹擋下接下來 3 次傷害", "mods": [{ "stat": "shield", "op": "add", "value": 3 }] },
+    { "id": "bounty_c", "name": "賞金獵人", "rarity": "common", "desc": "洗乾淨的獎勵 +20%", "mods": [{ "stat": "rewardMul", "op": "add", "value": 0.2 }] }
+  ]
+}

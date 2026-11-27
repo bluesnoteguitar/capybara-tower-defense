@@ -1,0 +1,51 @@
+{
+  "clean": {
+    "name": "乾淨卡皮",
+    "hp": 28,
+    "speed": 58,
+    "resist": 1.0,
+    "damage": 3,
+    "reward": 3,
+    "radius": 18
+  },
+  "half": {
+    "name": "半髒卡皮",
+    "hp": 90,
+    "speed": 74,
+    "resist": 1.0,
+    "damage": 5,
+    "reward": 6,
+    "radius": 21
+  },
+  "full": {
+    "name": "全髒卡皮",
+    "hp": 200,
+    "speed": 66,
+    "resist": 0.42,
+    "damage": 8,
+    "reward": 12,
+    "radius": 24
+  },
+  "okapika": {
+    "name": "泥潭巨無霸 歐卡皮卡",
+    "hp": 2800,
+    "speed": 42,
+    "resist": 1.0,
+    "damage": 30,
+    "reward": 80,
+    "radius": 40,
+    "boss": true,
+    "dash": {
+      "every": [
+        6,
+        8
+      ],
+      "warn": 0.8,
+      "duration": 1.1,
+      "speedMul": 3.2,
+      "stunOnDamagePct": 0.05,
+      "stunTime": 1.4,
+      "stunDamageMul": 1.6
+    }
+  }
+}
