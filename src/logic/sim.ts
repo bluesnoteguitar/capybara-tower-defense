@@ -42,6 +42,8 @@ export interface Enemy {
   hop: number; eth: boolean; ghostT: number; lastHit: number; haste: number;
   /** 飛行（不走地面）：水球、勇士碰不到 */
   fly: boolean;
+  /** Boss 技能（跺地、召喚）倒數 */
+  skillT: number;
   alive: boolean;
 }
 
@@ -54,6 +56,8 @@ export interface Tower {
   rallyDist: number; respawn: number;
   /** 第一次湊滿勇士前快速出兵 */
   filled: boolean;
+  /** 被雪原巨卡皮凍住的剩餘秒數（凍住時不攻擊、不補兵） */
+  frozen: number;
 }
 
 /** 搓澡勇士（Cinderwatch 的守衛步兵）：站上小路擋住卡皮、當場刷洗 */
@@ -89,6 +93,8 @@ export type SimEvent =
   | { t: 'newFoe'; type: EnemyType }
   | { t: 'explode'; x: number; y: number; r: number }
   | { t: 'split'; x: number; y: number }
+  | { t: 'stomp'; id: number; x: number; y: number; r: number; towers: number[] }
+  | { t: 'summon'; id: number; x: number; y: number; type: EnemyType }
   | { t: 'phase'; phase: Phase };
 
 const SOLDIER_SPEED = 90; // px/秒
@@ -189,6 +195,11 @@ export class Sim {
   }
 
   get levelName() { return this.map.name; }
+  /** 這張地圖的專屬 Boss（依地區輪替） */
+  get bossType(): EnemyType {
+    const b: string[] = this.d.levels?.bosses ?? ['okapika'];
+    return b[this.level % b.length] as EnemyType;
+  }
   get totalWaves() { return this.d.waves.totalWaves; }
   /** 橘子樹剩幾顆橘子（＝生命數，Cinderwatch 的 lives）：撞一下扣幾顆就顯示幾顆 */
   get oranges() { return Math.max(0, Math.ceil(this.hp)); }
@@ -250,7 +261,7 @@ export class Sim {
     this.coins -= cost;
     this.towers.push({
       id: this.nextId++, type, slot, x, y, level: 0, cooldown: 0, spent: cost, angle: -Math.PI / 2,
-      rallyDist: this.d.towers[type].kind === 'barracks' ? this.rallyFor(x, y) : 0, respawn: 0.3, filled: false,
+      rallyDist: this.d.towers[type].kind === 'barracks' ? this.rallyFor(x, y) : 0, respawn: 0.3, filled: false, frozen: 0,
     });
     return true;
   }
@@ -288,7 +299,7 @@ export class Sim {
     this.wave++;
     this.nextIn = -1;
     const lv = this.lv, w = this.d.waves;
-    const params = { ...w, budgetBase: w.budgetBase * lv.budget, budgetPerWave: w.budgetPerWave * lv.budget };
+    const params = { ...w, budgetBase: w.budgetBase * lv.budget, budgetPerWave: w.budgetPerWave * lv.budget, bossType: this.bossType };
     const P = this.d.waves.press?.enabled ? this.d.waves.press : null;
     const pb = P ? Math.pow(this.press, P.budgetExp ?? 1) : 1;
     const ph = P ? 1 - (P.hpWeight ?? 0) + (P.hpWeight ?? 0) * this.press : 1;
@@ -332,7 +343,7 @@ export class Sim {
       dashTimer: def.dash ? a + this.rng() * (b - a) : 0, dashDamageAcc: 0,
       foe: null, engaged: 0, atkCd: def.atkT ?? 1, hpMul,
       hop: this.rng(), eth: false, ghostT: def.ghost ? this.rng() * (def.ghost[0] + def.ghost[1]) : 0, lastHit: -9, haste: 0,
-      fly: !!def.fly, alive: true,
+      fly: !!def.fly, skillT: (def.stomp?.every ?? def.summon?.every ?? 0) * 0.6, alive: true,
     });
   }
 
@@ -375,6 +386,23 @@ export class Sim {
         m.hp -= ex.men * this.lv.melee * 0.6;
         if (m.hp <= 0) this.dropSoldier(m, true);
       }
+    }
+  }
+
+  /** Boss 技能：雪原巨卡皮跺地凍塔、女王／法老召喚小怪 */
+  private bossSkill(e: Enemy, def: any, dt: number) {
+    e.skillT -= dt;
+    if (e.skillT > 0) return;
+    if (def.stomp) {
+      const st = def.stomp; e.skillT = st.every;
+      const hit = this.towers.filter(t => Math.hypot(t.x - e.x, t.y - e.y) <= st.r);
+      for (const t of hit) t.frozen = Math.max(t.frozen, st.stun);
+      this.events.push({ t: 'stomp', id: e.id, x: e.x, y: e.y, r: st.r, towers: hit.map(t => t.id) });
+    }
+    if (def.summon) {
+      const sm = def.summon; e.skillT = sm.every;
+      for (let i = 0; i < sm.n; i++) this.spawn(sm.type, this.lv.hp * sm.hp, Math.max(0, e.dist - 18 - i * 14));
+      this.events.push({ t: 'summon', id: e.id, x: e.x, y: e.y, type: sm.type });
     }
   }
 
@@ -421,6 +449,7 @@ export class Sim {
       if (this.d.towers[t.type].kind !== 'barracks') continue;
       const s = this.towerStats(t);
       const n = this.soldiers.filter(m => m.towerId === t.id && m.alive).length;
+      if (t.frozen > 0) continue;
       if (n >= s.soldiers) { if (!t.filled) { t.filled = true; t.respawn = s.respawn; } continue; }
       t.respawn -= dt;
       if (t.respawn <= 0) { this.spawnSoldier(t); t.respawn = t.filled ? s.respawn : 0.6; }
@@ -525,6 +554,7 @@ export class Sim {
         e.eth = e.ghostT < def.ghost[0];
         if (e.eth && e.foe != null) e.foe = null;
       }
+      if (def.stomp || def.summon) this.bossSkill(e, def, dt);
       if (def.regen && this.time - e.lastHit > 1.2) e.hp = Math.min(e.maxHp, e.hp + def.regen * e.maxHp * dt);
       if (def.dash) {
         e.dashTimer -= dt;
@@ -578,6 +608,7 @@ export class Sim {
   private stepTowers(dt: number) {
     for (const t of this.towers) {
       const def = this.d.towers[t.type];
+      if (t.frozen > 0) { t.frozen = Math.max(0, t.frozen - dt); continue; }
       if (def.kind === 'barracks') continue;
       t.cooldown -= dt;
       if (t.cooldown > 0) continue;

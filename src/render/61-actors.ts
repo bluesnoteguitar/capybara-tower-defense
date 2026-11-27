@@ -12,6 +12,8 @@ import * as audio from '../audio/80-audio';
 /** 敵人種類 → 外觀髒度上限與體型 */
 const LOOK: Record<string, { dirt: number; scale: number }> = {
   clean: { dirt: 0.25, scale: 0.78 }, half: { dirt: 0.62, scale: 0.86 }, full: { dirt: 1, scale: 0.96 }, okapika: { dirt: 1, scale: 1.75 },
+  // 地區專屬 Boss（造型細修交 A10）
+  frostking: { dirt: 0.5, scale: 1.75 }, queen: { dirt: 0.7, scale: 1.8 }, magma: { dirt: 1, scale: 1.8 }, pharaoh: { dirt: 0.6, scale: 1.75 },
   // 新怪物暫用卡皮外型區分大小，造型由 A6 細修
   pup: { dirt: 0.4, scale: 0.5 }, bird: { dirt: 0.5, scale: 0.42 }, otter: { dirt: 0.5, scale: 0.6 }, frog: { dirt: 0.6, scale: 0.75 },
   angry: { dirt: 0.7, scale: 0.8 }, bomber: { dirt: 0.8, scale: 0.82 }, digger: { dirt: 0.9, scale: 0.8 }, mother: { dirt: 0.9, scale: 1.15 },
@@ -60,7 +62,9 @@ export class Actors {
   private views = new Map<number, View>();
   private pool: Capy[] = [];
   private ghosts: Ghost[] = [];
-  private boss: Capy;
+  /** 每種 Boss 一隻（同一時間最多一隻在場） */
+  private bosses = new Map<string, Capy>();
+  private isBoss = (c: Capy) => [...this.bosses.values()].includes(c);
   private bossRing: THREE.Mesh;
   towers = new Map<number, TowerView>();
   private men = new Map<number, Scrubber>();
@@ -86,6 +90,8 @@ export class Actors {
   /** 由主迴圈設定：血條要面向的鏡頭 */
   cam: THREE.Camera | null = null;
   private bars: HpBars;
+  /** 被凍住的塔（畫面上冒寒氣、染藍） */
+  private frozen = new Map<number, number>();
   /** 這一局的所有 3D 物件都放這裡，重開局時整組移除 */
   group = new THREE.Group();
 
@@ -93,13 +99,22 @@ export class Actors {
     scene.add(this.group);
     this.bars = new HpBars(this.group);
     const add = (o: THREE.Object3D) => this.group.add(o);
-    this.boss = new Capy(4242, 1, LOOK.okapika.scale);
-    const crown = mesh(s => {
-      s.cyl(0.17, 0.19, 0.09, 0, 0.34, 0.14, COL.flowerY, { n: 8 });
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; s.cone(0.04, 0.12, Math.cos(a) * 0.16, 0.44, 0.14 + Math.sin(a) * 0.16, COL.flowerY, { n: 4 }); }
-    }, makeMat({ rough: 0.4, metal: 0.3 }));
-    this.boss.head.add(crown); this.boss.showOrange = false;
-    this.boss.root.visible = false; add(this.boss.root);
+    // 王冠顏色區分 Boss：泥潭金、雪原冰藍、女王粉紅、熔岩赤紅、法老金藍
+    const CROWN: Record<string, [RGB, RGB]> = {
+      okapika: [COL.flowerY, COL.flowerY], frostking: [[0.75, 0.9, 1], [0.95, 1, 1]], queen: [[0.95, 0.55, 0.8], COL.flowerY],
+      magma: [[0.95, 0.3, 0.12], [1, 0.7, 0.2]], pharaoh: [COL.flowerY, [0.2, 0.35, 0.8]],
+    };
+    let seedB = 4242;
+    for (const [type, [a, b]] of Object.entries(CROWN)) {
+      const c = new Capy(seedB++, 1, LOOK[type].scale);
+      c.setVariant(type);
+      c.head.add(mesh(s => {
+        s.cyl(0.17, 0.19, 0.09, 0, 0.34, 0.14, a, { n: 8 });
+        for (let i = 0; i < 5; i++) { const g = (i / 5) * TAU; s.cone(0.04, 0.12, Math.cos(g) * 0.16, 0.44, 0.14 + Math.sin(g) * 0.16, i % 2 ? b : a, { n: 4 }); }
+      }, makeMat({ rough: 0.4, metal: 0.3 })));
+      c.showOrange = false; c.root.visible = false; add(c.root);
+      this.bosses.set(type, c);
+    }
     this.bossRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 32), new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.8, depthWrite: false }));
     this.bossRing.rotation.x = -Math.PI / 2; this.bossRing.visible = false; add(this.bossRing);
 
@@ -114,14 +129,15 @@ export class Actors {
   }
 
   private acquire(type: string) {
-    if (type === 'okapika') { this.boss.root.visible = true; this.boss.root.scale.setScalar(LOOK.okapika.scale); return this.boss; }
+    const b = this.bosses.get(type);
+    if (b) { b.root.visible = true; b.root.scale.setScalar(LOOK[type].scale); return b; }
     const c = this.pool.pop() ?? (() => { const n = new Capy(this.seed++, 1); this.group.add(n.root); return n; })();
     c.setVariant(type);
     c.root.visible = true; c.root.scale.setScalar(LOOK[type]?.scale ?? 0.7); c.happy = 0;
     return c;
   }
   private release(c: Capy) {
-    if (c === this.boss) { this.boss.root.visible = false; return; }
+    if (this.isBoss(c)) { c.root.visible = false; return; }
     c.root.visible = false; this.pool.push(c);
   }
 
@@ -179,7 +195,7 @@ export class Actors {
     for (const [id, view] of this.views) {
       if (alive.has(id)) continue;
       this.views.delete(id);
-      if (view.c === this.boss) this.bossRing.visible = false;
+      if (this.isBoss(view.c)) this.bossRing.visible = false;
       if (cleaned.has(id)) {
         // 洗乾淨：同一隻卡皮冒出小橘子、開心跳離小路
         view.c.setDirt(0); view.c.happy = 1;
@@ -197,7 +213,7 @@ export class Actors {
       g.c.root.position.x += g.dx * dt; g.c.root.position.z += g.dz * dt; g.c.root.position.y = g.y;
       g.c.root.rotation.y = Math.atan2(g.dx, g.dz) + Math.sin(g.t * 14) * 0.15;
       g.c.speed = 1; g.c.update(dt);
-      const base = g.c === this.boss ? LOOK.okapika.scale : g.c.root.scale.x;
+      const base = this.isBoss(g.c) ? 1.75 : g.c.root.scale.x;
       if (g.t > 1.2) g.c.root.scale.setScalar(Math.max(0, base * (1 - (g.t - 1.2) / 0.3 * 0.34)));
     }
     for (let i = this.ghosts.length - 1; i >= 0; i--) if (this.ghosts[i].t > 1.5) { this.release(this.ghosts[i].c); this.ghosts.splice(i, 1); }
@@ -241,6 +257,11 @@ export class Actors {
       if (!tv) { tv = new TowerView(t.type as TowerKind); const p = toWorld(t.x, t.y); tv.root.position.set(p.x, this.terrain.slotTop[t.slot] ?? 0.09, p.z); this.group.add(tv.root); this.towers.set(t.id, tv); this.puff(p.x, p.z); }
       tv.setLevel(t.level);
       tv.update(dt, this.fx);
+      const fz = this.frozen.get(t.id) ?? 0;
+      if (fz > 0) {
+        this.frozen.set(t.id, fz - dt);
+        if (this.rng() < dt * 18) this.fx.spawn({ x: tv.root.position.x + this.rng.range(-0.35, 0.35), y: tv.root.position.y + this.rng.range(0.2, 1.1), z: tv.root.position.z + this.rng.range(-0.35, 0.35), vy: 0.25, c: [0.85, 0.95, 1], size: 0.05, life: 0.7, g: 0 });
+      }
     }
     for (const [id, tv] of this.towers) {
       if (tAlive.has(id)) continue;
@@ -443,7 +464,7 @@ export class Actors {
     } else if (e.t === 'dashWarn') {
       audio.play('warn', 0);
     } else if (e.t === 'stun') {
-      this.onFloat(this.boss.root.position.clone().setY(2), '擊退！暈眩！', 'info');
+      { const v = this.views.get(e.id); if (v) this.onFloat(v.c.root.position.clone().setY(2), '擊退！暈眩！', 'info'); }
     } else if (e.t === 'newFoe') {
       const d = sim.d.enemies[e.type];
       if (e.type !== 'clean') this.onNotice(`新怪物：${d.name}・${d.tip}`);
@@ -452,6 +473,17 @@ export class Actors {
       audio.play('explode', clamp(p.x / 6, -0.8, 0.8), 0.9);
       this.shake = Math.min(0.8, this.shake + 0.3);
       for (let k = 0; k < 28; k++) { const a = (k / 28) * TAU; this.fx.spawn({ x: p.x, y: 0.4, z: p.z, vx: Math.cos(a) * r * 2.3, vy: rng.range(1.6, 3.2), vz: Math.sin(a) * r * 2.3, c: mixC(COL.mud, COL.mudD, rng()), size: rng.range(0.06, 0.11), life: 0.95, bounce: true }); }
+    } else if (e.t === 'stomp') {
+      // 雪原巨卡皮跺地：冰霜衝擊波＋被凍住的塔冒寒氣
+      const p = toWorld(e.x, e.y), r = e.r / PX;
+      this.shake = Math.min(1, this.shake + 0.5);
+      audio.play('blast', clamp(p.x / 6, -0.8, 0.8), 0.9);
+      for (let k = 0; k < 48; k++) { const a = (k / 48) * TAU; this.fx.spawn({ x: p.x, y: 0.25, z: p.z, vx: Math.cos(a) * r * 2.4, vy: rng.range(0.3, 1), vz: Math.sin(a) * r * 2.4, c: k % 2 ? [0.8, 0.92, 1] : [1, 1, 1], size: rng.range(0.05, 0.09), life: 0.5, g: -1, drag: 2.2 }); }
+      this.onFloat(p.clone().setY(2.2), '跺地！塔被凍住', 'info');
+      for (const id of e.towers) this.frozen.set(id, 1.8);
+    } else if (e.t === 'summon') {
+      const p = toWorld(e.x, e.y);
+      for (let k = 0; k < 14; k++) this.fx.spawn({ x: p.x + rng.range(-0.4, 0.4), y: 0.3, z: p.z + rng.range(-0.4, 0.4), vx: rng.range(-0.6, 0.6), vy: rng.range(0.8, 1.8), vz: rng.range(-0.6, 0.6), c: mixC(COL.mud, COL.mudL, rng()), size: 0.07, life: 0.8, bounce: true });
     } else if (e.t === 'split') {
       const p = toWorld(e.x, e.y);
       audio.play('split', clamp(p.x / 6, -0.8, 0.8), 0.85);

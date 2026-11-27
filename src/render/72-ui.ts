@@ -109,7 +109,7 @@ export class UI {
       this.hint.hidden = this.paused || s.wave > 0;
       const pause = this.paused ? `<span class="pill paused">⏸ 暫停中・可以慢慢蓋塔</span>` : '';
       this.dock.innerHTML = pause + (s.phase === 'build'
-        ? `<button class="go" data-a="wave">▶ 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? ' 👑' : ''}${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus}💧</small>` : ''}</button>`
+        ? `<button class="go" data-a="wave">▶ 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・👑${esc(s.d.enemies[s.bossType].name)}` : ''}${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus}💧</small>` : ''}</button>`
         : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">🗺️ 換下一張地圖・更難了！</span>` : '');
       this.menu.innerHTML = this.selected == null ? '' : this.menuHtml(s, sel);
     }

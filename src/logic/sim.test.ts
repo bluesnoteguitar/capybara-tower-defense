@@ -308,3 +308,43 @@ describe('動態難度（Cinderwatch press）', () => {
     expect(new Sim(2, undefined, 1.3).press).toBe(1.3);
   });
 });
+
+describe('地區專屬 Boss', () => {
+  it('每張戰場的第 10 波出現自己的 Boss', () => {
+    const bosses = defaultData.levels.bosses as string[];
+    bosses.forEach((b, lv) => {
+      const s = new Sim(3); s.level = lv; s.debugJumpTo(10); s.startWave();
+      expect((s as any).spawnQueue.some((q: any) => q.type === b)).toBe(true);
+      expect(s.bossType).toBe(b);
+    });
+  });
+  it('雪原巨卡皮跺地：範圍內的塔被凍住、凍住時不攻擊', () => {
+    const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1; s.coins = 999;
+    s.build(0, 'watergun'); const t = s.towers[0];
+    (s as any).spawn('frostking', 1, s.nearestDist(t.x, t.y));
+    const b = s.enemies[0]; b.skillT = 0;
+    s.step(1 / 60);
+    const ev = s.drainEvents().find(e => e.t === 'stomp') as any;
+    expect(ev.towers).toContain(t.id);
+    expect(t.frozen).toBeGreaterThan(1.5);
+    const hp = b.hp;
+    for (let i = 0; i < 60; i++) s.step(1 / 60);
+    expect(b.hp).toBe(hp); // 凍住的一秒內沒有出手
+  });
+  it('卡皮女王與沙丘法老會召喚小怪', () => {
+    for (const [boss, kid, n] of [['queen', 'pup', 2], ['pharaoh', 'digger', 1]] as const) {
+      const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1;
+      (s as any).spawn(boss, 1, 400); s.enemies[0].skillT = 0;
+      s.step(1 / 60);
+      expect(s.enemies.filter(e => e.type === kid).length).toBe(n);
+      expect(s.drainEvents().some(e => e.t === 'summon')).toBe(true);
+    }
+  });
+  it('熔岩巨像卡皮血越少越快', () => {
+    const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1;
+    (s as any).spawn('magma', 1, 300); (s as any).spawn('magma', 1, 300);
+    const [a, b] = s.enemies; b.hp = b.maxHp * 0.1; b.lastHit = s.time;
+    s.step(1 / 60);
+    expect((b.dist - 300) / (a.dist - 300)).toBeGreaterThan(2);
+  });
+});

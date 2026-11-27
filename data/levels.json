@@ -14,5 +14,12 @@
   "budgetPerLevel": 0.25,
   "coinsPerLevel": 40,
   "meleeBase": 1.5,
-  "meleePerLevel": 0.2
+  "meleePerLevel": 0.2,
+  "bosses": [
+    "okapika",
+    "frostking",
+    "queen",
+    "magma",
+    "pharaoh"
+  ]
 }
