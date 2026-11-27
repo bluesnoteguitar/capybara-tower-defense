@@ -65,7 +65,14 @@
 | `npm run balance` | 平衡模擬（可加局數：`npm run balance -- 300`） |
 | `npm run build` | 打包成 `dist/index.html` |
 
-## 7. 不要做的事
+## 7. M2：導入 Cinderwatch（進行中）
+- 計畫與任務卡：**`docs/M2-plan.md`**。PM 交辦任務時會指定卡號（A1、A2…），照卡上的白名單與驗收做。
+- 參考原始碼放在 repo **外面**：`git clone https://github.com/kevintngo/cinderwatch ../cinderwatch-ref`，只讀不改、不得放進本 repo。
+- 借用或改寫 Cinderwatch 程式碼時，在 `THIRD_PARTY_NOTICES.md` 保留它的 MIT 授權全文（只需加一次）。
+- 畫面改為 Three.js 3D（`src/render/`，PM 負責），音效在 `src/audio/`。這兩個資料夾照 Cinderwatch 用**數字前綴檔名**表示依賴順序（`00-util`、`10-gfx`、`20-post`…`90-main`）。
+- Cinderwatch 把規則和畫面混在一起，**我們不照抄這點**：規則一律留在 `src/logic/`，畫面只透過 `sim.drainEvents()` 的事件反應。
+
+## 8. 不要做的事
 - 不要把 Gemini 原圖（`01_原圖_待處理` 的 jpg）放進 repo，只放切好的 `src/assets/*.png`。
 - 不要提交 `node_modules/`、`dist/`、任何金鑰或 `.env`。
 - 不要改 `.github/workflows/`、本檔（`AGENTS.md`）、`CLAUDE.md`，除非任務明確要求。

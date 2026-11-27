@@ -1,0 +1,112 @@
+# M2：全面導入 Cinderwatch 做法 — 計畫與任務卡（v1，2026-11-27）
+
+> 製作人決定：**盡可能導入 Cinderwatch 的所有做法**，PM（Claude）指揮 Antigravity 分工。
+> 參考原始碼：github.com/kevintngo/cinderwatch（MIT，17 檔 5,572 行）。借用程式碼時必須在 `THIRD_PARTY_NOTICES.md` 保留其 MIT 授權聲明。
+
+## 1. 導入對照
+
+| # | Cinderwatch 做法 | 我們的導入方式 | 負責 |
+|---|---|---|---|
+| 1 | Three.js 3D 等角視角 | 取代 Phaser，`src/render/` | PM |
+| 2 | 美術全程序生成（零美術檔） | 零件拼卡皮、塔、地形、草木 | PM |
+| 3 | 零件角色 rig（50-rig） | `src/render/50-rig.ts` 卡皮巴拉 | PM |
+| 4 | 後製：半解析度＋抖色＋移軸模糊（20-post） | `src/render/20-post.ts`，色調改明亮白天 | PM |
+| 5 | 粒子、光源、天氣（40/41） | 水柱、水花、泥點、晴天光照 | PM |
+| 6 | WebAudio 合成音效＋音樂（80-audio） | `src/audio/80-audio.ts`，水聲版 | Antigravity A3 |
+| 7 | 預算制波次（ROSTER） | `src/logic/waves.ts` | Antigravity A1 |
+| 8 | AI 指揮官（效用評分） | `src/logic/commander.ts`：平衡機器人＋開場自動試玩 | Antigravity A2 |
+| 9 | 動態難度 press | 實作但**預設關閉** | Antigravity A1 |
+| 10 | 細流怪（trickle） | 實作，預設關閉 | 待排 |
+| 11 | 數字前綴檔名＝依賴順序 | `src/render/`、`src/audio/` 照用（00/10/20/…/90） | 全員 |
+| 12 | 單一 HTML 輸出 | 已有（Vite singlefile） | — |
+| 13 | URL 除錯旗標 | `src/debug/flags.ts` | Antigravity A4 |
+| 14 | cdp 無頭截圖（手機 DPR=3） | `tools/shot.mjs`（Playwright） | Antigravity A4 |
+| 15 | 自動降解析度 | `src/render/90-main.ts` | PM |
+| 16 | 階段狀態機 play→clear→crumble→rise | 關卡轉場 | PM＋待排 |
+| 17 | 地區參數 biome | 寧靜草地／泥濘荒野／泥潭狂歡 | PM |
+| 18 | 提早叫波給金幣 | 剩餘秒數 × 3 | 待排 |
+
+### 刻意不照抄
+| Cinderwatch | 我們 | 理由 |
+|---|---|---|
+| 規則與畫面混在一起 | **維持 `src/logic/` 純規則層**，用事件通知畫面 | 無頭測試、平衡模擬、同種子重播 |
+| 純 JS＋build.py 串接 | **維持 TS＋Vite** | 型別減少 AI 改錯；Vite 已輸出單一 HTML |
+
+## 2. 階段
+
+| 階段 | 內容 | 驗收 |
+|---|---|---|
+| M2a 卡皮樣品頁 | 3D 卡皮三種髒度、走路、被噴壓扁、洗乾淨跳走 | 製作人：可不可愛 |
+| M2b 3D 戰場 | 地形、路、橘子樹、3 種塔，接上 Sim | 製作人：手機上好不好玩 |
+| M2c 系統導入 | A1–A4 合併、音效、開場 AI 自動試玩 | CI 綠燈＋平衡門檻 |
+| M3 內容量產 | 9 關、3 區、Boss、轉場 | 難度曲線、耐玩度 |
+
+## 3. Antigravity 任務卡
+
+> 依序做：A1 → A2 → A4 → A3。前一張合併後再開下一張。
+> 開工前把參考專案 clone 到 repo **外面**（只讀，不要放進我們的 repo）：
+> `git clone https://github.com/kevintngo/cinderwatch ../cinderwatch-ref`
+
+### A1 預算制波次生成器　分支 `antigravity/budget-waves`
+**白名單：** `data/roster.json`（新）、`data/waves.json`、`src/logic/waves.ts`（新）、`src/logic/waves.test.ts`（新）、`src/logic/sim.ts`、`src/logic/sim.test.ts`、`src/logic/bot.ts`（只在測試需要時）、`THIRD_PARTY_NOTICES.md`（新）
+
+**參考：** `../cinderwatch-ref/src/62-game.js` 的 `ROSTER`、`waveMenu`、波次生成與 `press`。
+
+**規格：**
+1. `data/roster.json`：每種敵人 `[成本, 最少隻數, 最多隻數, 間隔秒, 解鎖波, 權重]`。初始值 `clean [3,4,8,0.9,1,5]`、`half [6,3,6,0.9,2,3]`、`full [12,1,4,1.6,4,2]`。Boss `okapika` 不進抽籤，只在 Boss 波固定出場。
+2. `data/waves.json` 改成參數：`totalWaves:10`、`bossWaves:[10]`、`budgetBase`、`budgetPerWave`、`hpPerWave`、`newUnlockWeightMul:2.2`、`heavyCost:12`、`heavyCapPerWave`、`bossBudgetMul:0.7`、`press:{enabled:false,min:0.6,max:2.2}`。保留 `startCoins`、`waveBonus`、`cardAfterWaves`、`healAfterCard`。
+3. `src/logic/waves.ts`：純函式 `generateWave(k, params, roster, rng, press) → Spawn[]`，`Spawn = {at, type, hpMul}`。依權重抽、扣預算到用完；新解鎖當波權重 ×2.2；重型怪上限；HP 倍率 `1 + hpPerWave × (k−1)`。
+4. `sim.ts`：`startWave` 改用生成器；生成敵人時套 `hpMul`；`press.enabled` 為真時依本波漏怪數調整（0 漏 ×1.17、3–5 ×0.9、≥6 ×0.8，夾在 min–max）。
+5. 一律用 `sim.rng`，**同種子必定同波次**。
+
+**測試（至少）：** 同種子同結果；未解鎖的怪不出現；每波總成本 ≤ 預算＋最貴怪成本；Boss 波含 okapika；hpMul 有套用；press 關閉時不變、開啟時依漏怪數變化。
+
+**驗收：** 調 `budgetBase`／`budgetPerWave`／`hpPerWave`，直到 `npm run balance -- 300`：新手 50–70%、熟練 ≥ 95%。PR 附三個係數最終值與勝率。
+
+### A2 AI 指揮官　分支 `antigravity/ai-commander`
+**白名單：** `src/logic/commander.ts`（新）、`src/logic/commander.test.ts`（新）、`src/logic/bot.ts`、`tools/balance.ts`、`THIRD_PARTY_NOTICES.md`
+
+**參考：** `../cinderwatch-ref/src/62-game.js` 第 100–145 行 `AI`。
+
+**規格：**
+1. `commanderAct(sim, state)`：每 0.5 秒（模擬時間）評估所有「蓋塔」與「升級」選項並打分。
+2. 理想配比：水槍 45%、灑水器 30%、水砲 25%，缺額加分。塔位分數＝需求 ×（0.55＋路徑覆蓋率 × 0.5）；路徑覆蓋率＝射程內路徑長度 ÷ 總路徑長。
+3. 升級分數看該塔近 10 秒洗淨量。若需要改 `sim.ts` 來累計，先在 PR 說明理由，PM 同意才合併。
+4. 買不起最高分選項就等；等超過 9 秒，改選分數 ≥ 最高分 45% 的可負擔選項。
+5. 抽卡：依目前塔配置選最有利的卡（傷害、射速優先）。
+6. `bot.ts` 的 `expertAct` 改呼叫 `commanderAct`；`noviceAct` 不動。
+
+**驗收：** 熟練（指揮官）≥ 95%；新手 50–70% 不變；同種子同結果；PR 附 300 局勝率與平均剩餘 HP。
+
+### A4 URL 除錯旗標＋無頭截圖　分支 `antigravity/debug-flags`
+**白名單：** `src/debug/flags.ts`（新）、`src/debug/flags.test.ts`（新）、`src/main.ts`、`tools/shot.mjs`（新）、`package.json`（只加 `shot` script 與 devDependencies）、`README.md`
+
+**參考：** `../cinderwatch-ref/tools/cdp.js`、`../cinderwatch-ref/src/90-main.js` 的 URL 參數。
+
+**規格：**
+1. `flags.ts`：解析 `?seed=&wave=&ff=&speed=&manual=&fps=`，回傳型別化物件；非法值忽略。
+2. `main.ts`：把 flags 交給遊戲（`wave` 跳到第 N 波開局並給對應金幣；`ff` 開場快轉 N 秒；`fps=1` 顯示影格時間）。
+3. `tools/shot.mjs`：`node tools/shot.mjs "<query>" out.png [--mobile]`，Playwright 開 `dist/index.html?<query>`、等待、截圖；`--mobile` 為 405×720、DPR 3。
+4. README 補用法。
+
+**驗收：** `npm run build && node tools/shot.mjs "wave=10&ff=20" boss.png --mobile` 產生 Boss 波截圖並附在 PR。
+
+### A3 程序合成音效　分支 `antigravity/procedural-audio`（等 PM 通知再做）
+**白名單：** `src/audio/80-audio.ts`（新）、`src/audio/README.md`（新）、`THIRD_PARTY_NOTICES.md`，以及 PM 屆時指定的一個畫面層檔案（只加呼叫）
+
+**參考：** `../cinderwatch-ref/src/80-audio.js`。
+
+**規格：** 移植成 TS，匯出 `unlock()`、`play(name, pan?, gain?)`、`setMuted()`、`update(dt)`。音色：`spray`、`sprinkle`、`blast`、`splash`、`clean`（可愛上揚）、`coin`、`hurt`、`warn`、`card`、`wave`（輕快口哨）。背景音樂明亮輕快。第一次觸控才 `unlock()`。
+
+**驗收：** 每個音都能播、不爆音；附每個音的設計說明。
+
+## 4. PM 自己做的
+| # | 任務 |
+|---|---|
+| C1 | M2a 卡皮樣品頁（Three.js 骨架、rig、後製、水柱粒子） |
+| C2 | M2b `src/render/` 全套，接上 Sim，取代 Phaser |
+| C3 | 審查合併 A1–A4，維護 AGENTS.md |
+
+## 5. 停用
+- Gemini sprite 流程：暫停。已畫的水槍塔、灑水器當 3D 造型參考。
+- `src/scenes/`（Phaser）：M2b 完成後移除。
