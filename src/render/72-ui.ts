@@ -157,9 +157,10 @@ export class UI {
   }
 
   /** 小提示（天氣變化、提早叫波獎勵） */
-  toast(text: string) {
+  toast(text: string, ms = 2600) {
     const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;
-    this.floats.appendChild(el); setTimeout(() => el.remove(), 2600);
+    el.style.animationDuration = `${ms}ms`;
+    this.floats.appendChild(el); setTimeout(() => el.remove(), ms);
   }
 
   banner(text: string) {

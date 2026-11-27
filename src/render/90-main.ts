@@ -210,7 +210,7 @@ export function startGame() {
   ui.slotScreen = i => toScreen(terrain.slots[i].clone().setY(terrain.slotTop[i]));
 
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam), r = renderer.domElement.getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
-  const wireActors = () => { actors.cam = cam; actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
+  const wireActors = () => { actors.cam = cam; actors.onNotice = t => ui.toast(t, 4200); actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
   wireActors();
   ui.onRestart = () => {
     seed++; sim = new Sim(seed);

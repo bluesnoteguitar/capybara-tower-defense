@@ -36,6 +36,12 @@ export interface Enemy {
   /** 有幾位勇士鎖定牠 */
   engaged: number;
   atkCd: number;
+  /** 生成時的血量倍率（分裂出的小怪沿用） */
+  hpMul: number;
+  /** 跳跳蛙的跳躍相位 0–1；鑽泥卡皮是否在泥裡；上次被打的時間（回血用）；加速光環 */
+  hop: number; eth: boolean; ghostT: number; lastHit: number; haste: number;
+  /** 飛行（不走地面）：水球、勇士碰不到 */
+  fly: boolean;
   alive: boolean;
 }
 
@@ -80,6 +86,9 @@ export type SimEvent =
   | { t: 'soldierDie'; id: number; x: number; y: number }
   | { t: 'waveEnd'; wave: number }
   | { t: 'levelClear'; level: number }
+  | { t: 'newFoe'; type: EnemyType }
+  | { t: 'explode'; x: number; y: number; r: number }
+  | { t: 'split'; x: number; y: number }
   | { t: 'phase'; phase: Phase };
 
 const SOLDIER_SPEED = 90; // px/秒
@@ -117,6 +126,8 @@ export class Sim {
   private segs: { x0: number; y0: number; x1: number; y1: number; len: number; start: number }[] = [];
   pathLength = 0;
   stats = { cleaned: 0, leaked: 0, damageTaken: 0, coinsEarned: 0 };
+  /** 這次遊玩已經登場過的怪物（第一次登場時發 newFoe 事件，畫面顯示說明） */
+  seen = new Set<string>();
 
   constructor(seed = 1, data: GameData = defaultData) {
     this.d = data;
@@ -299,16 +310,19 @@ export class Sim {
     }
   }
 
-  private spawn(type: EnemyType, hpMul = 1) {
+  private spawn(type: EnemyType, hpMul = 1, dist = 0) {
     const def = this.d.enemies[type];
-    const pos = this.posAt(0);
+    const pos = this.posAt(dist);
+    if (!this.seen.has(type)) { this.seen.add(type); this.events.push({ t: 'newFoe', type }); }
     const [a, b] = def.dash?.every ?? [0, 0];
     const hp = def.hp * hpMul;
     this.enemies.push({
-      id: this.nextId++, type, hp, maxHp: hp, dist: 0, x: pos.x, y: pos.y,
+      id: this.nextId++, type, hp, maxHp: hp, dist, x: pos.x, y: pos.y,
       slow: 0, slowTime: 0, boss: !!def.boss, dashState: 'walk',
       dashTimer: def.dash ? a + this.rng() * (b - a) : 0, dashDamageAcc: 0,
-      foe: null, engaged: 0, atkCd: def.atkT ?? 1, alive: true,
+      foe: null, engaged: 0, atkCd: def.atkT ?? 1, hpMul,
+      hop: this.rng(), eth: false, ghostT: def.ghost ? this.rng() * (def.ghost[0] + def.ghost[1]) : 0, lastHit: -9, haste: 0,
+      fly: !!def.fly, alive: true,
     });
   }
 
@@ -318,6 +332,7 @@ export class Sim {
     let dmg = raw * def.resist;
     if (e.dashState === 'stun' && def.dash) dmg *= def.dash.stunDamageMul;
     e.hp -= dmg;
+    e.lastHit = this.time;
     if (slow > 0) { e.slow = Math.max(e.slow, slow); e.slowTime = Math.max(e.slowTime, slowTime); }
     if (def.dash && e.dashState === 'dash') {
       e.dashDamageAcc += dmg;
@@ -331,7 +346,32 @@ export class Sim {
       const reward = def.reward;
       this.coins += reward; this.stats.coinsEarned += reward; this.stats.cleaned++;
       this.events.push({ t: 'clean', id: e.id, x: e.x, y: e.y, reward, type: e.type });
+      this.onDeath(e, def);
     }
+  }
+
+  /** 怪物被洗乾淨時的特殊行為：卡皮媽媽放出小卡皮、泥彈卡皮炸到勇士 */
+  private onDeath(e: Enemy, def: any) {
+    if (def.split) {
+      const [type, n] = def.split as [EnemyType, number];
+      for (let i = 0; i < n; i++) this.spawn(type, e.hpMul, Math.max(0, e.dist - 6 - i * 12));
+      this.events.push({ t: 'split', x: e.x, y: e.y });
+    }
+    if (def.explode) {
+      const ex = def.explode;
+      this.events.push({ t: 'explode', x: e.x, y: e.y, r: ex.r });
+      for (const m of this.soldiers) {
+        if (!m.alive || Math.hypot(m.x - e.x, m.y - e.y) > ex.r) continue;
+        m.hp -= ex.men * this.lv.melee * 0.6;
+        if (m.hp <= 0) this.dropSoldier(m, true);
+      }
+    }
+  }
+
+  /** 勇士能不能鎖定：飛行、滑溜、鑽在泥裡的都抓不到 */
+  private grabbable(e: Enemy) {
+    const def = this.d.enemies[e.type];
+    return e.alive && !e.fly && !def.slip && !e.eth;
   }
 
   private hurtTree(dmg: number) {
@@ -381,14 +421,14 @@ export class Sim {
       if (!t) { this.dropSoldier(m, false); continue; }
       const s = this.towerStats(t);
       let e = m.target != null ? this.enemies.find(q => q.id === m.target && q.alive) ?? null : null;
-      if (m.target != null && (!e || Math.abs(e.dist - t.rallyDist) > s.range + 30)) {
+      if (m.target != null && (!e || !this.grabbable(e) || Math.abs(e.dist - t.rallyDist) > s.range + 30)) {
         if (e) { e.engaged = Math.max(0, e.engaged - 1); if (e.foe === m.id) e.foe = null; }
         m.target = null; e = null;
       }
       if (!e) {
         let best: Enemy | null = null, bd = Infinity;
         for (const q of this.enemies) {
-          if (!q.alive || Math.abs(q.dist - t.rallyDist) > s.range) continue;
+          if (!this.grabbable(q) || Math.abs(q.dist - t.rallyDist) > s.range) continue;
           const d = Math.hypot(q.x - m.x, q.y - m.y) + q.engaged * 60;
           if (d < bd) { bd = d; best = q; }
         }
@@ -455,11 +495,27 @@ export class Sim {
 
     this.stepSoldiers(dt);
 
+    // 加速光環（啦啦隊卡皮）：附近地面上的卡皮跑更快
+    for (const e of this.enemies) e.haste = 0;
+    for (const d of this.enemies) {
+      const a = this.d.enemies[d.type].aura;
+      if (!a || !d.alive) continue;
+      for (const e of this.enemies) if (e !== d && e.alive && !e.boss && !e.fly && Math.abs(e.dist - d.dist) < a[0]) e.haste = Math.max(e.haste, a[1]);
+    }
+
     // 敵人移動
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const def = this.d.enemies[e.type];
-      let speed = def.speed;
+      let speed = def.speed * (1 + e.haste);
+      if (def.frenzy) speed *= 1 + def.frenzy * (1 - e.hp / e.maxHp);
+      if (def.hop) { if (e.foe == null) e.hop = (e.hop + dt * def.hop[0] * (1 - e.slow * 0.6)) % 1; speed *= e.hop > 0.22 && e.hop < 0.62 ? def.hop[1] : 0.1; }
+      if (def.ghost) {
+        e.ghostT = (e.ghostT + dt) % (def.ghost[0] + def.ghost[1]);
+        e.eth = e.ghostT < def.ghost[0];
+        if (e.eth && e.foe != null) e.foe = null;
+      }
+      if (def.regen && this.time - e.lastHit > 1.2) e.hp = Math.min(e.maxHp, e.hp + def.regen * e.maxHp * dt);
       if (def.dash) {
         e.dashTimer -= dt;
         if (e.dashState === 'walk' && e.dashTimer <= 0) { e.dashState = 'warn'; e.dashTimer = def.dash.warn; this.events.push({ t: 'dashWarn', id: e.id }); }
@@ -517,6 +573,8 @@ export class Sim {
       const minR = s.minRange ?? 0;
       const inRange = this.enemies.filter(e => {
         if (!e.alive) return false;
+        if (def.kind === 'lob' && e.fly) return false; // 水球打不到天上
+        if (def.kind === 'bullet' && e.eth) return false; // 鑽泥中，水槍不浪費水
         const d = Math.hypot(e.x - t.x, e.y - t.y);
         return d <= s.range && d >= minR;
       });
@@ -586,7 +644,7 @@ export class Sim {
           p.life = 0;
           this.events.push({ t: 'splash', x: p.tx, y: p.ty, r: p.splash });
           for (const e of this.enemies) {
-            if (!e.alive) continue;
+            if (!e.alive || e.fly) continue;
             const d = Math.hypot(e.x - p.tx, e.y - p.ty);
             const r = p.splash + this.d.enemies[e.type].radius * 0.5;
             if (d <= r) this.damage(e, p.damage * (1 - 0.5 * d / r));
@@ -598,7 +656,7 @@ export class Sim {
       if (tg) { const a = Math.atan2(tg.y - p.y, tg.x - p.x); p.vx = Math.cos(a); p.vy = Math.sin(a); }
       p.x += p.vx * p.speed * dt; p.y += p.vy * p.speed * dt; p.life -= dt;
       for (const e of this.enemies) {
-        if (!e.alive) continue;
+        if (!e.alive || e.eth) continue; // 鑽在泥裡：水柱打不到
         const r = this.d.enemies[e.type].radius + 6;
         if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 <= r * r) {
           this.damage(e, p.damage);
