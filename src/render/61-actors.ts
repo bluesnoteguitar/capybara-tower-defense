@@ -88,7 +88,7 @@ export class Actors {
         c.root.rotation.y += d * (1 - Math.exp(-12 * dt));
       }
       c.speed = clamp(sp / 1.2, 0, 1.2);
-      c.root.position.set(p.x, e.dashState === 'dash' ? Math.abs(Math.sin(performance.now() / 60)) * 0.08 : 0, p.z);
+      c.root.position.set(p.x, this.terrain.heightAt(p.x, p.z) + (e.dashState === 'dash' ? Math.abs(Math.sin(performance.now() / 60)) * 0.08 : 0), p.z);
       view.x = p.x; view.z = p.z;
       c.setDirt((LOOK[e.type]?.dirt ?? 1) * clamp(e.hp / e.maxHp, 0, 1));
       c.update(dt);
@@ -157,7 +157,7 @@ export class Actors {
     for (const t of sim.towers) {
       tAlive.add(t.id);
       let tv = this.towers.get(t.id);
-      if (!tv) { tv = new TowerView(t.type as TowerKind); const p = toWorld(t.x, t.y); tv.root.position.set(p.x, 0.09, p.z); this.group.add(tv.root); this.towers.set(t.id, tv); this.puff(p.x, p.z); }
+      if (!tv) { tv = new TowerView(t.type as TowerKind); const p = toWorld(t.x, t.y); tv.root.position.set(p.x, this.terrain.slotTop[t.slot] ?? 0.09, p.z); this.group.add(tv.root); this.towers.set(t.id, tv); this.puff(p.x, p.z); }
       tv.setLevel(t.level, t.branch);
       tv.update(dt);
     }

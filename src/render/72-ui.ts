@@ -1,47 +1,53 @@
-// 72 介面：HTML 疊在 3D 畫面上（頂列、底部操作區、抽卡、結算、浮字）
+// 72 介面：Cinderwatch 風格，沒有實心底條；數字直接疊在畫面上，點塔位時選單出現在塔旁邊
 import type { Sim, TowerType } from '../logic/sim';
 
 const TYPES: TowerType[] = ['watergun', 'sprinkler', 'cannon'];
+const SHORT: Record<string, string> = { watergun: '水槍', sprinkler: '灑水', cannon: '水砲' };
 const RARITY: Record<string, string> = { common: '普通', rare: '稀有', epic: '史詩' };
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const $ = (id: string) => document.getElementById(id)!;
 
 export class UI {
   selected: number | null = null;
   speed = 1;
   private key = '';
-  private hud = document.getElementById('hud')!;
-  private panel = document.getElementById('panel')!;
-  private overlay = document.getElementById('overlay')!;
-  private floats = document.getElementById('floats')!;
-  private bannerEl = document.getElementById('banner')!;
+  private hudKey = '';
+  private hud = $('hud');
+  private menu = $('menu');
+  private dock = $('dock');
+  private overlay = $('overlay');
+  private floats = $('floats');
+  private bannerEl = $('banner');
+  private hint = $('hint');
   private lastPhase = '';
   onRestart = () => {};
   onResetView = () => {};
+  /** 由主迴圈提供：第 i 個塔位頂面在螢幕上的位置 */
+  slotScreen: (i: number) => number[] = () => [0, 0];
 
   constructor(private sim: () => Sim) {
     const click = (e: Event) => {
       const b = (e.target as HTMLElement).closest('[data-a]') as HTMLElement | null;
       if (!b || b.hasAttribute('disabled')) return;
+      e.stopPropagation();
       this.act(b.dataset.a!, b.dataset.v ?? '');
     };
-    this.panel.addEventListener('click', click);
-    this.hud.addEventListener('click', click);
-    this.overlay.addEventListener('click', click);
+    for (const el of [this.hud, this.menu, this.dock, this.overlay]) el.addEventListener('click', click);
   }
 
   private act(a: string, v: string) {
     const s = this.sim();
-    if (a === 'build' && this.selected != null) s.build(this.selected, v as TowerType);
-    else if (a === 'up') { const t = this.selected != null ? s.towerAt(this.selected) : null; if (t) s.upgrade(t.id, Number(v)); }
-    else if (a === 'sell') { const t = this.selected != null ? s.towerAt(this.selected) : null; if (t) { s.sell(t.id); this.selected = null; } }
+    const sel = this.selected != null ? s.towerAt(this.selected) : null;
+    if (a === 'build' && this.selected != null) { if (s.build(this.selected, v as TowerType)) this.hint.classList.add('gone'); }
+    else if (a === 'up' && sel) s.upgrade(sel.id, Number(v));
+    else if (a === 'sell' && sel) { s.sell(sel.id); this.selected = null; }
     else if (a === 'wave') { s.startWave(); this.selected = null; }
     else if (a === 'speed') this.speed = this.speed === 1 ? 2 : 1;
     else if (a === 'card') s.pickCard(Number(v));
     else if (a === 'reroll') s.reroll();
     else if (a === 'restart') this.onRestart();
-    else if (a === 'close') this.selected = null;
     else if (a === 'view') this.onResetView();
-    this.key = '';
+    this.key = ''; this.hudKey = '';
   }
 
   select(slot: number | null) { this.selected = slot === this.selected ? null : slot; this.key = ''; }
@@ -53,42 +59,55 @@ export class UI {
       if (s.phase === 'crumble') this.banner('地圖碎裂中…');
       this.lastPhase = s.phase;
     }
-    this.hud.innerHTML = `<span class="lv">地圖 <b>${s.level + 1}</b>/${s.totalLevels}</span><span>第 <b>${Math.max(1, s.wave)}</b>/${s.totalWaves} 波</span><span class="hp">🍊 <b>${s.oranges}</b>/13</span>${s.shield ? `<span>🫧×${s.shield}</span>` : ''}<span class="coin">💧 <b>${s.coins}</b></span><button class="view" data-a="view" aria-label="回到全圖">⤢</button>`;
-    const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    const key = [s.phase, s.coins, this.selected, sel?.level, sel?.id, this.speed, s.cardChoices.map(c => c.id).join(), s.rerollCost, s.wave].join('|');
-    if (key === this.key) return;
-    this.key = key;
-    this.overlay.hidden = !(s.phase === 'card' || s.phase === 'won' || s.phase === 'lost');
-    if (s.phase === 'card') return this.cards(s);
-    if (s.phase === 'won' || s.phase === 'lost') return this.end(s);
-    if (s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise') {
-      this.selected = null;
-      this.panel.innerHTML = `<div class="main"><p class="tip"><b>🗺️ 換地圖中</b></p><p class="sub">塔會跟著地面一起掉落，造價全額退還成水滴幣。<br>下一張：${esc(s.phase === 'rise' ? s.levelName : s.d.levels.names[s.level + 1] ?? '')}</p></div>`;
-      return;
+    // 頂部：左邊波次與地圖，右邊水滴幣與橘子；沒有底條
+    const hk = [s.wave, s.level, s.coins, s.oranges, s.shield, this.speed, s.phase].join('|');
+    if (hk !== this.hudKey) {
+      this.hudKey = hk;
+      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>地圖 ${s.level + 1}/${s.totalLevels}・${esc(s.levelName)}</span></div>
+        <div class="hr"><b class="coin">💧${s.coins}</b><span class="hp">🍊 ${s.oranges}/13${s.shield ? `　🫧×${s.shield}` : ''}</span>
+        <div class="icons"><button class="ic" data-a="speed" aria-label="切換速度">${this.speed === 1 ? '1×' : '2×'}</button><button class="ic" data-a="view" aria-label="回到全圖">⤢</button></div></div>`;
     }
 
-    const waveBtn = s.phase === 'build'
-      ? `<button class="go" data-a="wave">下一波 ▶<small>第 ${s.wave + 1}/${s.totalWaves} 波</small></button>`
-      : `<button class="go" disabled>第 ${s.wave} 波<small>進行中</small></button>`;
-    const side = `<div class="side">${waveBtn}<button data-a="speed">${this.speed === 1 ? '速度 1×' : '速度 2× ⏩'}</button></div>`;
-    let main = '';
-    if (this.selected == null) {
-      main = `<p class="tip">點地圖上的圓形石台來蓋塔</p><p class="sub">水槍：單體快速・可對空<br>灑水器：範圍持續・只打地面<br>水砲：直線穿透・可對空</p>`;
-    } else if (!sel) {
-      main = `<div class="row">${TYPES.map(t => {
-        const d = s.d.towers[t], c = s.buildCost(t);
-        return `<button class="tw t-${t}" data-a="build" data-v="${t}" ${s.coins < c ? 'disabled' : ''}>${esc(d.name)}<small>💧${c}</small></button>`;
-      }).join('')}</div>`;
-    } else {
-      const d = s.d.towers[sel.type], st = s.towerStats(sel);
-      const lv = sel.level < 2 ? `Lv${sel.level + 1}` : `Lv3・${esc(d.branches[sel.branch!].name)}`;
-      let ups = '';
-      if (sel.level === 0) { const c = s.upgradeCost(sel)!; ups = `<button class="up" data-a="up" data-v="0" ${s.coins < c ? 'disabled' : ''}>升級 Lv2<small>💧${c}</small></button>`; }
-      else if (sel.level === 1) ups = d.branches.map((b: any, i: number) => `<button class="up" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}>${esc(b.name)}<small>💧${b.cost}</small></button>`).join('');
-      else ups = `<p class="tip">已滿級</p>`;
-      main = `<p class="tip"><b>${esc(d.name)}</b> ${lv}</p><p class="sub">洗淨力 ${st.damage.toFixed(0)}・間隔 ${st.interval.toFixed(2)} 秒・射程 ${st.range}${d.kind === 'pierce' ? `・穿透 ${st.pierce}` : ''}</p><div class="row">${ups}<button class="sell" data-a="sell">賣出<small>💧${s.sellValue(sel)}</small></button></div>`;
+    const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
+    if (busy || s.phase === 'card' || s.phase === 'won' || s.phase === 'lost') this.selected = null;
+    const sel = this.selected != null ? s.towerAt(this.selected) : null;
+    const key = [s.phase, s.coins, this.selected, sel?.level, sel?.id, s.cardChoices.map(c => c.id).join(), s.rerollCost, s.wave].join('|');
+    if (key !== this.key) {
+      this.key = key;
+      this.overlay.hidden = !(s.phase === 'card' || s.phase === 'won' || s.phase === 'lost');
+      if (s.phase === 'card') this.cards(s);
+      else if (s.phase === 'won' || s.phase === 'lost') this.end(s);
+      // 下方：只有一顆「下一波」藥丸按鈕
+      this.dock.innerHTML = s.phase === 'build'
+        ? `<button class="go" data-a="wave">▶ 第 ${s.wave + 1} 波</button>`
+        : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">🗺️ 換地圖中・塔造價全額退還</span>` : '';
+      this.menu.innerHTML = this.selected == null ? '' : this.menuHtml(s, sel);
     }
-    this.panel.innerHTML = `<div class="main">${main}</div>${side}`;
+    // 選單跟著塔位移動（鏡頭會平移縮放）
+    if (this.selected != null && this.menu.innerHTML) {
+      this.menu.hidden = false;
+      const [x, y] = this.slotScreen(this.selected);
+      const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
+      const left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2));
+      const top = y - h - 34 < 70 ? y + 30 : y - h - 34;
+      this.menu.style.transform = `translate(${left}px, ${top}px)`;
+    } else this.menu.hidden = true;
+  }
+
+  private menuHtml(s: Sim, sel: ReturnType<Sim['towerAt']>) {
+    if (!sel) {
+      return `<div class="row">${TYPES.map(t => {
+        const c = s.buildCost(t);
+        return `<button class="tw t-${t}" data-a="build" data-v="${t}" ${s.coins < c ? 'disabled' : ''}><b>${SHORT[t]}</b><small>💧${c}</small></button>`;
+      }).join('')}</div>`;
+    }
+    const d = s.d.towers[sel.type], st = s.towerStats(sel);
+    const lv = sel.level < 2 ? `Lv${sel.level + 1}` : `Lv3 ${esc(d.branches[sel.branch!].name)}`;
+    let ups = '';
+    if (sel.level === 0) { const c = s.upgradeCost(sel)!; ups = `<button class="up" data-a="up" data-v="0" ${s.coins < c ? 'disabled' : ''}><b>升級</b><small>💧${c}</small></button>`; }
+    else if (sel.level === 1) ups = d.branches.map((b: any, i: number) => `<button class="up" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}><b>${esc(b.name)}</b><small>💧${b.cost}</small></button>`).join('');
+    return `<p class="ti"><b>${esc(d.name)}</b> ${lv}<span>洗淨 ${st.damage.toFixed(0)}・${st.interval.toFixed(2)} 秒・射程 ${st.range}</span></p>
+      <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>💧${s.sellValue(sel)}</small></button></div>`;
   }
 
   private cards(s: Sim) {
