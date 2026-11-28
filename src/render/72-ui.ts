@@ -1,6 +1,7 @@
 // 72 介面：Cinderwatch 風格，沒有實心底條；數字直接疊在畫面上，點塔位時選單出現在塔旁邊
 import type { Sim, TowerType } from '../logic/sim';
 import { isUserMuted, toggleUserMute } from '../audio/80-audio';
+import { icon } from './71-icons';
 
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const $ = (id: string) => document.getElementById(id)!;
@@ -66,7 +67,7 @@ export class UI {
     }
     else if (a === 'up' && sel) s.upgrade(sel.id, Number(v || 0));
     else if (a === 'sell' && sel) { s.sell(sel.id); this.selected = null; }
-    else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 💧`); this.selected = null; }
+    else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 水滴`); this.selected = null; }
     else if (a === 'speed') { this.speed = this.speed % 3 + 1; this.paused = false; }
     else if (a === 'pause') this.togglePause();
     else if (a === 'mute') toggleUserMute();
@@ -94,18 +95,19 @@ export class UI {
   refresh() {
     const s = this.sim();
     if (s.phase !== this.lastPhase) {
-      if (s.phase === 'clear') this.banner(`🍊 守住了！${s.levelName}完成`);
+      if (s.phase === 'clear') this.banner(`守住了！${s.levelName}完成`);
       if (s.phase === 'crumble') this.banner('地圖碎裂中…');
       this.lastPhase = s.phase;
     }
-    // 頂部：左邊波次與地圖，右邊水滴幣與橘子；沒有底條
+    // 頂部（§4.3）：左邊波次與地圖，右邊水滴幣與橘子（不加底）；四顆圖示放進同一個 clear 玻璃膠囊
     const muted = isUserMuted();
     const hk = [s.wave, s.level, s.coins, s.oranges, this.speed, s.phase, this.paused, muted, s.press.toFixed(2)].join('|');
     if (hk !== this.hudKey) {
       this.hudKey = hk;
-      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? '・👑Boss' : ''}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
-        <div class="hr"><b class="coin">💧${s.coins}</b><span class="hp">🍊 ${s.oranges}/${s.maxHp}</span>
-        <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${this.paused ? '▶' : '⏸'}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic${muted ? ' on' : ''}" data-a="mute" aria-label="${muted ? '開啟音效' : '靜音'}">${muted ? '🔇' : '🔊'}</button><button class="ic" data-a="view" aria-label="回到全圖">⤢</button></div></div>`;
+      const bossMark = s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? `・${icon('crown', 14)} Boss` : '';
+      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
+        <div class="hr"><b class="coin">${icon('drop', 20)}${s.coins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
+        <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${icon(this.paused ? 'play' : 'pause', 18)}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic${muted ? ' on' : ''}" data-a="mute" aria-label="${muted ? '開啟音效' : '靜音'}">${icon(muted ? 'soundOff' : 'soundOn', 18)}</button><button class="ic" data-a="view" aria-label="回到全圖">${icon('fit', 18)}</button></div></div>`;
     }
 
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
@@ -116,14 +118,12 @@ export class UI {
       this.key = key;
       this.overlay.hidden = s.phase !== 'lost';
       if (s.phase === 'lost') this.end(s);
-      // 下方：只有一顆「下一波」藥丸按鈕
-      // 連續波次：倒數自動開波，提早按就拿獎勵（Cinderwatch callWaveEarly）
       const t = Math.ceil(Math.max(0, s.nextIn)), bonus = s.nextIn > 0.4 ? Math.round(s.nextIn * (s.d.waves.auto?.earlyBonusPerSec ?? 0)) : 0;
       this.hint.hidden = this.paused || s.wave > 0;
-      const pause = this.paused ? `<span class="pill paused">⏸ 暫停中・可以慢慢蓋塔</span><div class="prow"><button data-a="resume">▶ 繼續</button><button class="quit${this.quitSure ? ' sure' : ''}" data-a="quit">${this.quitSure ? '再點一次：確定放棄' : '🏳 放棄重來'}</button></div>` : '';
+      const pause = this.paused ? `<span class="pill paused">${icon('pause', 15)} 暫停中・可以慢慢蓋塔</span><div class="prow"><button data-a="resume"><span class="row-in">${icon('play', 15)} 繼續</span></button><button class="quit${this.quitSure ? ' sure' : ''}" data-a="quit">${this.quitSure ? '再點一次：確定放棄' : `<span class="row-in">${icon('flag', 15)} 放棄重來</span>`}</button></div>` : '';
       this.dock.innerHTML = pause + (s.phase === 'build'
-        ? `<button class="go" data-a="wave">▶ 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・👑${esc(s.d.enemies[s.bossType].name)}` : ''}${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus}💧</small>` : ''}</button>`
-        : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">🗺️ 換下一張地圖・更難了！</span>` : '');
+        ? `<button class="go" data-a="wave"><span class="row-in">${icon('play', 16)} 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・${icon('crown', 15)} ${esc(s.d.enemies[s.bossType].name)}` : ''}</span>${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus} ${icon('drop', 12)}</small>` : ''}</button>`
+        : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">${icon('map', 16)} 換下一張地圖・更難了！</span>` : '');
       this.menu.innerHTML = this.selected == null ? '' : this.menuHtml(s, sel);
     }
     // 選單跟著塔位移動（鏡頭會平移縮放）
@@ -132,7 +132,8 @@ export class UI {
       const [x, y] = this.slotScreen(this.selected);
       const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
       const left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2));
-      const top = y - h - 34 < 70 ? y + 30 : y - h - 34;
+      const hudBottom = this.hud.getBoundingClientRect().bottom + 8;
+      const top = Math.max(hudBottom, y - h - 34 < hudBottom ? y + 30 : y - h - 34);
       this.menu.style.transform = `translate(${left}px, ${top}px)`;
     } else this.menu.hidden = true;
   }
@@ -141,25 +142,30 @@ export class UI {
     if (!sel) {
       const P = this.pending, pd = P ? s.d.towers[P] : null, pc = P ? s.buildCost(P) : 0;
       const info = pd
-        ? `<p class="info"><b>${esc(pd.name)}</b>${esc(pd.desc)}<span>${esc(this.statLine(pd.kind, pd.levels[0]))}</span><em>${s.coins >= pc ? `再點一次蓋下去・💧${pc}` : `還差 💧${pc - s.coins}`}</em></p>`
+        ? `<p class="info"><b>${esc(pd.name)}</b>${esc(pd.desc)}<span>${esc(this.statLine(pd.kind, pd.levels[0]))}</span><em>${s.coins >= pc ? `再點一次蓋下去・${icon('drop', 13)} ${pc}` : `還差 ${icon('drop', 13)} ${pc - s.coins}`}</em></p>`
         : `<p class="info"><b>選一座塔</b>點一下看功能和射程，再點一次蓋下去。</p>`;
       return `<p class="hd">在這裡蓋塔</p><div class="row">${s.loadout.map((t, i) => {
         const c = s.buildCost(t);
-        return `<button class="tw t-${t}${P === t ? ' on' : ''}" data-a="build" data-v="${t}" ${s.coins < c && P === t ? 'disabled' : ''} aria-label="${esc(s.d.towers[t].name)}"><i>${i + 1}</i>${towerIcon(t)}<small class="${s.coins < c ? 'no' : ''}">💧${c}</small></button>`;
+        return `<button class="tw t-${t}${P === t ? ' on' : ''}" data-a="build" data-v="${t}" ${s.coins < c && P === t ? 'disabled' : ''} aria-label="${esc(s.d.towers[t].name)}"><i>${i + 1}</i>${towerIcon(t)}<small class="${s.coins < c ? 'no' : ''}">${icon('drop', 12)}${c}</small></button>`;
       }).join('')}</div>${info}`;
     }
     const d = s.d.towers[sel.type], st = s.towerStats(sel), c = s.upgradeCost(sel);
     const brName = sel.branch >= 0 ? `・${d.branches[sel.branch].name}` : '';
-    let ups: string, brInfo = '';
     if (s.needsBranch(sel)) {
-      // Lv3 二選一：兩顆分支按鈕，下方列出兩個分支的差別
-      ups = d.branches.map((b: any, i: number) => `<button class="up br" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}><b>${esc(b.name)}</b><small>💧${b.cost}</small></button>`).join('');
-      brInfo = `<p class="info brs">${d.branches.map((b: any) => `<b>${esc(b.name)}</b>${esc(b.desc)}<span>${esc(this.statLine(d.kind, b))}</span>`).join('')}<em>升到 Lv3 要二選一，選了就不能改</em></p>`;
-    } else ups = c != null
-      ? `<button class="up" data-a="up" ${s.coins < c ? 'disabled' : ''}><b>升 Lv${sel.level + 2}</b><small>💧${c}</small></button>`
+      // Lv3 二選一：兩張並排分支卡片＋Footnote 提醒
+      const cards = d.branches.map((b: any, i: number) =>
+        `<button class="br-card" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}><b>${esc(b.name)}</b><span>${esc(b.desc)}</span><span class="stat">${esc(this.statLine(d.kind, b))}</span><small>${icon('drop', 12)}${b.cost}</small></button>`,
+      ).join('');
+      return `<p class="ti">${towerIcon(sel.type, 22)}<b>${esc(d.name)}</b> Lv${sel.level + 1}<span>${esc(this.statLine(d.kind, st))}</span></p>
+        <div class="br-grid">${cards}</div>
+        <div class="row"><button class="sell" data-a="sell"><b>賣</b><small>${icon('drop', 12)}${s.sellValue(sel)}</small></button></div>
+        <p class="note">升到 Lv3 要二選一，選了就不能改</p>`;
+    }
+    const ups = c != null
+      ? `<button class="up" data-a="up" ${s.coins < c ? 'disabled' : ''}><b>升 Lv${sel.level + 2}</b><small>${icon('drop', 12)}${c}</small></button>`
       : `<button class="up" disabled><b>滿級</b><small>Lv3</small></button>`;
     return `<p class="ti">${towerIcon(sel.type, 22)}<b>${esc(d.name)}</b> Lv${sel.level + 1}${esc(brName)}<span>${esc(this.statLine(d.kind, st))}</span><span>${esc(sel.branch >= 0 ? d.branches[sel.branch].desc : d.desc)}</span></p>
-      <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>💧${s.sellValue(sel)}</small></button></div>${brInfo}`;
+      <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>${icon('drop', 12)}${s.sellValue(sel)}</small></button></div>`;
   }
 
   private statLine(kind: string, st: any) {
@@ -168,13 +174,13 @@ export class UI {
     if (kind === 'chain') return `泡泡 ${st.damage}・彈跳 ${st.jumps} 次・減速 ${Math.round(st.slow * 100)}%`;
     if (kind === 'pulse') return `灑水 ${st.damage}・半徑 ${st.range}・每 ${st.interval} 秒${st.slow ? `・減速 ${Math.round(st.slow * 100)}%` : ''}`;
     if (kind === 'beam') return `水柱 ${st.damage}${st.trueDamage ? '（無視硬皮）' : ''}・${st.beams ?? 1} 道・每 ${st.interval} 秒`;
-    if (kind === 'income') return `每波 +💧${st.income}${st.heal ? `・補 ${st.heal} 顆橘子` : ''}`;
+    if (kind === 'income') return `每波 +${st.income} 水滴${st.heal ? `・補 ${st.heal} 顆橘子` : ''}`;
     if (kind === 'support') return `附近的塔快 ${Math.round(st.boost * 100)}%・範圍 ${st.range}${st.burn ? `・燙傷 ${st.burn}/秒` : ''}`;
     return `${st.soldiers} 位勇士・體力 ${st.hp}・刷洗 ${st.damage}・${st.respawn} 秒補兵${st.bossSlow ? '・拖住 Boss' : ''}`;
   }
 
   private end(s: Sim) {
-    this.overlay.innerHTML = `<div class="box"><h2>🍂 橘子被撞光了…</h2>
+    this.overlay.innerHTML = `<div class="box"><h2>${icon('leaf', 26)} 橘子被撞光了…</h2>
       <p>${esc(s.levelName)}・第 ${s.wave}/${s.totalWaves} 波<br>守住 ${s.levelsCleared} 張地圖・洗乾淨 ${s.stats.cleaned} 隻・漏掉 ${s.stats.leaked} 隻</p>
       <button class="go" data-a="restart">重新挑塔再戰</button></div>`;
   }

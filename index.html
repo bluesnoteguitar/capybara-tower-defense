@@ -4,81 +4,150 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <title>卡皮巴拉守橘塔防</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;800&display=swap" rel="stylesheet" />
 <style>
-/* VOICE 輕鬆可愛的桌上微縮模型遊戲，介面退到後面
-   IDEA 照 Cinderwatch：沒有底條，字直接疊在畫面上；選單從塔位冒出來
-   PICTURE 3D 戰場佔滿整個螢幕
-   COLOUR 畫面本身的顏色；介面是沒有框線的毛玻璃（半透明深色＋背景模糊＋柔和陰影），白字、橘子橘強調
-   TYPE Noto Sans TC 粗體，白字深色描邊 */
-:root{--ink:#21402a;--plate:rgba(26,28,34,.46);--plateHi:rgba(255,255,255,.12);--sel:rgba(255,208,138,.3);--blur:blur(14px) saturate(1.4);--shadow:0 8px 24px rgba(0,0,0,.28);--orange:#ff9800;--water:#9ad8ff}
+:root {
+  /* 材質 */
+  --glass-regular-bg: rgba(40, 40, 46, .42);
+  --glass-clear-bg: rgba(255, 255, 255, .08);
+  --glass-blur: blur(22px) saturate(180%);
+  --glass-edge: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.25), inset 0 0 0 .5px rgba(255,255,255,.10);
+  --glass-shadow: 0 10px 30px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.18);
+  --mat-ultrathin: rgba(20,20,24,.25); --mat-thin: rgba(20,20,24,.45);
+  --mat-regular: rgba(20,20,24,.62);   --mat-thick: rgba(16,16,20,.80);
+  --mat-blur: blur(28px) saturate(150%);
+  --dim-35: rgba(0,0,0,.35);
+
+  /* 填色（玻璃裡面的按鈕、卡片） */
+  --fill-1: rgba(120,120,128,.36); --fill-2: rgba(120,120,128,.32);
+  --fill-3: rgba(118,118,128,.24); --fill-4: rgba(118,118,128,.18);
+
+  /* 標籤色（深色模式） */
+  --label-1: #ffffff; --label-2: rgba(235,235,245,.60);
+  --label-3: rgba(235,235,245,.30); --label-4: rgba(235,235,245,.16);
+
+  /* 系統色 */
+  --tint: #ff9f0a;
+  --blue: #0a84ff; --green: #30d158; --red: #ff453a; --yellow: #ffd60a; --pink: #ff375f; --teal: #64d2ff;
+
+  /* 圓角 */
+  --r-capsule: 999px; --r-xl: 28px; --r-l: 22px; --r-m: 16px; --r-s: 12px;
+
+  /* 間距 */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+
+  /* 動態 */
+  --spring: cubic-bezier(.2, .9, .25, 1.15);
+  --ease: cubic-bezier(.25, .1, .25, 1);
+
+  --field-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 12px rgba(0,0,0,.35);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-regular-bg: rgba(40,40,46,.92); --glass-clear-bg: rgba(40,40,46,.88); --mat-regular: rgba(20,20,24,.95); }
+}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:#cdeeff;color:#fff;font:500 15px/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;background:#141418;color:var(--label-1);font:400 17px/1.4 -apple-system,"SF Pro Text","PingFang TC","Noto Sans TC",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
 #stage{position:fixed;inset:0}
 canvas{display:block;image-rendering:pixelated}
-.out{text-shadow:0 2px 0 rgba(10,24,14,.75),0 0 6px rgba(10,24,14,.55)}
-#hud{position:fixed;top:0;left:0;right:0;padding:max(10px,env(safe-area-inset-top)) 12px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:3;text-shadow:0 2px 0 rgba(10,24,14,.75),0 0 6px rgba(10,24,14,.6)}
-#hud b{font-weight:800;font-variant-numeric:tabular-nums}
-.hl b{font-size:26px;line-height:1.05;display:block}.hl b small{font-size:16px;opacity:.85}
-.hl span{font-size:13px;opacity:.92}
+.svg-ico{display:inline-block;vertical-align:middle;flex-shrink:0}
+
+/* 上方工具列（§4.3）：純資訊直接浮在戰場上，不加底 */
+#hud{position:fixed;top:0;left:0;right:0;padding:max(var(--s3),env(safe-area-inset-top)) var(--s4) 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:3;text-shadow:var(--field-shadow)}
+#hud b{font-weight:700;font-variant-numeric:tabular-nums}
+.hl{pointer-events:auto}
+.hl b{font-size:28px;line-height:1.1;display:block}.hl b small{font-size:17px;font-weight:600;color:var(--label-2)}
+.hl span{font-size:15px;color:var(--label-2);display:inline-flex;align-items:center;gap:4px}
+#hud .press{display:block;font-size:13px;color:var(--label-2)}
 .hr{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
-.hr .coin{font-size:26px;line-height:1.05;color:#d9f1ff}.hr .hp{font-size:15px;color:#ffe0b0}
-.icons{display:flex;gap:6px;margin-top:4px;pointer-events:auto}
-button{font:800 15px "Noto Sans TC",sans-serif;color:#fff;background:var(--plate);border:0;border-radius:14px;min-height:44px;padding:4px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
-button small{font-weight:500;font-size:12px;opacity:.9}
-button:active{transform:translateY(2px)}
-button[disabled]{opacity:.42;cursor:default;transform:none}
-button:focus-visible{outline:3px solid var(--water);outline-offset:2px}
-.ic{width:44px;padding:0;font-size:15px;text-shadow:none}
-#menu{position:fixed;left:0;top:0;z-index:4;background:var(--plate);border:0;border-radius:20px;padding:10px;box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);will-change:transform}
+.hr .coin{font-size:28px;line-height:1.1;color:var(--label-1);display:inline-flex;align-items:center;gap:5px}
+.hr .hp{font-size:17px;font-weight:600;color:var(--label-1);display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+
+/* 四顆圖示鈕放進同一個 clear 玻璃膠囊 */
+.icons{display:inline-flex;align-items:center;gap:2px;margin-top:var(--s1);padding:var(--s1);border-radius:var(--r-capsule);background:var(--glass-clear-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow),var(--glass-edge);pointer-events:auto}
+body.day .icons,body.day #dock .pill,body.day .toast{background:linear-gradient(var(--dim-35),var(--dim-35)),var(--glass-clear-bg)}
+
+button{font:600 17px/1.2 -apple-system,"SF Pro Text","PingFang TC","Noto Sans TC",sans-serif;color:var(--label-1);background:var(--fill-2);border:0;border-radius:var(--r-m);min-height:44px;padding:var(--s1) var(--s3);cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform 150ms var(--spring),filter 150ms var(--spring)}
+button small{font-weight:400;font-size:12px;color:var(--label-2);display:inline-flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}
+button:active{transform:scale(.96);filter:brightness(1.08)}
+button[disabled]{opacity:.4;cursor:default;transform:none;filter:none}
+button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+.ic{min-width:44px;min-height:44px;padding:0;background:transparent;border-radius:var(--r-capsule);font-size:15px;font-variant-numeric:tabular-nums}
+.ic.on{background:rgba(255,159,10,.22);color:var(--tint)}
+
+/* 建塔／升級選單 Popover（§4.4）：regular 玻璃、無 border */
+#menu{position:fixed;left:0;top:0;z-index:4;background:var(--glass-regular-bg);border:0;box-shadow:var(--glass-shadow),var(--glass-edge);border-radius:var(--r-xl);padding:var(--s3);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);will-change:transform;animation:popIn 220ms var(--spring)}
 #menu[hidden]{display:none}
-#menu .row{display:flex;gap:6px}
-#menu button{width:64px;background:var(--plateHi);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
-#menu .hd{margin:0 2px 6px;font-size:14px;font-weight:800;color:#ffd08a}
-#menu .tw{width:72px;min-height:76px;position:relative;gap:2px;padding:6px 2px}
-#menu .tw i{position:absolute;left:6px;top:3px;font-style:normal;font-size:11px;opacity:.7}
-#menu .tw.on{background:var(--sel)}
-#menu .tw small.no{color:#ff9a8a}
+@keyframes popIn{from{opacity:0;scale:.92}to{opacity:1;scale:1}}
+#menu .row{display:flex;gap:var(--s2)}
+#menu button{background:var(--fill-3)}
+#menu .hd{margin:0 2px var(--s2);font-size:15px;font-weight:600;color:var(--label-1)}
+#menu .tw{width:72px;min-height:76px;position:relative;gap:2px;padding:6px 2px;border-radius:var(--r-m)}
+#menu .tw i{position:absolute;left:6px;top:4px;font-style:normal;font-size:12px;color:var(--label-2)}
+#menu .tw.on{background:rgba(255,159,10,.18);box-shadow:0 0 0 2px var(--tint)}
+#menu .tw small.no{color:var(--red)}
 #menu .ico{image-rendering:pixelated;display:block}
-#menu .info{margin:8px 2px 0;font-size:12px;line-height:1.45;max-width:306px;white-space:normal}
-#menu .info b{display:block;font-size:14px}#menu .info span{display:block;opacity:.85}#menu .info em{display:block;font-style:normal;font-weight:800;color:#ffd08a;margin-top:2px}
-#menu .ti .ico{display:inline-block;vertical-align:-5px;margin-right:4px}
-/* 塔種用淡淡的底色區分，不用框線 */
-#menu .t-watergun,#menu .t-hose{background:rgba(124,196,255,.16)}#menu .t-balloon,#menu .t-well{background:rgba(255,183,77,.16)}#menu .t-bubble,#menu .t-sprinkler{background:rgba(240,160,220,.16)}#menu .t-bath,#menu .t-sauna{background:rgba(143,220,154,.16)}
-#menu .tw.on{background:var(--sel)}
-#menu .up{background:rgba(143,220,154,.2)}#menu .up.br{width:84px}#menu .sell{width:56px}
-#menu .ti{margin:0 2px 6px;font-size:14px;white-space:nowrap}#menu .ti span{display:block;font-size:12px;opacity:.85}
-#dock{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:3}
+#menu .info{margin:var(--s2) 2px 0;font-size:13px;line-height:1.45;max-width:306px;white-space:normal;color:var(--label-2)}
+#menu .info b{display:block;font-size:15px;font-weight:600;color:var(--label-1)}
+#menu .info span{display:block;color:var(--label-2)}
+#menu .info em{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-weight:600;color:var(--tint);margin-top:4px}
+#menu .ti{margin:0 2px var(--s2);font-size:15px;white-space:nowrap}
+#menu .ti b{font-weight:600}
+#menu .ti .ico{display:inline-block;vertical-align:-5px;margin-right:6px}
+#menu .ti span{display:block;font-size:13px;color:var(--label-2);white-space:normal}
+#menu .up{flex:1;min-width:88px;background:rgba(255,159,10,.18);color:var(--tint)}
+#menu .up small{color:var(--tint)}
+#menu .sell{min-width:64px;background:var(--fill-2);color:var(--label-1)}
+#menu .br-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin-bottom:var(--s2)}
+#menu .br-card{align-items:flex-start;text-align:left;padding:var(--s2) var(--s3);min-height:84px;background:rgba(255,159,10,.18);border-radius:var(--r-m)}
+#menu .br-card b{font-size:15px;font-weight:600;color:var(--tint)}
+#menu .br-card span{font-size:12px;color:var(--label-2);line-height:1.35}
+#menu .br-card .stat{white-space:nowrap;font-size:11px}
+#menu .br-card small{color:var(--tint);margin-top:2px}
+#menu .note{margin:var(--s1) 2px 0;font-size:13px;color:var(--label-2)}
+
+/* 下方開波按鈕（§4.5） */
+#dock{position:fixed;left:0;right:0;bottom:max(var(--s4),env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:var(--s2);pointer-events:none;z-index:3}
 #dock > *{pointer-events:auto}
-#dock{flex-direction:column;align-items:center;gap:8px}
-#dock .go small{font-size:12px;font-weight:500}
-#dock .paused{color:#ffd08a}
-#dock .prow{display:flex;gap:8px;align-items:center}
-#dock .quit{background:rgba(220,70,60,.55)}#dock .quit.sure{background:rgba(230,60,50,.9)}
-.ic.on{background:rgba(255,152,0,.6)}
-.toast{position:absolute;left:50%;top:15%;transform:translateX(-50%);background:var(--plate);border:0;box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px;white-space:normal;max-width:88vw;text-align:center;animation:tst 2.6s ease-out forwards}
-@keyframes tst{0%{opacity:0;margin-top:8px}10%{opacity:1;margin-top:0}80%{opacity:1}100%{opacity:0}}
-#dock .go{background:rgba(255,152,0,.82);min-width:168px;min-height:52px;font-size:18px;border-radius:999px;box-shadow:0 8px 22px rgba(255,120,0,.35)}
-#dock .pill{background:var(--plate);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;border:0;box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
-#hint{position:fixed;left:0;right:0;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 80px);text-align:center;font-size:13px;pointer-events:none;z-index:2;transition:opacity .6s;text-shadow:0 2px 0 rgba(10,24,14,.75),0 0 6px rgba(10,24,14,.6)}
+#dock .go{background:var(--tint);color:#fff;min-width:184px;min-height:52px;padding:var(--s2) var(--s5);font-size:17px;font-weight:600;border-radius:var(--r-capsule);box-shadow:var(--glass-shadow)}
+#dock .go .row-in{display:inline-flex;align-items:center;gap:6px}
+#dock .go small{font-size:12px;font-weight:400;color:rgba(255,255,255,.88)}
+#dock .pill{background:var(--glass-clear-bg);border-radius:var(--r-capsule);padding:var(--s2) var(--s4);min-height:44px;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;border:0;box-shadow:var(--glass-shadow),var(--glass-edge);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
+#dock .paused{color:var(--tint)}
+#dock .prow{display:flex;gap:var(--s2);align-items:center}
+#dock .quit{background:var(--fill-2);color:var(--red)}
+#dock .quit.sure{background:var(--red);color:#fff}
+
+/* 提示（§4.9）：Dynamic Island 風格頂部置中 clear 玻璃膠囊 */
+.toast{position:fixed;left:50%;top:max(126px,calc(env(safe-area-inset-top) + 118px));transform:translateX(-50%);background:var(--glass-clear-bg);border:0;box-shadow:var(--glass-shadow),var(--glass-edge);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-radius:var(--r-capsule);padding:var(--s2) var(--s4);font-weight:600;font-size:15px;white-space:normal;max-width:88vw;text-align:center;animation:tst 2.6s var(--spring) forwards}
+@keyframes tst{0%{opacity:0;transform:translate(-50%,-12px)}12%{opacity:1;transform:translate(-50%,0)}82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
+
+#hint{position:fixed;left:0;right:0;bottom:calc(max(var(--s4),env(safe-area-inset-bottom)) + 74px);text-align:center;font-size:13px;color:var(--label-2);pointer-events:none;z-index:2;transition:opacity 400ms var(--ease);text-shadow:var(--field-shadow)}
 #hint.gone{opacity:0}
-#overlay{position:fixed;inset:0;background:rgba(10,12,16,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+
+#overlay{position:fixed;inset:0;background:var(--mat-ultrathin);backdrop-filter:var(--mat-blur);-webkit-backdrop-filter:var(--mat-blur);display:flex;align-items:center;justify-content:center;padding:var(--s5);z-index:5}
 #overlay[hidden]{display:none}
-.box{width:min(420px,100%);display:flex;flex-direction:column;gap:12px;text-align:center}
-.box h2{margin:0;font-size:24px;line-height:1.2;text-shadow:0 2px 0 rgba(10,24,14,.75)}
-.box p{margin:0}.sub{font-size:13px;opacity:.85}
-.box .go{background:rgba(255,152,0,.85);min-height:52px;font-size:18px;border-radius:999px}
+.box{width:min(380px,100%);display:flex;flex-direction:column;gap:var(--s3);text-align:center;background:var(--glass-regular-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow),var(--glass-edge);border-radius:var(--r-xl);padding:var(--s6)}
+.box h2{margin:0;font-size:28px;font-weight:700;line-height:1.2;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.box p{margin:0;font-size:15px;color:var(--label-2)}
+.box .go{background:var(--tint);color:#fff;min-height:52px;font-size:17px;font-weight:600;border-radius:var(--r-capsule)}
+
 #floats{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
-.float{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:19px;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:5px rgba(10,24,14,.8);animation:up 1s ease-out forwards}
-.f-coin{color:#bfe6ff}.f-hurt{color:#ff8a80}.f-info{color:#fff}
-#banner{position:fixed;left:50%;top:22%;transform:translate(-50%,0);font-weight:800;font-size:24px;white-space:nowrap;opacity:0;pointer-events:none;z-index:6;text-shadow:0 3px 0 rgba(10,24,14,.8),0 0 10px rgba(10,24,14,.6)}
-#banner.show{animation:ban 2.6s ease-out forwards}
-@keyframes ban{0%{opacity:0;transform:translate(-50%,12px)}12%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0}}
+.float{position:absolute;transform:translate(-50%,-50%);font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:var(--field-shadow);animation:up 1s var(--ease) forwards}
+.f-coin{color:var(--teal)}.f-hurt{color:var(--red)}.f-info{color:var(--label-1)}
+
+#banner{position:fixed;left:50%;top:max(126px,calc(env(safe-area-inset-top) + 118px));transform:translateX(-50%);font-weight:600;font-size:17px;white-space:nowrap;opacity:0;pointer-events:none;z-index:6;padding:var(--s2) var(--s4);border-radius:var(--r-capsule);background:var(--glass-clear-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow),var(--glass-edge)}
+#banner.show{animation:ban 2.6s var(--spring) forwards}
+@keyframes ban{0%{opacity:0;transform:translate(-50%,-12px)}12%{opacity:1;transform:translate(-50%,0)}82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
 @keyframes up{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-46px}}
-@media (prefers-reduced-motion:reduce){.float,#banner.show{animation-duration:.01s}button:active{transform:none}}
-#hud .press{display:block;font-size:12px;opacity:.75}
-#hud .hl{pointer-events:auto}
+
+@media (prefers-reduced-motion:reduce){
+  button{transition:none}
+  button:active{transform:none}
+  #menu{animation:fadeOnly 200ms var(--ease)}
+  .toast,#banner.show{animation:fadeOnly 2.6s var(--ease) forwards}
+  .float{animation:fadeOnly 1s var(--ease) forwards}
+  @keyframes fadeOnly{0%{opacity:0}12%{opacity:1}82%{opacity:1}100%{opacity:0}}
+}
 </style>
 </head>
 <body>
@@ -86,7 +155,7 @@ button:focus-visible{outline:3px solid var(--water);outline-offset:2px}
 <div id="hud"></div>
 <div id="menu" hidden></div>
 <div id="dock"></div>
-<p id="hint">點石台蓋塔・拖曳移動・雙指縮放・點兩下回全圖・⏸ 可暫停</p>
+<p id="hint">點石台蓋塔・拖曳移動・雙指縮放・點兩下回全圖・右上方可暫停</p>
 <div id="overlay" hidden></div>
 <div id="floats"></div>
 <div id="banner"></div>
