@@ -94,6 +94,8 @@ export class Actors {
   private frozen = new Map<number, number>();
   /** 正在狂奔的 Boss id（用來在進入狂奔時播低吼） */
   private dashing = new Set<number>();
+  /** 熔岩巨像第一次低於 35% 血量（播低吼＋噴一圈火星） */
+  private magmaEnraged = new Set<number>();
   /** 這一局的所有 3D 物件都放這裡，重開局時整組移除 */
   group = new THREE.Group();
 
@@ -193,8 +195,17 @@ export class Actors {
           this.fx.spawn({ x: p.x + this.rng.range(-0.4, 0.4), y: y + 0.9, z: p.z + this.rng.range(-0.4, 0.4), vy: -0.4, c: mixC(COL.mud, COL.mudD, this.rng()), size: 0.06, life: 0.55, g: -6 });
         }
         if (e.type === 'magma') {
-          const heat = 1 - clamp(e.hp / e.maxHp, 0, 1);
+          const hpRatio = clamp(e.hp / e.maxHp, 0, 1);
+          const heat = 1 - hpRatio;
           c.setMagmaHeat(heat);
+          if (hpRatio < 0.35 && !this.magmaEnraged.has(e.id)) {
+            this.magmaEnraged.add(e.id);
+            audio.play('rush', clamp(p.x / 6, -0.8, 0.8), 1);
+            for (let k = 0; k < 24; k++) {
+              const a = (k / 24) * TAU;
+              this.fx.spawn({ x: p.x, y: y + 0.65, z: p.z, vx: Math.cos(a) * 2.2, vy: this.rng.range(1.0, 2.2), vz: Math.sin(a) * 2.2, c: k % 2 ? COL.magmaGlow : COL.pharaohGold, size: 0.08, life: 0.65, g: -3 });
+            }
+          }
           if (this.rng() < dt * (4 + 14 * heat)) {
             this.fx.spawn({ x: p.x + this.rng.range(-0.45, 0.45), y: y + 0.9, z: p.z + this.rng.range(-0.45, 0.45), vx: this.rng.range(-0.4, 0.4), vy: this.rng.range(1.2, 2.5), vz: this.rng.range(-0.4, 0.4), c: this.rng() < 0.5 ? COL.magmaGlow : COL.pharaohGold, size: 0.055, life: 0.55, g: -1 });
           }
