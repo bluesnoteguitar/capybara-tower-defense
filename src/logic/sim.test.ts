@@ -348,3 +348,42 @@ describe('地區專屬 Boss', () => {
     expect((b.dist - 300) / (a.dist - 300)).toBeGreaterThan(2);
   });
 });
+
+describe('製作人模式', () => {
+  it('指定 Boss：任何地圖的第 10 波都出這隻', () => {
+    const s = new Sim(3); s.dev.boss = 'pharaoh'; s.debugJumpTo(10); s.startWave();
+    expect((s as any).spawnQueue.some((q: any) => q.type === 'pharaoh')).toBe(true);
+  });
+  it('無敵：撞樹照樣記錄傷害但橘子不少', () => {
+    const s = new Sim(3); s.dev.god = true; s.phase = 'wave'; s.nextIn = -1;
+    (s as any).spawn('full', 1, s.pathLength - 1);
+    s.step(1 / 60);
+    expect(s.hp).toBe(s.maxHp);
+    expect(s.stats.damageTaken).toBe(s.d.enemies.full.damage);
+  });
+  it('換地圖：清空戰場、播放組起動畫，之後回到佈陣且金幣依地圖重置', () => {
+    const s = new Sim(3); s.coins = 999; s.build(0, 'watergun');
+    s.debugSetLevel(3);
+    expect(s.phase).toBe('rise'); expect(s.towers.length).toBe(0); expect(s.levelName).toBe('熔岩傷痕');
+    for (let i = 0; i < 60 * 5 && s.phase !== 'build'; i++) s.step(1 / 60);
+    expect(s.phase).toBe('build');
+    expect(s.coins).toBe(s.d.waves.startCoins + s.d.levels.coinsPerLevel * 3);
+    expect(s.bossType).toBe('magma');
+  });
+  it('Boss 紀錄：被洗乾淨時記下存活時間與走到哪裡', () => {
+    const s = new Sim(3); s.phase = 'wave'; s.nextIn = -1;
+    (s as any).spawn('queen', 1, 0);
+    for (let i = 0; i < 120; i++) s.step(1 / 60);
+    s.damage(s.enemies.find(e => e.boss)!, 1e9);
+    const r = s.bossLog[0];
+    expect(r.type).toBe('queen'); expect(r.result).toBe('clean');
+    expect(r.time).toBeCloseTo(2, 1); expect(r.maxPath).toBeGreaterThan(0);
+    expect(s.drainEvents().some(e => e.t === 'bossEnd')).toBe(true);
+  });
+  it('Boss 撞到樹：紀錄為 leak、路線 100%', () => {
+    const s = new Sim(3); s.phase = 'wave'; s.nextIn = -1;
+    (s as any).spawn('okapika', 1, s.pathLength - 0.1);
+    s.step(1 / 60);
+    expect(s.bossLog[0].result).toBe('leak'); expect(s.bossLog[0].maxPath).toBe(1);
+  });
+});

@@ -75,6 +75,14 @@ export interface Projectile {
   x0: number; y0: number; tx: number; ty: number; t: number; T: number; splash: number;
 }
 
+/** 一隻 Boss 從出場到被洗乾淨或撞樹的紀錄 */
+export interface BossRecord {
+  type: EnemyType; level: number; mapName: string; press: number;
+  /** 'clean'＝被洗乾淨、'leak'＝撞到樹 */ result: 'clean' | 'leak';
+  /** 存活秒數、最遠走到路線的比例、剩餘血量比例（撞樹時） */ time: number; maxPath: number; hpLeft: number;
+  towers: number; towerSpent: number;
+}
+
 export type SimEvent =
   | { t: 'fire'; id: number; angle: number }
   | { t: 'lob'; id: number; x0: number; y0: number; x1: number; y1: number; T: number }
@@ -95,6 +103,7 @@ export type SimEvent =
   | { t: 'split'; x: number; y: number }
   | { t: 'stomp'; id: number; x: number; y: number; r: number; towers: number[] }
   | { t: 'summon'; id: number; x: number; y: number; type: EnemyType }
+  | { t: 'bossEnd'; record: BossRecord }
   | { t: 'phase'; phase: Phase };
 
 const SOLDIER_SPEED = 90; // px/秒
@@ -135,6 +144,11 @@ export class Sim {
   stats = { cleaned: 0, leaked: 0, damageTaken: 0, coinsEarned: 0 };
   /** 這次遊玩已經登場過的怪物（第一次登場時發 newFoe 事件，畫面顯示說明） */
   seen = new Set<string>();
+  /** 製作人模式：無敵（橘子樹不扣）、指定 Boss；正式遊玩不會開 */
+  dev: { god: boolean; boss: EnemyType | null } = { god: false, boss: null };
+  /** 每隻 Boss 的戰果紀錄（製作人模式看 Boss 難度用） */
+  bossLog: BossRecord[] = [];
+  private bossNow: { id: number; type: EnemyType; t0: number; maxPath: number; maxHp: number } | null = null;
 
   /** carryPress：上一局輸掉時帶過來的壓力值（Cinderwatch：輸了 ×0.85、最低 0.8） */
   constructor(seed = 1, data: GameData = defaultData, carryPress = 1) {
@@ -197,6 +211,7 @@ export class Sim {
   get levelName() { return this.map.name; }
   /** 這張地圖的專屬 Boss（依地區輪替） */
   get bossType(): EnemyType {
+    if (this.dev.boss) return this.dev.boss;
     const b: string[] = this.d.levels?.bosses ?? ['okapika'];
     return b[this.level % b.length] as EnemyType;
   }
@@ -335,6 +350,7 @@ export class Sim {
     const def = this.d.enemies[type];
     const pos = this.posAt(dist);
     if (!this.seen.has(type)) { this.seen.add(type); this.events.push({ t: 'newFoe', type }); }
+    const bossDef = !!def.boss;
     const [a, b] = def.dash?.every ?? [0, 0];
     const hp = def.hp * hpMul;
     this.enemies.push({
@@ -345,6 +361,7 @@ export class Sim {
       hop: this.rng(), eth: false, ghostT: def.ghost ? this.rng() * (def.ghost[0] + def.ghost[1]) : 0, lastHit: -9, haste: 0,
       fly: !!def.fly, skillT: (def.stomp?.every ?? def.summon?.every ?? 0) * 0.6, alive: true,
     });
+    if (bossDef) { const e = this.enemies[this.enemies.length - 1]; this.bossNow = { id: e.id, type, t0: this.time, maxPath: 0, maxHp: e.maxHp }; }
   }
 
   damage(e: Enemy, raw: number, slow = 0, slowTime = 0) {
@@ -367,6 +384,7 @@ export class Sim {
       const reward = def.reward;
       this.coins += reward; this.stats.coinsEarned += reward; this.stats.cleaned++;
       this.events.push({ t: 'clean', id: e.id, x: e.x, y: e.y, reward, type: e.type });
+      if (e.boss) this.endBoss(e, 'clean');
       this.onDeath(e, def);
     }
   }
@@ -413,7 +431,8 @@ export class Sim {
   }
 
   private hurtTree(dmg: number) {
-    this.hp -= dmg; this.stats.damageTaken += dmg;
+    if (!this.dev.god) this.hp -= dmg;
+    this.stats.damageTaken += dmg;
     this.events.push({ t: 'treeHit', dmg, blocked: false });
   }
 
@@ -534,6 +553,7 @@ export class Sim {
 
     this.stepSoldiers(dt);
 
+    if (this.bossNow) { const b = this.enemies.find(e => e.id === this.bossNow!.id); if (b) this.bossNow.maxPath = Math.max(this.bossNow.maxPath, b.dist / this.pathLength); }
     // 加速光環（啦啦隊卡皮）：附近地面上的卡皮跑更快
     for (const e of this.enemies) e.haste = 0;
     for (const d of this.enemies) {
@@ -572,6 +592,7 @@ export class Sim {
       const p = this.posAt(e.dist); e.x = p.x; e.y = p.y;
       if (e.dist >= this.pathLength) {
         e.alive = false; this.stats.leaked++; this.waveLeaks++;
+        if (e.boss) this.endBoss(e, 'leak');
         this.hurtTree(def.damage);
       }
     }
@@ -714,6 +735,28 @@ export class Sim {
   private resetDash(e: Enemy) {
     const [a, b] = this.d.enemies[e.type].dash.every;
     e.dashState = 'walk'; e.dashTimer = a + this.rng() * (b - a);
+  }
+
+  private endBoss(e: Enemy, result: 'clean' | 'leak') {
+    const b = this.bossNow;
+    if (!b || b.id !== e.id) return;
+    const record: BossRecord = {
+      type: e.type, level: this.level, mapName: this.map.name, press: this.press, result,
+      time: this.time - b.t0, maxPath: result === 'leak' ? 1 : Math.max(b.maxPath, e.dist / this.pathLength),
+      hpLeft: Math.max(0, e.hp) / e.maxHp, towers: this.towers.length, towerSpent: this.towers.reduce((a, t) => a + t.spent, 0),
+    };
+    this.bossLog.push(record);
+    this.events.push({ t: 'bossEnd', record });
+    this.bossNow = null;
+  }
+
+  /** 製作人模式：直接換到第 level 張地圖（0 起算），清空戰場、播放地圖組起動畫，結束後重新佈陣 */
+  debugSetLevel(level: number) {
+    this.level = Math.max(0, Math.floor(level));
+    this.towers = []; this.enemies = []; this.soldiers = []; this.projectiles = []; this.spawnQueue = [];
+    this.bossNow = null;
+    this.loadMap(this.makeMap(this.level));
+    this.setPhase('rise');
   }
 
   /** 除錯用：在目前地圖跳到第 wave 波（1 起算）前，補發中間各波的金幣 */

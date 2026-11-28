@@ -12,7 +12,7 @@
 |---|---|
 | `data/*.json` | **唯一數值來源**（塔、敵人、波次、地圖）。加內容＝改資料，不改程式 |
 | `src/logic/` | 純規則層，**禁止 import three 或任何畫面程式**。固定 1/60 秒步進、`mulberry32` 固定種子，同種子必定同結果 |
-| `src/render/` | Three.js 畫面層（數字前綴＝依賴順序：00-util、10-gfx、20-post、30-terrain、40-fx、41-weather、50-rig、60-towers、61-actors、72-ui、90-main）。只讀 `Sim` 狀態與 `drainEvents()` 事件、呼叫 `build/upgrade/sell/startWave/callEarly`，不得自行改數值 |
+| `src/render/` | Three.js 畫面層（數字前綴＝依賴順序：00-util、10-gfx、20-post、30-terrain、40-fx、41-weather、50-rig、60-towers、61-actors、72-ui、75-dev（製作人模式）、90-main）。只讀 `Sim` 狀態與 `drainEvents()` 事件、呼叫 `build/upgrade/sell/startWave/callEarly`，不得自行改數值 |
 | `src/logic/layout.ts` | 地圖生成：每張地圖用種子隨機產生小路與塔位（`data/levels.json` 控制分界與名稱） |
 | `src/sample.ts` | M2a 卡皮樣品頁（`npm run build:sample`） |
 | `tools/` | `balance.ts` 無頭平衡模擬 |
