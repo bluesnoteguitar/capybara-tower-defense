@@ -410,6 +410,10 @@ export function startGame() {
     audio.update(dtMs / 1000);
     if (fpsEl) fpsEl.textContent = `${dtMs.toFixed(1)} ms (${Math.round(1000 / Math.max(1, dtMs))} fps)`;
     ui.refresh();
+    ui.updateRally(dist => {
+      const q = sim.posAt(dist), w = toWorld(q.x, q.y);
+      return toScreen(w.setY(terrain.heightAt(w.x, w.z) + 0.04));
+    });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

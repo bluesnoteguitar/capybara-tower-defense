@@ -499,3 +499,49 @@ describe('A14 本波剩餘怪物數', () => {
     expect(s.remaining).toBeGreaterThan(1);
   });
 });
+
+describe('A16 勇士澡堂集合點', () => {
+  it('rallyOptions 回傳射程內路上 3–5 個間隔 ≥ 40 的點且含預設點', () => {
+    const s = new Sim(1); s.coins = 9999;
+    s.build(0, 'watergun');
+    expect(s.rallyOptions(s.towers[0].id)).toEqual([]);
+    s.build(1, 'bath');
+    const bath = s.towers[1];
+    const opts = s.rallyOptions(bath.id);
+    expect(opts.length).toBeGreaterThanOrEqual(3);
+    expect(opts.length).toBeLessThanOrEqual(5);
+    expect(opts).toContain(bath.rallyDist);
+    const range = s.towerStats(bath).range;
+    for (let i = 0; i < opts.length; i++) {
+      const p = s.posAt(opts[i]);
+      expect(Math.hypot(p.x - bath.x, p.y - bath.y)).toBeLessThanOrEqual(range + 1e-6);
+      if (i > 0) expect(opts[i] - opts[i - 1]).toBeGreaterThanOrEqual(40);
+    }
+  });
+  it('setRally 合法時改成功並讓勇士往新點移動，非澡堂或超距回 false', () => {
+    const s = new Sim(1); s.phase = 'wave'; s.nextIn = -1; s.coins = 9999;
+    s.build(0, 'watergun');
+    expect(s.setRally(s.towers[0].id, 200)).toBe(false);
+    s.build(1, 'bath');
+    const bath = s.towers[1];
+    const opts = s.rallyOptions(bath.id);
+    const targetDist = opts.find(d => d !== bath.rallyDist) ?? opts[0];
+    expect(s.setRally(bath.id, -10)).toBe(false);
+    expect(s.setRally(bath.id, targetDist)).toBe(true);
+    expect(bath.rallyDist).toBe(targetDist);
+    for (let i = 0; i < 60 * 4; i++) s.step(1 / 60);
+    const tp = s.posAt(targetDist);
+    const m = s.soldiers[0];
+    expect(Math.hypot(m.x - tp.x, m.y - tp.y)).toBeLessThan(40);
+  });
+  it('setRally 同種子結果可重現', () => {
+    const run = () => {
+      const s = new Sim(7); s.coins = 9999; s.build(1, 'bath');
+      const b = s.towers[0]; const opts = s.rallyOptions(b.id);
+      s.setRally(b.id, opts[0]); s.startWave();
+      for (let i = 0; i < 60 * 5; i++) s.step(1 / 60);
+      return { hp: s.hp, coins: s.coins, soldiers: s.soldiers.map(m => [Math.round(m.x), Math.round(m.y)]) };
+    };
+    expect(run()).toEqual(run());
+  });
+});
