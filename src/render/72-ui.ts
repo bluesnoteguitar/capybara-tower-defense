@@ -295,7 +295,7 @@ export class UI {
     });
   }
 
-  /** 更新路上集合點候選圓圈與怪前進方向小箭頭（位置每幀投影） */
+  /** 更新路上集合點候選圓圈（位置每幀投影） */
   updateRally(toScreenDist: (dist: number) => number[]) {
     const s = this.sim();
     const t = this.rallyTowerId != null ? s.towers.find(q => q.id === this.rallyTowerId) : null;
@@ -317,18 +317,14 @@ export class UI {
     if (rk !== this.rallyKey) {
       this.rallyKey = rk;
       this.rallyEl.innerHTML = opts.map((d, i) =>
-        `<button class="rally-dot${i === active ? ' on' : ''}" data-a="${action}" data-v="${d}" aria-label="設定集合點"><svg viewBox="0 0 44 44" width="44" height="44" fill="none" stroke="#ff9f0a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="22" r="9"/><g class="arr"><path d="M33 18.5 L39 22 L33 25.5"/></g></svg></button>`,
+        `<button class="rally-dot${i === active ? ' on' : ''}" data-a="${action}" data-v="${d}" aria-label="設定集合點"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#ff9f0a" stroke-width="2.5"><circle cx="12" cy="12" r="9"/></svg></button>`,
       ).join('');
     }
     const btns = this.rallyEl.children;
     for (let i = 0; i < opts.length && i < btns.length; i++) {
-      const d = opts[i];
-      const [sx, sy] = toScreenDist(d);
-      const [nx, ny] = toScreenDist(Math.min(s.pathLength, d + 12));
-      const deg = Math.atan2(ny - sy, nx - sx) * 180 / Math.PI;
+      const [sx, sy] = toScreenDist(opts[i]);
       const el = btns[i] as HTMLElement;
       el.style.left = `${sx}px`; el.style.top = `${sy}px`;
-      el.querySelector('.arr')?.setAttribute('transform', `rotate(${deg.toFixed(1)} 22 22)`);
     }
   }
 
