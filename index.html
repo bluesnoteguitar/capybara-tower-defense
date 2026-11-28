@@ -10,9 +10,9 @@
 /* VOICE 輕鬆可愛的桌上微縮模型遊戲，介面退到後面
    IDEA 照 Cinderwatch：沒有底條，字直接疊在畫面上；選單從塔位冒出來
    PICTURE 3D 戰場佔滿整個螢幕
-   COLOUR 畫面本身的天空藍與草綠；介面只用深綠半透明小底板＋白字、橘子橘強調
+   COLOUR 畫面本身的顏色；介面是沒有框線的毛玻璃（半透明深色＋背景模糊＋柔和陰影），白字、橘子橘強調
    TYPE Noto Sans TC 粗體，白字深色描邊 */
-:root{--ink:#21402a;--plate:rgba(18,34,22,.78);--edge:rgba(255,255,255,.22);--orange:#ff9800;--water:#9ad8ff}
+:root{--ink:#21402a;--plate:rgba(26,28,34,.46);--plateHi:rgba(255,255,255,.12);--sel:rgba(255,208,138,.3);--blur:blur(14px) saturate(1.4);--shadow:0 8px 24px rgba(0,0,0,.28);--orange:#ff9800;--water:#9ad8ff}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#cdeeff;color:#fff;font:500 15px/1.4 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
 #stage{position:fixed;inset:0}
@@ -25,46 +25,50 @@ canvas{display:block;image-rendering:pixelated}
 .hr{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .hr .coin{font-size:26px;line-height:1.05;color:#d9f1ff}.hr .hp{font-size:15px;color:#ffe0b0}
 .icons{display:flex;gap:6px;margin-top:4px;pointer-events:auto}
-button{font:800 15px "Noto Sans TC",sans-serif;color:#fff;background:var(--plate);border:2px solid var(--edge);border-radius:14px;min-height:44px;padding:4px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+button{font:800 15px "Noto Sans TC",sans-serif;color:#fff;background:var(--plate);border:0;border-radius:14px;min-height:44px;padding:4px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 button small{font-weight:500;font-size:12px;opacity:.9}
 button:active{transform:translateY(2px)}
 button[disabled]{opacity:.42;cursor:default;transform:none}
 button:focus-visible{outline:3px solid var(--water);outline-offset:2px}
 .ic{width:44px;padding:0;font-size:15px;text-shadow:none}
-#menu{position:fixed;left:0;top:0;z-index:4;background:var(--plate);border:2px solid var(--edge);border-radius:16px;padding:8px;box-shadow:0 6px 18px rgba(0,0,0,.25);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);will-change:transform}
+#menu{position:fixed;left:0;top:0;z-index:4;background:var(--plate);border:0;border-radius:20px;padding:10px;box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);will-change:transform}
 #menu[hidden]{display:none}
 #menu .row{display:flex;gap:6px}
-#menu button{width:64px;background:rgba(255,255,255,.1)}
+#menu button{width:64px;background:var(--plateHi);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #menu .hd{margin:0 2px 6px;font-size:14px;font-weight:800;color:#ffd08a}
 #menu .tw{width:72px;min-height:76px;position:relative;gap:2px;padding:6px 2px}
 #menu .tw i{position:absolute;left:6px;top:3px;font-style:normal;font-size:11px;opacity:.7}
-#menu .tw.on{background:rgba(255,208,138,.28);box-shadow:0 0 0 2px #ffd08a inset}
+#menu .tw.on{background:var(--sel)}
 #menu .tw small.no{color:#ff9a8a}
 #menu .ico{image-rendering:pixelated;display:block}
 #menu .info{margin:8px 2px 0;font-size:12px;line-height:1.45;max-width:306px;white-space:normal}
 #menu .info b{display:block;font-size:14px}#menu .info span{display:block;opacity:.85}#menu .info em{display:block;font-style:normal;font-weight:800;color:#ffd08a;margin-top:2px}
 #menu .ti .ico{display:inline-block;vertical-align:-5px;margin-right:4px}
-#menu .t-watergun{border-color:#7cc4ff}#menu .t-balloon{border-color:#ffb74d}#menu .t-bubble{border-color:#f0a0dc}#menu .t-bath{border-color:#8fdc9a}
-#menu .up{border-color:#8fdc9a}#menu .sell{width:56px}
+/* 塔種用淡淡的底色區分，不用框線 */
+#menu .t-watergun,#menu .t-hose{background:rgba(124,196,255,.16)}#menu .t-balloon,#menu .t-well{background:rgba(255,183,77,.16)}#menu .t-bubble,#menu .t-sprinkler{background:rgba(240,160,220,.16)}#menu .t-bath,#menu .t-sauna{background:rgba(143,220,154,.16)}
+#menu .tw.on{background:var(--sel)}
+#menu .up{background:rgba(143,220,154,.2)}#menu .up.br{width:84px}#menu .sell{width:56px}
 #menu .ti{margin:0 2px 6px;font-size:14px;white-space:nowrap}#menu .ti span{display:block;font-size:12px;opacity:.85}
 #dock{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none;z-index:3}
 #dock > *{pointer-events:auto}
 #dock{flex-direction:column;align-items:center;gap:8px}
 #dock .go small{font-size:12px;font-weight:500}
-#dock .paused{border-color:#ffd08a}
-.ic.on{border-color:#ffd08a;background:rgba(255,152,0,.55)}
-.toast{position:absolute;left:50%;top:15%;transform:translateX(-50%);background:rgba(18,34,22,.72);border:2px solid rgba(255,255,255,.22);border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px;white-space:normal;max-width:88vw;text-align:center;animation:tst 2.6s ease-out forwards}
+#dock .paused{color:#ffd08a}
+#dock .prow{display:flex;gap:8px;align-items:center}
+#dock .quit{background:rgba(220,70,60,.55)}#dock .quit.sure{background:rgba(230,60,50,.9)}
+.ic.on{background:rgba(255,152,0,.6)}
+.toast{position:absolute;left:50%;top:15%;transform:translateX(-50%);background:var(--plate);border:0;box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px;white-space:normal;max-width:88vw;text-align:center;animation:tst 2.6s ease-out forwards}
 @keyframes tst{0%{opacity:0;margin-top:8px}10%{opacity:1;margin-top:0}80%{opacity:1}100%{opacity:0}}
-#dock .go{background:var(--orange);border-color:#ffd08a;min-width:168px;min-height:52px;font-size:18px;border-radius:999px;box-shadow:0 4px 0 #b86400}
-#dock .pill{background:var(--plate);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;border:2px solid var(--edge)}
+#dock .go{background:rgba(255,152,0,.82);min-width:168px;min-height:52px;font-size:18px;border-radius:999px;box-shadow:0 8px 22px rgba(255,120,0,.35)}
+#dock .pill{background:var(--plate);border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;border:0;box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 #hint{position:fixed;left:0;right:0;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 80px);text-align:center;font-size:13px;pointer-events:none;z-index:2;transition:opacity .6s;text-shadow:0 2px 0 rgba(10,24,14,.75),0 0 6px rgba(10,24,14,.6)}
 #hint.gone{opacity:0}
-#overlay{position:fixed;inset:0;background:rgba(13,31,18,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+#overlay{position:fixed;inset:0;background:rgba(10,12,16,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
 #overlay[hidden]{display:none}
 .box{width:min(420px,100%);display:flex;flex-direction:column;gap:12px;text-align:center}
 .box h2{margin:0;font-size:24px;line-height:1.2;text-shadow:0 2px 0 rgba(10,24,14,.75)}
 .box p{margin:0}.sub{font-size:13px;opacity:.85}
-.box .go{background:var(--orange);border-color:#ffd08a;min-height:52px;font-size:18px}
+.box .go{background:rgba(255,152,0,.85);min-height:52px;font-size:18px;border-radius:999px}
 #floats{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
 .float{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:19px;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:5px rgba(10,24,14,.8);animation:up 1s ease-out forwards}
 .f-coin{color:#bfe6ff}.f-hurt{color:#ff8a80}.f-info{color:#fff}

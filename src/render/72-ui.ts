@@ -30,6 +30,8 @@ export class UI {
   pending: TowerType | null = null;
   speed = 1;
   paused = false;
+  /** 放棄重來要點兩次確認 */
+  private quitSure = false;
   private key = '';
   private hudKey = '';
   private hud = $('hud');
@@ -69,11 +71,16 @@ export class UI {
     else if (a === 'pause') this.togglePause();
     else if (a === 'mute') toggleUserMute();
     else if (a === 'restart') this.onRestart();
+    else if (a === 'resume') { this.paused = false; this.quitSure = false; }
+    else if (a === 'quit') {
+      if (!this.quitSure) this.quitSure = true;
+      else { this.quitSure = false; this.paused = false; this.onRestart(); }
+    }
     else if (a === 'view') this.onResetView();
     this.key = ''; this.hudKey = '';
   }
 
-  togglePause() { this.paused = !this.paused; this.key = ''; this.hudKey = ''; }
+  togglePause() { this.paused = !this.paused; this.quitSure = false; this.key = ''; this.hudKey = ''; }
 
   select(slot: number | null) { this.selected = slot === this.selected ? null : slot; this.pending = null; this.key = ''; }
 
@@ -104,7 +111,7 @@ export class UI {
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
     if (busy || s.phase === 'lost') this.selected = null;
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    const key = [s.phase, s.coins, this.selected, this.pending, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused].join('|');
+    const key = [s.phase, s.coins, this.selected, this.pending, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.quitSure].join('|');
     if (key !== this.key) {
       this.key = key;
       this.overlay.hidden = s.phase !== 'lost';
@@ -113,7 +120,7 @@ export class UI {
       // 連續波次：倒數自動開波，提早按就拿獎勵（Cinderwatch callWaveEarly）
       const t = Math.ceil(Math.max(0, s.nextIn)), bonus = s.nextIn > 0.4 ? Math.round(s.nextIn * (s.d.waves.auto?.earlyBonusPerSec ?? 0)) : 0;
       this.hint.hidden = this.paused || s.wave > 0;
-      const pause = this.paused ? `<span class="pill paused">⏸ 暫停中・可以慢慢蓋塔</span>` : '';
+      const pause = this.paused ? `<span class="pill paused">⏸ 暫停中・可以慢慢蓋塔</span><div class="prow"><button data-a="resume">▶ 繼續</button><button class="quit${this.quitSure ? ' sure' : ''}" data-a="quit">${this.quitSure ? '再點一次：確定放棄' : '🏳 放棄重來'}</button></div>` : '';
       this.dock.innerHTML = pause + (s.phase === 'build'
         ? `<button class="go" data-a="wave">▶ 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・👑${esc(s.d.enemies[s.bossType].name)}` : ''}${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus}💧</small>` : ''}</button>`
         : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">🗺️ 換下一張地圖・更難了！</span>` : '');
