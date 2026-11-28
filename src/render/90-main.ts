@@ -263,9 +263,9 @@ export function startGame() {
     if (e.key === 'p' || e.key === 'P' || e.key === ' ') { e.preventDefault(); ui.togglePause(); }
     else if (e.key >= '1' && e.key <= '4') ui.key14(Number(e.key) - 1);
   });
-  ui.slotScreen = i => toScreen(terrain.slots[i].clone().setY(terrain.slotTop[i]));
-
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam), r = renderer.domElement.getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
+  ui.slotScreen = i => toScreen(terrain.slots[i].clone().setY(terrain.slotTop[i]));
+  ui.distScreen = dist => { const q = sim.posAt(dist), w = toWorld(q.x, q.y); return toScreen(w.setY(terrain.heightAt(w.x, w.z) + 0.04)); };
   const wireActors = () => { actors.cam = cam; actors.onNotice = t => ui.toast(t, 4200); actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
   wireActors();
   // ── 局外紀錄（圖鑑、解鎖）：存在這台裝置；存不了（無痕模式等）就只在這次遊玩有效 ──
@@ -410,10 +410,7 @@ export function startGame() {
     audio.update(dtMs / 1000);
     if (fpsEl) fpsEl.textContent = `${dtMs.toFixed(1)} ms (${Math.round(1000 / Math.max(1, dtMs))} fps)`;
     ui.refresh();
-    ui.updateRally(dist => {
-      const q = sim.posAt(dist), w = toWorld(q.x, q.y);
-      return toScreen(w.setY(terrain.heightAt(w.x, w.z) + 0.04));
-    });
+    ui.updateRally(ui.distScreen);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -501,6 +501,22 @@ describe('A14 本波剩餘怪物數', () => {
 });
 
 describe('A16 勇士澡堂集合點', () => {
+  it('rallyOptionsAt 未蓋塔也能回傳 2 段以上走道且放寬半徑有效', () => {
+    const s = new Sim(1);
+    const [sx, sy] = s.map.slots[3];
+    const opts = s.rallyOptionsAt(sx, sy, 'bath');
+    expect(opts.length).toBeGreaterThanOrEqual(2);
+    expect(opts.length).toBeLessThanOrEqual(4);
+    const searchR = s.d.towers.bath.levels[0].range * (s.d.towers.bath.rallyRange ?? 1);
+    const noBoostData = { ...s.d, towers: { ...s.d.towers, bath: { ...s.d.towers.bath, rallyRange: undefined } } };
+    const sNoBoost = new Sim(1, noBoostData);
+    const optsNoBoost = sNoBoost.rallyOptionsAt(sx, sy, 'bath');
+    // 沒設 rallyRange 時等同 1 倍射程，對比 slot 0 確認放寬後可找到更遠的走道
+    const [x0, y0] = s.map.slots[0];
+    expect(s.rallyOptionsAt(x0, y0, 'bath').some(d => Math.hypot(s.posAt(d).x - x0, s.posAt(d).y - y0) > s.d.towers.bath.levels[0].range)).toBe(true);
+    expect(optsNoBoost.every(d => Math.hypot(sNoBoost.posAt(d).x - sx, sNoBoost.posAt(d).y - sy) <= s.d.towers.bath.levels[0].range + 1e-6)).toBe(true);
+    expect(opts.every(d => Math.hypot(s.posAt(d).x - sx, s.posAt(d).y - sy) <= searchR + 1e-6)).toBe(true);
+  });
   it('rallyOptions 在 2 段以上走道時每段各回傳一點且分屬不同段', () => {
     const s = new Sim(1); s.coins = 9999;
     s.build(0, 'watergun');
@@ -510,7 +526,7 @@ describe('A16 勇士澡堂集合點', () => {
     const opts = s.rallyOptions(bath.id);
     expect(opts.length).toBeGreaterThanOrEqual(2);
     expect(opts.length).toBeLessThanOrEqual(4);
-    const range = s.towerStats(bath).range;
+    const range = s.towerStats(bath).range * (s.d.towers.bath.rallyRange ?? 1);
     const dists = opts.map(d => { const p = s.posAt(d); return Math.hypot(p.x - bath.x, p.y - bath.y); });
     for (let i = 0; i < dists.length; i++) {
       expect(dists[i]).toBeLessThanOrEqual(range + 1e-6);
@@ -527,7 +543,8 @@ describe('A16 勇士澡堂集合點', () => {
     }
   });
   it('rallyOptions 只有 1 段走道時回傳 2–3 個間隔 ≥ 40 的點且含預設點', () => {
-    const s = new Sim(1); s.coins = 9999;
+    const noBoostData = { ...new Sim(1).d, towers: { ...new Sim(1).d.towers, bath: { ...new Sim(1).d.towers.bath, rallyRange: undefined } } };
+    const s = new Sim(1, noBoostData); s.coins = 9999;
     s.build(1, 'bath');
     const bath = s.towers[0];
     const opts = s.rallyOptions(bath.id);
