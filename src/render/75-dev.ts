@@ -1,5 +1,6 @@
 // 75 製作人模式：只給製作人測試用的隱藏面板（選地圖、指定 Boss、跳到第 10 波、無敵、壓力、高倍速、Boss 戰果紀錄）。
-// 開啟方式：網址加 #producer，輸入 PIN 後這台裝置會記住。
+// 開啟方式：快速連點左上角「第 N 波」5 次（或網址加 #producer），輸入 PIN 後這台裝置會記住。
+// 不用瀏覽器的 prompt 對話框：遊戲在 claude.ai 的框架裡跑時，對話框和網址 # 可能都會被擋。
 // 這只是「藏起來」：一般玩家看不到也打不開，但懂程式的人讀原始碼仍可繞過，不是資安防護。
 // 規則一律呼叫 Sim 的公開方法（debugSetLevel／debugJumpTo／dev），不直接改內部狀態。
 import { BIOMES } from './30-terrain';
@@ -19,7 +20,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 interface LogRow extends BossRecord { at: number; god: boolean }
 
 export class DevPanel {
-  readonly enabled: boolean;
+  enabled = false;
   private open = false;
   private btn!: HTMLButtonElement;
   private box!: HTMLDivElement;
@@ -34,15 +35,41 @@ export class DevPanel {
   private log: LogRow[] = [];
 
   constructor(private sim: () => Sim, private ui: UI) {
-    let on = store.get(KEY_ON) === '1';
-    if (!on && /producer/.test(location.hash + location.search)) {
-      const pin = window.prompt('製作人模式 PIN');
-      if (pin != null && fnv('capy-producer:' + pin.trim()) === PIN_HASH) { on = true; store.set(KEY_ON, '1'); }
-    }
-    this.enabled = on;
-    if (!on) return;
+    if (store.get(KEY_ON) === '1') { this.unlock(); return; }
+    if (/producer/.test(location.hash + location.search)) this.askPin();
+    // 隱藏入口：2 秒內連點左上角波數 5 次
+    let taps: number[] = [];
+    document.addEventListener('pointerdown', e => {
+      if (this.enabled || !(e.target as HTMLElement).closest('#hud .hl')) return;
+      const now = performance.now(); taps = [...taps.filter(t => now - t < 2000), now];
+      if (taps.length >= 5) { taps = []; this.askPin(); }
+    });
+  }
+
+  private unlock() {
+    this.enabled = true;
     try { this.log = JSON.parse(store.get(KEY_LOG) ?? '[]'); } catch { this.log = []; }
     this.build();
+  }
+
+  /** 遊戲內的 PIN 輸入框 */
+  private askPin() {
+    if (this.enabled || document.getElementById('devPin')) return;
+    const d = document.createElement('div'); d.id = 'devPin';
+    Object.assign(d.style, { position: 'fixed', inset: '0', zIndex: '80', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.55)' });
+    d.innerHTML = `<form style="background:#1c140e;border:2px solid #ffd08a;border-radius:16px;padding:16px;color:#f4ead8;display:grid;gap:10px;width:240px">
+      <b style="color:#ffd08a">🛠 製作人模式</b><input type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="font-size:20px;padding:10px;border-radius:10px;border:1px solid #888;background:#000;color:#fff">
+      <div style="display:flex;gap:8px"><button type="submit" style="flex:1;min-height:44px;border-radius:10px;border:0;background:#e8833a;color:#fff;font-weight:800">確定</button><button type="button" style="flex:1;min-height:44px;border-radius:10px">取消</button></div>
+      <small class="msg" style="color:#ff8a7a"></small></form>`;
+    document.body.appendChild(d);
+    const f = d.querySelector('form')!, inp = d.querySelector('input')!;
+    inp.focus();
+    d.querySelector('button[type=button]')!.addEventListener('click', () => d.remove());
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      if (fnv('capy-producer:' + inp.value.trim()) === PIN_HASH) { store.set(KEY_ON, '1'); d.remove(); this.unlock(); }
+      else { (d.querySelector('.msg') as HTMLElement).textContent = 'PIN 不對'; inp.value = ''; }
+    });
   }
 
   private build() {
