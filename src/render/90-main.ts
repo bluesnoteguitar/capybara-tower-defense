@@ -93,6 +93,7 @@ export function startGame() {
     U.uHigh.value.set(B.day ? 0.02 : 0.05, B.day ? 0.012 : 0.02, B.day ? -0.01 : -0.03);
     U.uGrain.value.x = B.day ? 0.035 : 0.055;
     fires.forEach((f, i) => { const p = terrain.fires[i]; f.light.visible = f.glow.visible = !!p; if (p) { f.light.position.copy(p); f.glow.position.copy(p); } });
+    document.body.classList.toggle('day', B.day);
     audio.setBiome(B.key);
   };
   applyBiome();
