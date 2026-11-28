@@ -151,6 +151,19 @@
 - Boss 音效：跺地（重低音）、召喚（號角）、狂奔（低吼）。
 **驗收：** `npm test`、`npm run balance:quick`、`npm run build` 都過；附五隻 Boss 各一張 405×760 DPR2 截圖；不得改 `src/logic/`、`data/`。
 
+### A11 五張戰場環境音＋音效開關　分支 `antigravity/biome-ambience`
+**白名單：** `src/audio/80-audio.ts`、`src/render/90-main.ts`（只在 `applyBiome()` 加一行呼叫音效）、`src/render/72-ui.ts`（只加右上角音效開關按鈕）。開 PR 前先 rebase 到最新 main。
+- **Bug**：`setWeather()` 只認得舊的 5 種天氣，新的 10 種（落灰、餘燼、降雪、暴風雪、濃霧、螢火、火星四濺、灰雨、浮塵、沙暴）全部落到「晴天」，熔岩夜戰也有鳥叫。請每一種都對應合適的聲音。
+- **地區底噪**：新增 `setBiome(key)`（`ash`／`frost`／`fen`／`lava`／`dusk`），由 `applyBiome()` 呼叫：
+  - 灰燼山道：低沉風聲＋柴火劈啪；夜晚沒有鳥
+  - 霜落雪原：早晨，冷風＋偶爾的冰裂聲，少量鳥叫
+  - 沼澤：晨霧，蛙鳴＋蟲鳴＋水滴
+  - 熔岩傷痕：低頻隆隆聲＋岩漿冒泡
+  - 黃昏沙漠：正午，乾熱風沙＋蟬鳴
+- **音效開關**：右上角圖示列加一顆 🔊／🔇（觸控區 ≥ 88 邏輯像素，跟暫停鈕同大小），設定存在 `localStorage`（用 try/catch，存不了就算了）；暫停時照舊靜音。
+- 全部程序合成，不加音效檔。
+**驗收：** `npm test`、`npm run balance:quick`、`npm run build` 都過；PR 說明寫五張戰場各聽到什麼（文字描述），與開關按鈕截圖的本機路徑＋描述；推送後 `gh pr checks --watch` 等到綠燈再回報。不得改 `src/logic/`、`data/`。
+
 ## 4. PM 自己做的
 | # | 任務 |
 |---|---|
