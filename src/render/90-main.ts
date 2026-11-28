@@ -360,22 +360,31 @@ export function startGame() {
     fx.update(dt);
     terrain.update(Math.ceil(sim.oranges / sim.maxHp * 13), dt); // 樹上 13 顆模型依比例顯示
 
+    const rdt = (dtMs / 1000) || 0.016;
     const sel = ui.selected;
+    const rallyT = ui.rallyTowerId != null ? sim.towers.find(q => q.id === ui.rallyTowerId) ?? null : null;
+    const activeSlot = sel ?? rallyT?.slot ?? null;
+    const wasRangeVis = rangeRing.visible;
     selRing.visible = rangeRing.visible = false;
-    if (sel != null) {
-      const p = terrain.slots[sel];
-      selRing.visible = true; selRing.position.set(p.x, terrain.slotTop[sel] + 0.01, p.z);
-      selRing.scale.setScalar(1 + Math.sin(now / 200) * 0.04);
-      const t = sim.towerAt(sel);
-      // 射程圈：已蓋的塔，或建塔選單裡正在看的那一種；勇士澡堂畫在路上的集合點
+    if (activeSlot != null) {
+      const p = terrain.slots[activeSlot];
+      if (sel != null) {
+        selRing.visible = true; selRing.position.set(p.x, terrain.slotTop[sel] + 0.01, p.z);
+        selRing.scale.setScalar(1 + Math.sin(now / 200) * 0.04);
+      }
+      const t = sim.towerAt(activeSlot) ?? rallyT;
+      // 射程圈：已蓋的塔，或建塔選單裡正在看的那一種；勇士澡堂畫在選中的集合點並平滑移動
       const type = t?.type ?? ui.pending;
       if (type) {
         const st = t ? sim.towerStats(t) : sim.d.towers[type].levels[0];
         rangeRing.visible = true; rangeRing.scale.setScalar(st.range / 80);
         if (sim.d.towers[type].kind === 'barracks') {
-          const [sx, sy] = sim.map.slots[sel], q = sim.posAt(t ? t.rallyDist : sim.nearestDist(sx, sy)), w = toWorld(q.x, q.y);
-          rangeRing.position.set(w.x, terrain.heightAt(w.x, w.z) + 0.02, w.z);
-        } else rangeRing.position.set(p.x, terrain.slotTop[sel] + 0.005, p.z);
+          const [sx, sy] = sim.map.slots[activeSlot];
+          const dist = t ? t.rallyDist : (ui.pendingRally ?? sim.rallyOptionsAt(sx, sy, type)[0] ?? sim.nearestDist(sx, sy));
+          const q = sim.posAt(dist), w = toWorld(q.x, q.y), ty = terrain.heightAt(w.x, w.z) + 0.02;
+          if (!wasRangeVis) rangeRing.position.set(w.x, ty, w.z);
+          else rangeRing.position.set(damp(rangeRing.position.x, w.x, 18, rdt), damp(rangeRing.position.y, ty, 18, rdt), damp(rangeRing.position.z, w.z, 18, rdt));
+        } else rangeRing.position.set(p.x, terrain.slotTop[activeSlot] + 0.005, p.z);
       }
     }
 
@@ -383,7 +392,6 @@ export function startGame() {
     // Boss 在場拉近到 1.14 倍；換地圖時拉遠到 0.62 倍看整塊台座碎裂；手動操作後就不自動跟
     const away = sim.phase === 'clear' || sim.phase === 'crumble' || sim.phase === 'rise';
     if (away) CAM.manual = false;
-    const rdt = (dtMs / 1000) || 0.016;
     if (!CAM.manual) {
       let wx = home.x * 7, wz = home.z * 7, ws = 7, boss = false;
       if (sim.phase === 'wave') for (const e of sim.enemies) {
