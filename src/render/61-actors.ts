@@ -101,18 +101,16 @@ export class Actors {
     scene.add(this.group);
     this.bars = new HpBars(this.group);
     const add = (o: THREE.Object3D) => this.group.add(o);
-    // 王冠顏色區分 Boss：泥潭金、雪原冰藍、女王粉紅、熔岩赤紅、法老金藍
-    const CROWN: Record<string, [RGB, RGB]> = {
-      okapika: [COL.flowerY, COL.flowerY], frostking: [[0.75, 0.9, 1], [0.95, 1, 1]], queen: [[0.95, 0.55, 0.8], COL.flowerY],
-      magma: [[0.95, 0.3, 0.12], [1, 0.7, 0.2]], pharaoh: [COL.flowerY, [0.2, 0.35, 0.8]],
-    };
+    // 五隻 Boss 各一隻模型；造型由 50-rig 的 setVariant 決定（A10）。
+    // 只有泥潭巨無霸與卡皮女王戴金王冠（其他三隻有自己的冰柱冠、岩盔、法老頭巾）
+    const CROWN: Record<string, RGB | null> = { okapika: COL.flowerY, frostking: null, queen: COL.flowerY, magma: null, pharaoh: null };
     let seedB = 4242;
-    for (const [type, [a, b]] of Object.entries(CROWN)) {
+    for (const [type, gold] of Object.entries(CROWN)) {
       const c = new Capy(seedB++, 1, LOOK[type].scale);
       c.setVariant(type);
-      c.head.add(mesh(s => {
-        s.cyl(0.17, 0.19, 0.09, 0, 0.34, 0.14, a, { n: 8 });
-        for (let i = 0; i < 5; i++) { const g = (i / 5) * TAU; s.cone(0.04, 0.12, Math.cos(g) * 0.16, 0.44, 0.14 + Math.sin(g) * 0.16, i % 2 ? b : a, { n: 4 }); }
+      if (gold) c.head.add(mesh(s => {
+        s.cyl(0.17, 0.19, 0.09, 0, 0.34, 0.14, gold, { n: 8 });
+        for (let i = 0; i < 5; i++) { const g = (i / 5) * TAU; s.cone(0.04, 0.12, Math.cos(g) * 0.16, 0.44, 0.14 + Math.sin(g) * 0.16, gold, { n: 4 }); }
       }, makeMat({ rough: 0.4, metal: 0.3 })));
       c.showOrange = false; c.root.visible = false; add(c.root);
       this.bosses.set(type, c);
