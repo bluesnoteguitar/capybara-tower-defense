@@ -306,6 +306,7 @@ export function startGame() {
   let lastLoadout = (() => { try { return JSON.parse(store.get('capy-loadout') ?? 'null') as TowerType[]; } catch { return null; } })() ?? DEFAULT_LOADOUT;
   const loadout = new LoadoutScreen(defaultData);
   dev.onUnlockAll = on => { loadout.unlockAll = on; };
+  dev.onBookAll = on => { loadout.bookAll = on; };
   /** 開新的一局：用選好的四塔重建 Sim 與戰場 */
   const startRun = (lo: TowerType[], carry = 1) => {
     seed++; sim = new Sim(seed, undefined, carry, lo);

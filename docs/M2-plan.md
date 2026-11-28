@@ -204,10 +204,15 @@
 - 8 座塔 × 4 種外觀（Lv1、Lv2、Lv3 分支 A、Lv3 分支 B）＝ 32 種，Lv2 長大加零件、Lv3 兩分支輪廓與主色明顯不同。
 - 只用 `Soup` 低多邊形＋`COL` 色票，每座 Lv3 面數不超過 Lv1 的 3 倍；附 32 種排在同張地圖的夜／日截圖與逐座文字說明。
 
-### A16 勇士澡堂集合點調整　分支 `antigravity/rally-point`
+### A16 勇士澡堂集合點調整　分支 `antigravity/rally-point`（✅ 已合併，含 A16b–A16e）
 **白名單：** `src/logic/sim.ts`、`src/logic/sim.test.ts`、`src/render/72-ui.ts`、`src/render/61-actors.ts`、`src/render/90-main.ts`、`index.html`、`docs/M2-plan.md`
-- `sim.ts` 新增 `rallyOptions(towerId): number[]` 與 `setRally(towerId, dist): boolean`（免費隨時可改，預設行為與平衡結果完全不變）；補測試。
-- 蓋好澡堂立即於小路顯示去背橘色光暈候選圓圈（觸控區 ≥ 44px），升級選單新增「移動集合點」（`data-a="rally"`），可與 A14 自動暫停／鏡頭特寫並存。
+- `sim.ts` 新增 `rallyOptionsAt(x, y, type)`、`rallyOptions(towerId)` 與 `setRally(towerId, dist)`；建塔前選單與移動集合點皆以螢幕方向顯示文字選項，點擊白色走道大圈即可切換走道或確認建塔／改點。
+
+### A17 怪物圖鑑：每隻怪物的介紹、樣貌與數值　分支 `antigravity/bestiary-detail`
+**白名單：** `data/enemies.json`（只加 `lore`）、`src/render/73-loadout.ts`、`src/render/74-portrait.ts`（新）、`src/render/75-dev.ts`、`src/render/90-main.ts`（只呼叫）、`index.html`、`docs/M2-plan.md`
+- `data/enemies.json`：18 隻怪物（13 小怪＋5 Boss）補齊繁體中文 `lore`（60–100 字，Boss 含地圖名稱）。
+- `74-portrait.ts`：離屏 `WebGLRenderer` 拍 `50-rig.ts` 3/4 側面頭像（列表 96px、介紹頁 240px 8 角度輪播、未遇到為純黑剪影），快取並立即 `dispose`。
+- `73-loadout.ts`：圖鑑 3 欄格子＋Boss 分區；點入顯示去背介紹頁（返回按鈕、動態讀 data 數值與特殊能力、出現地點）；製作人面板新增「圖鑑全開」開關（不寫進存檔）。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 
