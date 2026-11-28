@@ -20,24 +20,24 @@ export class LoadoutScreen {
     this.el.id = 'loadout'; this.el.hidden = true;
     const css = document.createElement('style');
     css.textContent = `
-#loadout{position:fixed;inset:0;z-index:50;overflow:auto;background:rgba(10,8,6,.96);color:#f4ead8;padding:max(14px,env(safe-area-inset-top)) 12px 18px}
+#loadout{position:fixed;inset:0;z-index:50;overflow:auto;background:rgba(12,12,16,.62);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);color:#f4ead8;padding:max(14px,env(safe-area-inset-top)) 12px 18px}
 #loadout h2{margin:4px 0 2px;font-size:20px;color:#ffd08a}
 #loadout .sub{margin:0 0 10px;opacity:.8;font-size:13px}
 #loadout .tabs{display:flex;gap:6px;margin:0 0 10px}
-#loadout .tabs button{flex:1;min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;font-weight:800}
+#loadout .tabs button{flex:1;min-height:44px;border-radius:14px;border:0;background:rgba(255,255,255,.08);box-shadow:none;color:inherit;font-weight:800}
 #loadout .tabs button.on{background:#ffd08a;color:#2a1a0a}
 #loadout .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#loadout .card{position:relative;text-align:left;min-height:118px;border-radius:14px;padding:10px;border:2px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:12px;line-height:1.35}
+#loadout .card{position:relative;text-align:left;align-items:flex-start;justify-content:flex-start;min-height:118px;border-radius:18px;padding:10px;border:0;background:rgba(255,255,255,.07);box-shadow:none;color:inherit;font:inherit;font-size:12px;line-height:1.35}
 #loadout .card b{display:block;font-size:15px;margin:2px 0}
-#loadout .card.on{border-color:#ffd08a;background:rgba(255,208,138,.16)}
+#loadout .card.on{background:rgba(255,208,138,.26)}
 #loadout .card.lock{opacity:.55}
 #loadout .card .n{position:absolute;right:8px;top:6px;font-weight:800;color:#ffd08a;font-size:16px}
 #loadout .card .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.15);margin-top:6px;overflow:hidden}#loadout .card .bar i{display:block;height:100%;background:#ffd08a}
-#loadout .go{display:block;width:100%;min-height:56px;margin-top:12px;border-radius:16px;border:0;background:#e8833a;color:#fff;font-size:18px;font-weight:800}
+#loadout .go{display:block;width:100%;min-height:56px;margin-top:12px;border-radius:999px;border:0;background:rgba(255,140,40,.85);box-shadow:0 8px 22px rgba(255,120,0,.35);color:#fff;font-size:18px;font-weight:800}
 #loadout .go:disabled{opacity:.45}
 #loadout .mon{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-#loadout .m{border-radius:12px;padding:8px;background:rgba(255,255,255,.05);font-size:12px;line-height:1.35}
-#loadout .m b{display:block;font-size:14px}#loadout .m.unk{opacity:.45}#loadout .m.boss{border:1px solid rgba(255,120,170,.45)}
+#loadout .m{border-radius:14px;padding:8px;background:rgba(255,255,255,.07);font-size:12px;line-height:1.35}
+#loadout .m b{display:block;font-size:14px}#loadout .m.unk{opacity:.45}#loadout .m.boss{background:rgba(255,120,170,.12)}
 #loadout .sum{margin:0 0 8px;font-size:13px}`;
     document.head.appendChild(css);
     document.body.appendChild(this.el);

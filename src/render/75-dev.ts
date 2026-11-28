@@ -59,9 +59,9 @@ export class DevPanel {
     if (this.enabled || document.getElementById('devPin')) return;
     const d = document.createElement('div'); d.id = 'devPin';
     Object.assign(d.style, { position: 'fixed', inset: '0', zIndex: '80', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.55)' });
-    d.innerHTML = `<form style="background:#1c140e;border:2px solid #ffd08a;border-radius:16px;padding:16px;color:#f4ead8;display:grid;gap:10px;width:240px">
-      <b style="color:#ffd08a">🛠 製作人模式</b><input type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="font-size:20px;padding:10px;border-radius:10px;border:1px solid #888;background:#000;color:#fff">
-      <div style="display:flex;gap:8px"><button type="submit" style="flex:1;min-height:44px;border-radius:10px;border:0;background:#e8833a;color:#fff;font-weight:800">確定</button><button type="button" style="flex:1;min-height:44px;border-radius:10px">取消</button></div>
+    d.innerHTML = `<form style="background:rgba(26,28,34,.46);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border-radius:22px;padding:16px;color:#f4ead8;display:grid;gap:10px;width:240px">
+      <b style="color:#ffd08a">🛠 製作人模式</b><input type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="font-size:20px;padding:10px;border-radius:12px;border:0;background:rgba(0,0,0,.35);color:#fff;outline:none">
+      <div style="display:flex;gap:8px"><button type="submit" style="flex:1;min-height:44px;border-radius:999px;border:0;background:rgba(255,140,40,.85);color:#fff;font-weight:800">確定</button><button type="button" style="flex:1;min-height:44px;border-radius:999px">取消</button></div>
       <small class="msg" style="color:#ff8a7a"></small></form>`;
     document.body.appendChild(d);
     const f = d.querySelector('form')!, inp = d.querySelector('input')!;
@@ -77,18 +77,18 @@ export class DevPanel {
   private build() {
     const css = document.createElement('style');
     css.textContent = `
-#devBtn{position:fixed;left:10px;bottom:84px;z-index:60;width:48px;height:48px;border-radius:14px;border:2px solid rgba(255,208,138,.6);background:rgba(30,22,14,.78);color:#ffd08a;font-size:22px}
-#devBox{position:fixed;left:8px;right:8px;top:70px;bottom:140px;z-index:61;overflow:auto;border-radius:16px;padding:12px;background:rgba(16,12,10,.9);border:2px solid rgba(255,208,138,.45);color:#f4ead8;font-size:13px;line-height:1.4}
+#devBtn{position:fixed;left:10px;bottom:84px;z-index:60;width:48px;height:48px;border-radius:16px;border:0;background:rgba(26,28,34,.46);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);color:#ffd08a;font-size:22px}
+#devBox{position:fixed;left:8px;right:8px;top:70px;bottom:140px;z-index:61;overflow:auto;border-radius:22px;padding:12px;border:0;background:rgba(18,18,24,.62);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);color:#f4ead8;font-size:13px;line-height:1.4}
 #devBox h3{margin:0 0 8px;font-size:16px;color:#ffd08a}
 #devBox .r{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
 #devBox .r>span{width:40px;opacity:.75}
-#devMini{position:fixed;left:64px;bottom:84px;z-index:60;max-width:calc(100% - 76px);padding:5px 9px;border-radius:10px;background:rgba(16,12,10,.72);color:#f4ead8;font-size:11.5px;line-height:1.35;pointer-events:none;font-variant-numeric:tabular-nums}
-#devBox button{min-width:44px;min-height:44px;padding:4px 8px;font-size:12.5px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:inherit;font:inherit}
+#devMini{position:fixed;left:64px;bottom:84px;z-index:60;max-width:calc(100% - 76px);padding:6px 10px;border-radius:14px;background:rgba(26,28,34,.46);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);color:#f4ead8;font-size:11.5px;line-height:1.35;pointer-events:none;font-variant-numeric:tabular-nums}
+#devBox button{min-width:44px;min-height:44px;padding:4px 8px;font-size:12.5px;border-radius:12px;border:0;background:rgba(255,255,255,.1);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:inherit;font:inherit}
 #devBox button.on{background:#ffd08a;color:#2a1a0a;font-weight:800}
-#devBox .go{background:#e8833a;color:#fff;font-weight:800;border:none}
-#devBox .live{margin:6px 0 10px;padding:8px;border-radius:10px;background:rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+#devBox .go{background:rgba(255,140,40,.85);color:#fff;font-weight:800}
+#devBox .live{margin:6px 0 10px;padding:8px;border-radius:14px;background:rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
 #devBox table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
-#devBox th,#devBox td{padding:4px 3px;border-bottom:1px solid rgba(255,255,255,.1);text-align:left;white-space:nowrap}
+#devBox th,#devBox td{padding:4px 3px;text-align:left;white-space:nowrap}
 #devBox .leak{color:#ff8a7a}#devBox .clean{color:#9be59b}`;
     document.head.appendChild(css);
     this.btn = document.createElement('button');
@@ -119,6 +119,14 @@ export class DevPanel {
     else if (a === 'go') this.apply(Number(v));
     else if (a === 'clear') { this.log = []; store.set(KEY_LOG, '[]'); }
     else if (a === 'close') { this.open = false; this.box.hidden = true; return; }
+    else if (a === 'off') {
+      // 關閉製作人模式：清掉無敵／指定 Boss、拿掉按鈕與數據列、忘記這台裝置（要用時再連點波數 5 次）
+      s.dev.god = false; s.dev.boss = null; this.onUnlockAll(false);
+      try { localStorage.removeItem(KEY_ON); } catch { /* 略過 */ }
+      this.enabled = false; this.open = false;
+      this.btn.remove(); this.box.remove(); this.mini.remove();
+      return;
+    }
     this.render();
   }
 
@@ -175,7 +183,7 @@ export class DevPanel {
       <div class="r"><span>Boss</span>${btn('boss', '', '依地圖', !c.boss)}${this.bossList(s).map(b => btn('boss', b.id, b.name, c.boss === b.id)).join('')}</div>
       <div class="r"><span>難度</span>${[0.6, 1, 1.5, 2.2].map(p => btn('press', p, `${p}×`, c.press === p)).join('')}</div>
       <div class="r"><span>其他</span>${btn('god', 0, c.god ? '無敵：開' : '無敵：關', c.god)}${btn('coins', 0, '+1000 💧', false)}${btn('unlock', 0, c.unlockAll ? '全塔可選：開' : '全塔可選：關', c.unlockAll)}${[1, 3, 5, 8].map(v => btn('speed', v, `${v}×`, c.speed === v)).join('')}</div>
-      <div class="r"><button class="go" data-a="go" data-v="10">▶ 套用並直接打 Boss（第 10 波）</button><button class="go" data-a="go" data-v="1">從第 1 波開始</button><button data-a="close">關閉</button></div>
+      <div class="r"><button class="go" data-a="go" data-v="10">▶ 套用並直接打 Boss（第 10 波）</button><button class="go" data-a="go" data-v="1">從第 1 波開始</button><button data-a="close">收起面板</button><button data-a="off" style="background:rgba(220,70,60,.55)">關閉製作人模式</button></div>
       <div class="live"></div>
       <div class="r"><b>Boss 戰果紀錄</b><button data-a="clear">清除</button></div>
       <table><tr><th>#</th><th>地圖</th><th>Boss</th><th>結果</th><th>存活</th><th>最遠</th><th>塔</th><th>難度</th></tr>${rows || '<tr><td colspan="8" style="opacity:.6">還沒有紀錄：打一場 Boss 戰就會出現</td></tr>'}</table>`;
