@@ -21,10 +21,17 @@ export type SoundName =
   | 'card'
   | 'wave';
 
+export type BiomeKey = 'ash' | 'frost' | 'fen' | 'lava' | 'dusk';
+
 let ctx: AudioContext | null = null;
 let sr = 44100;
 let ready = false;
-let muted = false;
+let pauseMuted = false;
+let userMuted = (() => {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem('capy_mute') === '1'; }
+  catch { return false; }
+})();
+const isMuted = () => pauseMuted || userMuted;
 
 let nMaster: GainNode | null = null;
 let nMute: GainNode | null = null;
@@ -44,8 +51,15 @@ const appAmb = { rain: -1, wind: -1 };
 let rainG: GainNode | null = null;
 let windG: GainNode | null = null;
 let windLP: BiquadFilterNode | null = null;
+let rumbleG: GainNode | null = null;
 let windTimer = 0;
 let birdTimer = 1.5;
+let biomeTimer = 1.2;
+let biomeTimer2 = 2.4;
+let curBiome: BiomeKey = 'ash';
+let weatherRain = 0;
+let weatherWind = 0.05;
+let weatherBirds = 0;
 
 let nextChordAt = 0;
 let chordIdx = 0;
@@ -417,6 +431,93 @@ function startWeatherBeds() {
   ws.loop = true;
   ws.connect(windLP);
   ws.start(ctx!.currentTime, rnd() * 2);
+
+  // 熔岩低頻隆隆聲底床
+  rumbleG = gn(nAmb, 0);
+  const rumLP = flt(rumbleG, 'lowpass', 110, 1.4);
+  const ms = ctx!.createBufferSource();
+  ms.buffer = bufPink!;
+  ms.loop = true;
+  ms.connect(rumLP);
+  ms.start(ctx!.currentTime, rnd() * 2);
+}
+
+/** 灰燼山道：柴火劈啪 */
+function playCrackle(t: number) {
+  const count = rnd() < 0.4 ? 2 : 1;
+  for (let i = 0; i < count; i++) {
+    const ti = t + i * rr(0.04, 0.12);
+    const g = gn(panNode(rr(-0.6, 0.6), nAmb!));
+    const bp = flt(g, 'bandpass', rr(2400, 4800), 2.2);
+    noi(ti, 0.03, bp);
+    ad(g.gain, ti, rr(0.06, 0.14), 0.002, 0.025);
+  }
+}
+
+/** 霜落雪原：冰裂聲 */
+function playIceCrack(t: number) {
+  const g = gn(panNode(rr(-0.7, 0.7), nAmb!));
+  const hp = flt(g, 'highpass', 1600);
+  const o = osc('triangle', rr(1800, 2900), t, 0.14, hp);
+  sw(o.frequency, t, 2600, 950, 0.12);
+  ad(g.gain, t, 0.09, 0.002, 0.12);
+  const n = gn(hp);
+  noi(t, 0.05, n);
+  ad(n.gain, t, 0.08, 0.001, 0.04);
+}
+
+/** 沼澤：蛙鳴與水滴蟲鳴 */
+function playFrog(t: number) {
+  const p = panNode(rr(-0.75, 0.75), nAmb!);
+  const base = rr(135, 185);
+  for (let i = 0; i < 2; i++) {
+    const ti = t + i * 0.14;
+    const g = gn(p);
+    const bp = flt(g, 'bandpass', base * 2.1, 2.8);
+    const o = osc('sawtooth', base, ti, 0.09, bp);
+    sw(o.frequency, ti, base * 0.85, base * 1.25, 0.08);
+    ad(g.gain, ti, 0.12, 0.01, 0.08);
+  }
+}
+
+function playCricket(t: number) {
+  const p = panNode(rr(-0.8, 0.8), nAmb!);
+  const f = rr(3600, 4400);
+  for (let i = 0; i < 3; i++) {
+    const ti = t + i * 0.055;
+    const g = gn(p);
+    osc('sine', f, ti, 0.035, g);
+    ad(g.gain, ti, 0.04, 0.004, 0.03);
+  }
+}
+
+function playDrip(t: number) {
+  const g = gn(panNode(rr(-0.6, 0.6), nAmb!));
+  const f = rr(780, 1250);
+  const o = osc('sine', f, t, 0.09, g);
+  sw(o.frequency, t, f * 0.75, f * 1.45, 0.075);
+  ad(g.gain, t, 0.09, 0.003, 0.08);
+}
+
+/** 熔岩傷痕：岩漿冒泡 */
+function playLavaBubble(t: number) {
+  const g = gn(panNode(rr(-0.65, 0.65), nAmb!));
+  const f = rr(95, 165);
+  const o = osc('sine', f, t, 0.18, g);
+  sw(o.frequency, t, f * 0.7, f * 1.8, 0.15);
+  ad(g.gain, t, 0.16, 0.01, 0.16);
+}
+
+/** 黃昏沙漠：正午蟬鳴 */
+function playCicada(t: number) {
+  const p = panNode(rr(-0.7, 0.7), nAmb!);
+  const g = gn(p);
+  const bp = flt(g, 'bandpass', rr(4200, 5400), 3.0);
+  noi(t, 0.65, bp);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.06, t + 0.12);
+  g.gain.setValueAtTime(0.055, t + 0.45);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
 }
 
 function chirpBird(t: number) {
@@ -478,7 +579,7 @@ function buildGraph() {
   lim.connect(ctx!.destination);
 
   nMaster = gn(lim, 0.7);
-  nMute = gn(nMaster, muted ? 0 : 1);
+  nMute = gn(nMaster, isMuted() ? 0 : 1);
   nSfx = gn(nMute, 0.9);
   nAmb = gn(nMute, 0.65);
   nMusic = gn(nMute, 0.48);
@@ -520,7 +621,7 @@ export function unlock(): boolean {
 
 /** 播放指定音效；支援立體聲位置 (-1..1) 與音量倍率 */
 export function play(name: SoundName, pan = 0, gain = 1) {
-  if (!ready || muted || !ctx || !nSfx) return;
+  if (!ready || isMuted() || !ctx || !nSfx) return;
   const now = ctx.currentTime;
   const minGap = name === 'splash' || name === 'spray' ? 0.045 : 0.025;
   if (now - (lastPlay[name] ?? -1) < minGap) return;
@@ -534,35 +635,77 @@ export function play(name: SoundName, pan = 0, gain = 1) {
   SFX[name](g, now);
 }
 
-/** 設定全域靜音（例如暫停或手動靜音） */
-export function setMuted(b: boolean) {
-  muted = !!b;
+function syncMute() {
   if (ctx && nMute) {
-    nMute.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05);
+    nMute.gain.setTargetAtTime(isMuted() ? 0 : 1, ctx.currentTime, 0.05);
   }
 }
 
-/** 依天氣名稱切換環境音（rain / wind / birds） */
+/** 設定暫停靜音（由主迴圈依 ui.paused 呼叫） */
+export function setMuted(b: boolean) {
+  pauseMuted = !!b;
+  syncMute();
+}
+
+/** 讀取使用者手動靜音狀態 */
+export function isUserMuted(): boolean {
+  return userMuted;
+}
+
+/** 切換使用者手動靜音並保存至 localStorage */
+export function toggleUserMute(): boolean {
+  userMuted = !userMuted;
+  try { localStorage.setItem('capy_mute', userMuted ? '1' : '0'); } catch {}
+  syncMute();
+  return userMuted;
+}
+
+function applyAmbTargets() {
+  const biomeWind: Record<BiomeKey, number> = { ash: 0.22, frost: 0.28, fen: 0.06, lava: 0.14, dusk: 0.32 };
+  const biomeBirds: Record<BiomeKey, number> = { ash: 0, frost: 0.35, fen: 0.15, lava: 0, dusk: 0 };
+  tgtAmb.rain = weatherRain;
+  tgtAmb.wind = Math.max(weatherWind, biomeWind[curBiome]);
+  tgtAmb.birds = weatherBirds * biomeBirds[curBiome];
+  if (rumbleG && ctx) {
+    rumbleG.gain.setTargetAtTime(curBiome === 'lava' ? 0.26 : 0, ctx.currentTime, 0.4);
+  }
+}
+
+/** 切換戰場地區底噪（ash / frost / fen / lava / dusk） */
+export function setBiome(key: BiomeKey) {
+  curBiome = key;
+  applyAmbTargets();
+}
+
+/** 依天氣名稱切換環境音（支援五張戰場 10 種新天氣與舊天氣） */
 export function setWeather(weatherName: string) {
-  if (weatherName === '毛毛雨') {
-    tgtAmb.rain = 0.28; tgtAmb.wind = 0.08; tgtAmb.birds = 0;
-  } else if (weatherName === '大雨') {
-    tgtAmb.rain = 0.62; tgtAmb.wind = 0.22; tgtAmb.birds = 0;
-  } else if (weatherName === '暴風雨') {
-    tgtAmb.rain = 0.85; tgtAmb.wind = 0.65; tgtAmb.birds = 0;
-  } else if (weatherName === '起風') {
-    tgtAmb.rain = 0; tgtAmb.wind = 0.5; tgtAmb.birds = 0.25;
-  } else {
-    // 晴天
-    tgtAmb.rain = 0; tgtAmb.wind = 0.05; tgtAmb.birds = 0.75;
-  }
+  const map: Record<string, [number, number, number]> = {
+    毛毛雨: [0.28, 0.08, 0],
+    大雨: [0.62, 0.22, 0],
+    暴風雨: [0.85, 0.65, 0],
+    起風: [0, 0.5, 0.25],
+    晴天: [0, 0.05, 0.75],
+    // 10 種戰場新天氣
+    落灰: [0, 0.25, 0],
+    餘燼: [0, 0.22, 0],
+    降雪: [0, 0.2, 0.3],
+    暴風雪: [0, 0.85, 0],
+    濃霧: [0, 0.08, 0],
+    螢火: [0, 0.05, 0],
+    火星四濺: [0, 0.3, 0],
+    灰雨: [0.32, 0.35, 0],
+    浮塵: [0, 0.28, 0],
+    沙暴: [0, 0.9, 0],
+  };
+  [weatherRain, weatherWind, weatherBirds] = map[weatherName] ?? [0, 0.12, 0];
+  applyAmbTargets();
 }
 
-/** 每幀更新：平滑切換天氣環境音、隨機鳥叫與背景音樂排程 */
+/** 每幀更新：平滑切換天氣與地區環境音、隨機自然聲響與背景音樂排程 */
 export function update(dt: number) {
   if (!ctx) return;
   syncReady();
-  if (!ready || muted) return;
+  if (!ready || isMuted()) return;
 
   const stepDt = cl(dt || 0.016, 0, 0.1);
   const now = ctx.currentTime;
@@ -587,11 +730,29 @@ export function update(dt: number) {
     windLP.frequency.setTargetAtTime(rr(260, 620) * (0.7 + curAmb.wind * 0.8), now, 1.4);
   }
 
-  if (curAmb.birds > 0.1) {
+  if (curAmb.birds > 0.08) {
     birdTimer -= stepDt * curAmb.birds;
     if (birdTimer <= 0) {
       birdTimer = rr(2.5, 6.0);
       chirpBird(now + 0.05);
+    }
+  }
+
+  // 地區專屬隨機環境聲響
+  biomeTimer -= stepDt;
+  if (biomeTimer <= 0) {
+    if (curBiome === 'ash') { biomeTimer = rr(0.4, 1.5); playCrackle(now + 0.03); }
+    else if (curBiome === 'frost') { biomeTimer = rr(3.0, 7.0); playIceCrack(now + 0.03); }
+    else if (curBiome === 'fen') { biomeTimer = rr(2.0, 5.0); playFrog(now + 0.03); }
+    else if (curBiome === 'lava') { biomeTimer = rr(0.8, 2.4); playLavaBubble(now + 0.03); }
+    else { biomeTimer = rr(2.2, 5.2); playCicada(now + 0.03); }
+  }
+  if (curBiome === 'fen') {
+    biomeTimer2 -= stepDt;
+    if (biomeTimer2 <= 0) {
+      biomeTimer2 = rr(1.2, 3.2);
+      if (rnd() < 0.55) playCricket(now + 0.03);
+      else playDrip(now + 0.03);
     }
   }
 
