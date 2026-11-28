@@ -501,15 +501,38 @@ describe('A14 本波剩餘怪物數', () => {
 });
 
 describe('A16 勇士澡堂集合點', () => {
-  it('rallyOptions 回傳射程內路上 3–5 個間隔 ≥ 40 的點且含預設點', () => {
+  it('rallyOptions 在 2 段以上走道時每段各回傳一點且分屬不同段', () => {
     const s = new Sim(1); s.coins = 9999;
     s.build(0, 'watergun');
     expect(s.rallyOptions(s.towers[0].id)).toEqual([]);
-    s.build(1, 'bath');
+    s.build(3, 'bath');
     const bath = s.towers[1];
     const opts = s.rallyOptions(bath.id);
-    expect(opts.length).toBeGreaterThanOrEqual(3);
-    expect(opts.length).toBeLessThanOrEqual(5);
+    expect(opts.length).toBeGreaterThanOrEqual(2);
+    expect(opts.length).toBeLessThanOrEqual(4);
+    const range = s.towerStats(bath).range;
+    const dists = opts.map(d => { const p = s.posAt(d); return Math.hypot(p.x - bath.x, p.y - bath.y); });
+    for (let i = 0; i < dists.length; i++) {
+      expect(dists[i]).toBeLessThanOrEqual(range + 1e-6);
+      if (i > 0) expect(dists[i]).toBeGreaterThanOrEqual(dists[i - 1] - 1e-6);
+    }
+    const sorted = [...opts].sort((a, b) => a - b);
+    for (let i = 1; i < sorted.length; i++) {
+      let hasOutOfRange = false;
+      for (let d = sorted[i - 1]; d <= sorted[i]; d += 4) {
+        const p = s.posAt(d);
+        if (Math.hypot(p.x - bath.x, p.y - bath.y) > range) { hasOutOfRange = true; break; }
+      }
+      expect(hasOutOfRange).toBe(true);
+    }
+  });
+  it('rallyOptions 只有 1 段走道時回傳 2–3 個間隔 ≥ 40 的點且含預設點', () => {
+    const s = new Sim(1); s.coins = 9999;
+    s.build(1, 'bath');
+    const bath = s.towers[0];
+    const opts = s.rallyOptions(bath.id);
+    expect(opts.length).toBeGreaterThanOrEqual(2);
+    expect(opts.length).toBeLessThanOrEqual(3);
     expect(opts).toContain(bath.rallyDist);
     const range = s.towerStats(bath).range;
     for (let i = 0; i < opts.length; i++) {
