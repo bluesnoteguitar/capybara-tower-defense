@@ -192,23 +192,25 @@ export class TowerView {
       helm.userData.acc = true; op!.head.add(helm); op!.showOrange = false; op!.orange.visible = false;
       this.turret.add(op!.root);
     } else if (this.kind === 'bubble') {
-      // 細高石柱＋漂浮泡泡；Lv3 長鏈（更高＋多圈衛星泡）或黏黏（粉紫濃泡環）
-      const h = [0.9, 1.1, B === 0 ? 1.48 : 1.25][L];
+      // 細高石柱＋漂浮泡泡；Lv2 加中段石環與銅領；Lv3 長鏈（最高＋青藍5衛星泡）或黏黏（粉紫濃泡環）
+      const h = [0.9, 1.12, B === 0 ? 1.48 : 1.25][L];
+      const chain = L === 2 && B === 0;
       const sticky = L === 2 && B === 1;
       this.body.add(mesh(s => {
         s.cyl(0.34, 0.42, 0.22, 0, 0.11, 0, COL.stoneD, { n: 8, jit: 0.08 });
         s.cyl(0.2, 0.28, h, 0, h / 2 + 0.2, 0, COL.stone, { n: 7, jit: 0.06 });
-        for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.6; s.box(0.06, h * 0.7, 0.06, Math.cos(a) * 0.26, h * 0.45 + 0.2, Math.sin(a) * 0.26, sticky ? COL.queenPink : SOAP, { r: [Math.sin(a) * 0.15, 0, -Math.cos(a) * 0.15] }); }
-        s.cyl(0.3, 0.22, 0.1, 0, h + 0.22, 0, L === 2 ? BRASS : COL.stoneD, { n: 8 });
-        if (sticky) s.cyl(0.32, 0.32, 0.08, 0, h * 0.6, 0, COL.queenPink, { n: 9 });
+        for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.6; s.box(0.06, h * 0.7, 0.06, Math.cos(a) * 0.26, h * 0.45 + 0.2, Math.sin(a) * 0.26, sticky ? COL.queenPink : chain ? COL.goggle : SOAP, { r: [Math.sin(a) * 0.15, 0, -Math.cos(a) * 0.15] }); }
+        s.cyl(0.3, 0.22, 0.1, 0, h + 0.22, 0, L >= 1 ? BRASS : COL.stoneD, { n: 8 });
+        if (L === 1) s.cyl(0.28, 0.28, 0.07, 0, h * 0.55 + 0.2, 0, COL.stoneD, { n: 8 });
+        if (sticky) s.cyl(0.33, 0.33, 0.09, 0, h * 0.6 + 0.2, 0, COL.queenPink, { n: 9 });
       }, M));
       this.spinner.position.y = h + 0.6;
       this.spinner.add(mesh(s => {
         const R = [0.2, 0.24, B === 0 ? 0.31 : 0.27][L];
-        s.sph(R, 0, 0, 0, sticky ? COL.queenSilk : COL.waterW, { w: 10, h: 7 });
+        s.sph(R, 0, 0, 0, sticky ? COL.queenSilk : chain ? COL.waterL : COL.waterW, { w: 10, h: 7 });
         s.sph(R * 0.35, R * 0.4, R * 0.4, R * 0.5, COL.white, { w: 5, h: 4 });
-        const orbs = L === 2 && B === 0 ? 5 : 2 + L;
-        for (let i = 0; i < orbs; i++) { const a = (i / orbs) * TAU; s.sph(R * 0.32, Math.cos(a) * R * 1.6, Math.sin(i * 2.1) * 0.08, Math.sin(a) * R * 1.6, sticky ? COL.queenPink : SOAP, { w: 5, h: 4 }); }
+        const orbs = chain ? 5 : 2 + L;
+        for (let i = 0; i < orbs; i++) { const a = (i / orbs) * TAU; s.sph(R * 0.32, Math.cos(a) * R * 1.6, Math.sin(i * 2.1) * 0.08, Math.sin(a) * R * 1.6, sticky ? COL.queenPink : chain ? COL.goggle : SOAP, { w: 5, h: 4 }); }
       }, TowerView.glass));
       this.body.add(this.spinner);
       this.muzzle.position.set(0, h + 0.6, 0);
@@ -245,82 +247,93 @@ export class TowerView {
       this.curtain = curtain;
       this.door.set(0, 0, (w - 0.16) / 2 + 0.12);
     } else if (this.kind === 'sprinkler') {
-      // 灑水器：草地底座＋盤繞水管＋立管＋旋轉噴頭；Lv3 旋轉（四臂）或冰水（藍白結霜）
+      // 灑水器：Lv1 雙臂；Lv2 加黃銅閥門＋三臂；Lv3-A 旋轉（金橘四臂多噴頭）；Lv3-B 冰水（藍白結霜＋冰晶）
+      const rot = L === 2 && B === 0;
       const ice = L === 2 && B === 1;
-      const arms = L === 2 && B === 0 ? 4 : L >= 1 ? 3 : 2;
+      const arms = rot ? 4 : L >= 1 ? 3 : 2;
       this.body.add(mesh(s => {
         s.cyl(0.42, 0.46, 0.08, 0, 0.04, 0, ice ? COL.frostIce : COL.grassD, { n: 10 });
         s.cyl(0.34, 0.34, 0.05, 0, 0.09, 0, ice ? COL.white : COL.grass, { n: 10 });
-        // 盤繞水管
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * TAU;
           s.box(0.18, 0.05, 0.06, Math.cos(a) * 0.24, 0.11, Math.sin(a) * 0.24, ice ? COL.waterL : COL.leafL, { r: [0, -a, 0] });
         }
-        // 中央立管與閥門
-        s.cyl(0.08, 0.1, 0.38 + L * 0.08, 0, 0.24 + L * 0.04, 0, ice ? COL.water : COL.copper, { n: 8 });
-        if (L >= 1) s.cyl(0.12, 0.12, 0.06, 0, 0.32, 0, ice ? COL.frostIce : BRASS, { n: 8 });
+        s.cyl(0.08, 0.1, 0.38 + L * 0.1, 0, 0.24 + L * 0.05, 0, ice ? COL.water : rot ? BRASS : COL.copper, { n: 8 });
+        if (L >= 1) {
+          s.cyl(0.13, 0.13, 0.06, 0, 0.34, 0, ice ? COL.frostIce : BRASS, { n: 8 });
+          s.box(0.24, 0.04, 0.04, 0, 0.34, 0, ice ? COL.white : COL.orange);
+        }
+        if (ice) {
+          for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; s.cone(0.06, 0.22, Math.cos(a) * 0.34, 0.2, Math.sin(a) * 0.34, COL.frostIce, { n: 5 }); }
+        }
       }, M));
-      const headY = 0.46 + L * 0.08;
+      const headY = 0.46 + L * 0.1;
       this.spinner.position.y = headY;
       this.spinner.add(mesh(s => {
-        s.sph(0.09, 0, 0, 0, ice ? COL.frostIce : BRASS, { w: 7, h: 5 });
+        s.sph(0.09, 0, 0, 0, ice ? COL.frostIce : rot ? COL.orange : BRASS, { w: 7, h: 5 });
         for (let i = 0; i < arms; i++) {
           const a = (i / arms) * TAU;
-          s.box(0.045, 0.045, 0.3, Math.cos(a) * 0.16, 0.01, Math.sin(a) * 0.16, ice ? COL.white : COL.water, { r: [0, Math.atan2(Math.cos(a), Math.sin(a)), 0] });
-          s.sph(0.05, Math.cos(a) * 0.3, 0.03, Math.sin(a) * 0.3, ice ? COL.frostIce : COL.waterL, { w: 5, h: 4 });
+          s.box(0.045, 0.045, 0.32, Math.cos(a) * 0.16, 0.01, Math.sin(a) * 0.16, ice ? COL.white : rot ? BRASS : COL.water, { r: [0, Math.atan2(Math.cos(a), Math.sin(a)), 0] });
+          s.sph(0.055, Math.cos(a) * 0.32, 0.03, Math.sin(a) * 0.32, ice ? COL.frostIce : rot ? COL.orange : COL.waterL, { w: 5, h: 4 });
         }
       }, M));
       this.body.add(this.spinner);
       this.muzzle.position.set(0, headY, 0);
       this.body.add(this.muzzle);
     } else if (this.kind === 'hose') {
-      // 高壓水柱：消防栓＋長水管槍口；Lv3 穿甲水刀（細長紅紋槍管）或散射水柱（三孔噴嘴）
+      // 高壓水柱：Lv1 紅消防栓；Lv2 加高＋側面灰壓水罐＋加長銅環槍管；Lv3-A 穿甲水刀（細長暗鐵紅紋）；Lv3-B 散射水柱（寬三孔扇形）
       const pierce = L === 2 && B === 0;
       const spread = L === 2 && B === 1;
       this.body.add(mesh(s => {
         s.cyl(0.38, 0.42, 0.1, 0, 0.05, 0, COL.stoneD, { n: 10 });
-        // 消防栓主體
-        s.cyl(0.18, 0.2, 0.56 + L * 0.06, 0, 0.36 + L * 0.03, 0, COL.hydrantRed, { n: 9 });
-        s.sph(0.19, 0, 0.66 + L * 0.06, 0, COL.hydrantRed, { w: 8, h: 5 });
-        s.cyl(0.06, 0.06, 0.1, 0, 0.8 + L * 0.06, 0, BRASS, { n: 6 });
+        s.cyl(0.18, 0.2, 0.56 + L * 0.08, 0, 0.36 + L * 0.04, 0, spread ? COL.water : COL.hydrantRed, { n: 9 });
+        s.sph(0.19, 0, 0.66 + L * 0.08, 0, spread ? COL.water : COL.hydrantRed, { w: 8, h: 5 });
+        s.cyl(0.06, 0.06, 0.1, 0, 0.8 + L * 0.08, 0, BRASS, { n: 6 });
         for (const x of [-0.2, 0.2]) s.cyl(0.06, 0.06, 0.12, x, 0.44, 0, BRASS, { n: 7, r: [0, 0, Math.PI / 2] });
-        if (L >= 1) s.cyl(0.12, 0.12, 0.28, -0.24, 0.24, -0.22, COL.stoneD, { n: 8 });
+        if (L >= 1) {
+          s.cyl(0.13, 0.13, 0.34, -0.26, 0.26, -0.2, COL.stoneD, { n: 8 });
+          s.cyl(0.08, 0.08, 0.06, -0.26, 0.45, -0.2, BRASS, { n: 7 });
+        }
       }, M));
-      this.turret.position.y = 0.64 + L * 0.06;
+      this.turret.position.y = 0.64 + L * 0.08;
       this.turret.add(mesh(s => {
         if (pierce) {
           s.box(0.14, 0.14, 0.4, 0, 0.08, 0.1, COL.copper);
-          s.cyl(0.035, 0.05, 0.65, 0, 0.08, 0.48, COL.stoneD, { n: 8, r: [Math.PI / 2, 0, 0] });
-          s.cyl(0.048, 0.048, 0.08, 0, 0.08, 0.68, COL.hydrantRed, { n: 8, r: [Math.PI / 2, 0, 0] });
+          s.cyl(0.035, 0.05, 0.68, 0, 0.08, 0.5, COL.stoneD, { n: 8, r: [Math.PI / 2, 0, 0] });
+          s.cyl(0.05, 0.05, 0.09, 0, 0.08, 0.72, COL.hydrantRed, { n: 8, r: [Math.PI / 2, 0, 0] });
         } else if (spread) {
-          s.box(0.24, 0.14, 0.32, 0, 0.08, 0.1, COL.copper);
-          for (const [x, ry] of [[-0.1, -0.2], [0, 0], [0.1, 0.2]]) {
-            s.cyl(0.035, 0.045, 0.32, x, 0.08, 0.34, COL.water, { n: 7, r: [Math.PI / 2, ry, 0] });
+          s.box(0.28, 0.14, 0.32, 0, 0.08, 0.1, COL.copper);
+          for (const [x, ry] of [[-0.12, -0.24], [0, 0], [0.12, 0.24]]) {
+            s.cyl(0.035, 0.045, 0.34, x, 0.08, 0.34, COL.waterL, { n: 7, r: [Math.PI / 2, ry, 0] });
           }
         } else {
-          s.box(0.14, 0.14, 0.32 + L * 0.08, 0, 0.08, 0.1, COL.copper);
-          s.cyl(0.04, 0.055, 0.34 + L * 0.08, 0, 0.08, 0.36 + L * 0.05, COL.water, { n: 8, r: [Math.PI / 2, 0, 0] });
+          s.box(0.14, 0.14, 0.32 + L * 0.1, 0, 0.08, 0.1, COL.copper);
+          s.cyl(0.04, 0.055, 0.34 + L * 0.12, 0, 0.08, 0.36 + L * 0.08, COL.water, { n: 8, r: [Math.PI / 2, 0, 0] });
+          if (L === 1) s.cyl(0.065, 0.065, 0.06, 0, 0.08, 0.48, BRASS, { n: 8, r: [Math.PI / 2, 0, 0] });
         }
       }, M));
-      this.muzzle.position.set(0, 0.08, pierce ? 0.8 : 0.56);
+      this.muzzle.position.set(0, 0.08, pierce ? 0.84 : 0.58);
       this.turret.add(this.muzzle);
     } else if (this.kind === 'well') {
-      // 水井：石砌井＋木頂＋吊桶；Lv3 深井（更深更大）或湧泉（井口冒水＋小花）
+      // 水井：Lv1 石井木頂；Lv2 加石基座＋側面黃銅絞盤把手＋備用小桶；Lv3-A 深井（加寬暗石頂）；Lv3-B 湧泉（滿溢亮水＋六朵花）
       const deep = L === 2 && B === 0;
       const spring = L === 2 && B === 1;
-      const rad = deep ? 0.42 : 0.35;
+      const rad = deep ? 0.43 : 0.35;
       this.body.add(mesh(s => {
-        s.cyl(rad + 0.06, rad + 0.08, 0.08, 0, 0.04, 0, COL.stoneD, { n: 10 });
-        s.cyl(rad, rad + 0.02, 0.42 + L * 0.04, 0, 0.25, 0, deep ? COL.stoneD : COL.stone, { n: 10 });
-        s.cyl(rad * 0.78, rad * 0.78, 0.04, 0, 0.44 + L * 0.04, 0, spring ? COL.waterL : COL.water, { n: 10 });
-        // 木柱與斜屋頂
-        for (const x of [-rad * 0.85, rad * 0.85]) s.box(0.07, 0.55, 0.07, x, 0.68, 0, COL.woodD);
-        for (const sg of [-1, 1]) s.box(rad * 2.2, 0.05, 0.42, 0, 1.0, sg * 0.16, deep ? COL.stoneD : COL.wood, { r: [sg * -0.5, 0, 0] });
-        s.cyl(0.04, 0.04, rad * 1.9, 0, 0.78, 0, BRASS, { n: 7, r: [0, 0, Math.PI / 2] });
+        s.cyl(rad + 0.08, rad + 0.1, L >= 1 ? 0.12 : 0.08, 0, L >= 1 ? 0.06 : 0.04, 0, COL.stoneD, { n: 10 });
+        s.cyl(rad, rad + 0.02, 0.42 + L * 0.05, 0, 0.26, 0, deep ? COL.stoneD : COL.stone, { n: 10 });
+        s.cyl(rad * 0.8, rad * 0.8, 0.04, 0, 0.45 + L * 0.05, 0, spring ? COL.waterL : COL.water, { n: 10 });
+        for (const x of [-rad * 0.85, rad * 0.85]) s.box(0.07, 0.55 + L * 0.04, 0.07, x, 0.7, 0, COL.woodD);
+        for (const sg of [-1, 1]) s.box(rad * 2.2, 0.05, 0.42, 0, 1.02 + L * 0.03, sg * 0.16, deep ? COL.stoneD : spring ? COL.woodL : COL.wood, { r: [sg * -0.5, 0, 0] });
+        s.cyl(0.04, 0.04, rad * 1.9, 0, 0.8, 0, BRASS, { n: 7, r: [0, 0, Math.PI / 2] });
+        if (L >= 1) {
+          s.box(0.04, 0.14, 0.04, rad * 0.98, 0.8, 0.04, BRASS);
+          s.cyl(0.09, 0.07, 0.14, -rad * 1.15, 0.14, 0.22, COL.wood, { n: 7 });
+        }
         if (spring) {
           for (let i = 0; i < 6; i++) {
             const a = (i / 6) * TAU;
-            s.sph(0.06, Math.cos(a) * 0.46, 0.1, Math.sin(a) * 0.46, i % 2 ? COL.flowerP : COL.flowerY, { w: 5, h: 4 });
+            s.sph(0.065, Math.cos(a) * 0.46, 0.12, Math.sin(a) * 0.46, i % 2 ? COL.flowerP : COL.flowerY, { w: 5, h: 4 });
           }
         }
       }, M));
@@ -336,20 +349,23 @@ export class TowerView {
       this.muzzle.position.set(0, 0.6, 0);
       this.body.add(this.muzzle);
     } else if (this.kind === 'sauna') {
-      // 蒸氣房：小木屋＋大煙囪；Lv3 大蒸氣房（雙煙囪）或熱蒸氣（紅色暖光）
+      // 蒸氣房：Lv1 單煙囪木屋；Lv2 側面堆柴＋門廊雨遮；Lv3-A 大蒸氣房（雙煙囪大木屋）；Lv3-B 熱蒸氣（黑石底座＋紅暖光屋頂）
       const dbl = L === 2 && B === 0;
       const hot = L === 2 && B === 1;
-      const w = [0.84, 0.92, dbl ? 1.02 : 0.94][L];
+      const w = [0.84, 0.92, dbl ? 1.04 : 0.94][L];
       this.body.add(mesh(s => {
         s.box(w, 0.1, w, 0, 0.05, 0, hot ? COL.magmaRock : COL.stoneD, { jit: 0.06 });
         s.box(w - 0.1, 0.48, w - 0.14, 0, 0.34, 0, COL.wood, { jit: 0.05 });
         for (const sg of [-1, 1]) s.box(w + 0.06, 0.06, w * 0.62, 0, 0.7, sg * w * 0.22, hot ? COL.saunaWarm : COL.woodD, { r: [sg * -0.55, 0, 0] });
         s.box(w + 0.08, 0.06, 0.08, 0, 0.82, 0, COL.woodD);
-        // 暖色門窗
         s.box(0.24, 0.28, 0.03, 0, 0.28, (w - 0.14) / 2 + 0.02, hot ? COL.saunaWarm : COL.orangeL);
-        // 煙囪
-        s.box(0.18, 0.44 + L * 0.06, 0.18, 0.2, 0.92, -0.14, COL.stone);
-        s.box(0.22, 0.05, 0.22, 0.2, 1.15 + L * 0.03, -0.14, COL.stoneD);
+        if (L >= 1) {
+          s.box(0.36, 0.04, 0.18, 0, 0.5, (w - 0.14) / 2 + 0.1, COL.woodD);
+          s.cyl(0.05, 0.05, 0.28, -w * 0.46, 0.15, 0, COL.woodD, { n: 6, r: [Math.PI / 2, 0, 0] });
+          s.cyl(0.05, 0.05, 0.28, -w * 0.46, 0.24, 0, COL.woodL, { n: 6, r: [Math.PI / 2, 0, 0] });
+        }
+        s.box(0.18, 0.44 + L * 0.06, 0.18, 0.2, 0.92, -0.14, hot ? COL.magmaRock : COL.stone);
+        s.box(0.22, 0.05, 0.22, 0.2, 1.15 + L * 0.03, -0.14, hot ? COL.saunaWarm : COL.stoneD);
         if (dbl) {
           s.box(0.18, 0.48, 0.18, -0.22, 0.94, 0.12, COL.stone);
           s.box(0.22, 0.05, 0.22, -0.22, 1.19, 0.12, COL.stoneD);
