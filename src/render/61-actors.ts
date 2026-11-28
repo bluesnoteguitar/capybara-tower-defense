@@ -13,7 +13,7 @@ import * as audio from '../audio/80-audio';
 const LOOK: Record<string, { dirt: number; scale: number }> = {
   clean: { dirt: 0.25, scale: 0.78 }, half: { dirt: 0.62, scale: 0.86 }, full: { dirt: 1, scale: 0.96 }, okapika: { dirt: 1, scale: 1.75 },
   // 地區專屬 Boss（造型細修交 A10）
-  frostking: { dirt: 0.5, scale: 1.75 }, queen: { dirt: 0.7, scale: 1.8 }, magma: { dirt: 1, scale: 1.8 }, pharaoh: { dirt: 0.6, scale: 1.75 },
+  frostking: { dirt: 0.3, scale: 1.75 }, queen: { dirt: 0, scale: 1.8 }, magma: { dirt: 1, scale: 1.8 }, pharaoh: { dirt: 0.28, scale: 1.75 }, // 髒度低一點，Boss 的服飾顏色才看得出來
   // 新怪物暫用卡皮外型區分大小，造型由 A6 細修
   pup: { dirt: 0.4, scale: 0.5 }, bird: { dirt: 0.5, scale: 0.42 }, otter: { dirt: 0.5, scale: 0.6 }, frog: { dirt: 0.6, scale: 0.75 },
   angry: { dirt: 0.7, scale: 0.8 }, bomber: { dirt: 0.8, scale: 0.82 }, digger: { dirt: 0.9, scale: 0.8 }, mother: { dirt: 0.9, scale: 1.15 },
