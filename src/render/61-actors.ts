@@ -92,6 +92,8 @@ export class Actors {
   private bars: HpBars;
   /** 被凍住的塔（畫面上冒寒氣、染藍） */
   private frozen = new Map<number, number>();
+  /** 正在狂奔的 Boss id（用來在進入狂奔時播低吼） */
+  private dashing = new Set<number>();
   /** 這一局的所有 3D 物件都放這裡，重開局時整組移除 */
   group = new THREE.Group();
 
@@ -186,6 +188,19 @@ export class Actors {
         this.bossRing.visible = e.dashState === 'warn';
         this.bossRing.position.set(p.x, 0.03, p.z);
         (this.bossRing.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(performance.now() / 50) * 0.3;
+        if (e.dashState === 'dash') {
+          if (!this.dashing.has(e.id)) { this.dashing.add(e.id); audio.play('rush', clamp(p.x / 6, -0.8, 0.8), 0.95); }
+        } else this.dashing.delete(e.id);
+        if (e.type === 'okapika' && this.rng() < dt * 8) {
+          this.fx.spawn({ x: p.x + this.rng.range(-0.4, 0.4), y: y + 0.9, z: p.z + this.rng.range(-0.4, 0.4), vy: -0.4, c: mixC(COL.mud, COL.mudD, this.rng()), size: 0.06, life: 0.55, g: -6 });
+        }
+        if (e.type === 'magma') {
+          const heat = 1 - clamp(e.hp / e.maxHp, 0, 1);
+          c.setMagmaHeat(heat);
+          if (this.rng() < dt * (4 + 14 * heat)) {
+            this.fx.spawn({ x: p.x + this.rng.range(-0.45, 0.45), y: y + 0.9, z: p.z + this.rng.range(-0.45, 0.45), vx: this.rng.range(-0.4, 0.4), vy: this.rng.range(1.2, 2.5), vz: this.rng.range(-0.4, 0.4), c: this.rng() < 0.5 ? COL.magmaGlow : COL.pharaohGold, size: 0.055, life: 0.55, g: -1 });
+          }
+        }
         if (e.dashState === 'stun' && this.rng() < dt * 10) {
           const a = this.rng() * TAU;
           this.fx.spawn({ x: p.x + Math.cos(a) * 0.4, y: 1.55, z: p.z + Math.sin(a) * 0.4, vx: -Math.sin(a) * 0.8, vz: Math.cos(a) * 0.8, c: COL.flowerY, size: 0.07, life: 0.5, g: 0 });
@@ -474,16 +489,44 @@ export class Actors {
       this.shake = Math.min(0.8, this.shake + 0.3);
       for (let k = 0; k < 28; k++) { const a = (k / 28) * TAU; this.fx.spawn({ x: p.x, y: 0.4, z: p.z, vx: Math.cos(a) * r * 2.3, vy: rng.range(1.6, 3.2), vz: Math.sin(a) * r * 2.3, c: mixC(COL.mud, COL.mudD, rng()), size: rng.range(0.06, 0.11), life: 0.95, bounce: true }); }
     } else if (e.t === 'stomp') {
-      // 雪原巨卡皮跺地：冰霜衝擊波＋被凍住的塔冒寒氣
+      // 雪原巨卡皮跺地：冰霜衝擊波＋地面冰裂紋擴散＋被凍住的塔冒寒氣
       const p = toWorld(e.x, e.y), r = e.r / PX;
+      const gy = this.terrain.heightAt(p.x, p.z) + 0.03;
       this.shake = Math.min(1, this.shake + 0.5);
-      audio.play('blast', clamp(p.x / 6, -0.8, 0.8), 0.9);
-      for (let k = 0; k < 48; k++) { const a = (k / 48) * TAU; this.fx.spawn({ x: p.x, y: 0.25, z: p.z, vx: Math.cos(a) * r * 2.4, vy: rng.range(0.3, 1), vz: Math.sin(a) * r * 2.4, c: k % 2 ? [0.8, 0.92, 1] : [1, 1, 1], size: rng.range(0.05, 0.09), life: 0.5, g: -1, drag: 2.2 }); }
+      audio.play('stomp', clamp(p.x / 6, -0.8, 0.8), 1);
+      for (let k = 0; k < 48; k++) { const a = (k / 48) * TAU; this.fx.spawn({ x: p.x, y: gy + 0.2, z: p.z, vx: Math.cos(a) * r * 2.4, vy: rng.range(0.3, 1), vz: Math.sin(a) * r * 2.4, c: k % 2 ? COL.frostIce : COL.white, size: rng.range(0.05, 0.09), life: 0.5, g: -1, drag: 2.2 }); }
+      for (let j = 0; j < 7; j++) {
+        const a = (j / 7) * TAU + rng.range(-0.2, 0.2);
+        const pts: THREE.Vector3[] = [new THREE.Vector3(p.x, gy, p.z)];
+        for (let s = 1; s <= 4; s++) {
+          const d = (s / 4) * r * 1.05, jx = rng.range(-0.22, 0.22), jz = rng.range(-0.22, 0.22);
+          pts.push(new THREE.Vector3(p.x + Math.cos(a) * d + jx, gy, p.z + Math.sin(a) * d + jz));
+        }
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xbaf0ff, transparent: true, opacity: 0.95 }));
+        this.group.add(line);
+        this.chains.push({ line, t: 0, maxT: 0.85 });
+      }
       this.onFloat(p.clone().setY(2.2), '跺地！塔被凍住', 'info');
       for (const id of e.towers) this.frozen.set(id, 1.8);
     } else if (e.t === 'summon') {
       const p = toWorld(e.x, e.y);
-      for (let k = 0; k < 14; k++) this.fx.spawn({ x: p.x + rng.range(-0.4, 0.4), y: 0.3, z: p.z + rng.range(-0.4, 0.4), vx: rng.range(-0.6, 0.6), vy: rng.range(0.8, 1.8), vz: rng.range(-0.6, 0.6), c: mixC(COL.mud, COL.mudL, rng()), size: 0.07, life: 0.8, bounce: true });
+      const gy = this.terrain.heightAt(p.x, p.z);
+      audio.play('summon', clamp(p.x / 6, -0.8, 0.8), 0.95);
+      if (e.type === 'pup') {
+        // 卡皮女王召喚：小卡皮從背上躍下
+        for (let k = 0; k < 18; k++) {
+          const a = (k / 18) * TAU + rng.range(-0.2, 0.2);
+          this.fx.spawn({ x: p.x, y: gy + 1.5, z: p.z, vx: Math.cos(a) * rng.range(1.0, 2.2), vy: rng.range(1.8, 3.0), vz: Math.sin(a) * rng.range(1.0, 2.2), c: k % 3 === 0 ? COL.queenPink : COL.furL, size: 0.075, life: 0.7, g: -8 });
+        }
+      } else if (e.type === 'digger') {
+        // 沙丘法老召喚：地面金沙漩渦
+        for (let k = 0; k < 28; k++) {
+          const a = (k / 28) * TAU, rad = rng.range(0.4, 1.5);
+          this.fx.spawn({ x: p.x + Math.cos(a) * rad, y: gy + 0.15, z: p.z + Math.sin(a) * rad, vx: -Math.sin(a) * 2.4, vy: rng.range(0.8, 1.8), vz: Math.cos(a) * 2.4, c: k % 3 === 0 ? COL.pharaohGold : COL.path, size: 0.08, life: 0.8, g: -2 });
+        }
+      } else {
+        for (let k = 0; k < 14; k++) this.fx.spawn({ x: p.x + rng.range(-0.4, 0.4), y: gy + 0.3, z: p.z + rng.range(-0.4, 0.4), vx: rng.range(-0.6, 0.6), vy: rng.range(0.8, 1.8), vz: rng.range(-0.6, 0.6), c: mixC(COL.mud, COL.mudL, rng()), size: 0.07, life: 0.8, bounce: true });
+      }
     } else if (e.t === 'split') {
       const p = toWorld(e.x, e.y);
       audio.play('split', clamp(p.x / 6, -0.8, 0.8), 0.85);
