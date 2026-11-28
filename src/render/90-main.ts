@@ -9,6 +9,7 @@ import { Fx } from './40-fx';
 import { Actors } from './61-actors';
 import { Weather } from './41-weather';
 import { UI } from './72-ui';
+import { DevPanel } from './75-dev';
 import * as audio from '../audio/80-audio';
 
 export function startGame() {
@@ -89,6 +90,7 @@ export function startGame() {
   let actors = new Actors(scene, fx, terrain);
   const ui = new UI(() => sim);
   if (flags.speed != null) ui.speed = flags.speed;
+  const dev = new DevPanel(() => sim, ui);
   const fpsEl = flags.fps ? document.createElement('div') : null;
   if (fpsEl) {
     Object.assign(fpsEl.style, {
@@ -258,7 +260,8 @@ export function startGame() {
     acc += (dtMs / 1000) * run;
     const step = 1 / 60;
     let steps = 0;
-    while (acc >= step && steps < 8) { sim.step(step); acc -= step; steps++; }
+    while (acc >= step && steps < Math.max(8, Math.ceil(run * 3))) { sim.step(step); acc -= step; steps++; }
+    dev.update();
     const dt = (dtMs / 1000) * run;
     gameTime += dt;
     // 關卡轉場：碎裂 → 換新地圖並從下方升起
