@@ -100,11 +100,6 @@ button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 #menu .rally-dirs{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s1)}
 #menu .rdir{min-height:44px;padding:var(--s1) var(--s2);font-size:15px;font-weight:600;color:var(--label-2);background:transparent}
 #menu .rdir.on{color:var(--tint);text-shadow:var(--tint-glow);text-decoration:underline;text-underline-offset:4px}
-#rally{position:fixed;inset:0;pointer-events:none;z-index:4}
-.rally-dot{position:fixed;left:0;top:0;width:44px;height:44px;padding:0;background:transparent;border:0;pointer-events:auto;transform:translate(-50%,-50%);opacity:.48}
-.rally-dot svg{filter:var(--tint-drop)}
-.rally-dot.on{opacity:1}
-.rally-dot.on svg circle{fill:rgba(255,159,10,.38);stroke-width:3}
 
 /* 下方開波按鈕與暫停直排選項（§4.5、§4.6）：完全去背 */
 #dock{position:fixed;left:0;right:0;bottom:max(var(--s4),env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:var(--s1);pointer-events:none;z-index:3;text-shadow:var(--field-shadow)}
@@ -164,7 +159,6 @@ button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 <div id="dock"></div>
 <p id="hint">點石台蓋塔・拖曳移動・雙指縮放・點兩下回全圖・右上方可暫停</p>
 <div id="overlay" hidden></div>
-<div id="rally"></div>
 <div id="floats"></div>
 <div id="banner"></div>
 <script type="module" src="/src/main.ts"></script>

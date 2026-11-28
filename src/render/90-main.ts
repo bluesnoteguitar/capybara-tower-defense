@@ -232,10 +232,38 @@ export function startGame() {
       else {
         lastTap = now;
         if (sim.phase === 'build' || sim.phase === 'wave') {
-          // 塔位在高低不同的土丘上，用「螢幕距離」找最近的石台才準
-          let best = -1, bd = 46;
-          terrain.slots.forEach((p, i) => { const [sx, sy] = toScreen(p.clone().setY(terrain.slotTop[i])); const d = Math.hypot(sx - e.clientX, sy - e.clientY); if (d < bd) { bd = d; best = i; } });
-          ui.select(best >= 0 ? best : null);
+          // 優先判定：勇士澡堂選走道大圈（建塔前預覽或移動集合點時）
+          const rallyT = ui.rallyTowerId != null ? sim.towers.find(q => q.id === ui.rallyTowerId) ?? null : null;
+          const preBarracks = !rallyT && ui.selected != null && !sim.towerAt(ui.selected) && ui.pending && sim.d.towers[ui.pending]?.kind === 'barracks';
+          let handled = false;
+          if (rallyT || preBarracks) {
+            const opts = rallyT ? sim.rallyOptions(rallyT.id) : (() => { const [sx, sy] = sim.map.slots[ui.selected!]; return sim.rallyOptionsAt(sx, sy, ui.pending!); })();
+            const activeD = rallyT ? rallyT.rallyDist : (ui.pendingRally ?? opts[0] ?? 0);
+            const ringR = (rallyT ? sim.towerStats(rallyT).range : sim.d.towers[ui.pending!].levels[0].range) / 80;
+            const hitPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+            const r = renderer.domElement.getBoundingClientRect();
+            ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+            ray.setFromCamera(ndc, cam);
+            const inRing = (d: number) => {
+              const q = sim.posAt(d), w = toWorld(q.x, q.y), ty = terrain.heightAt(w.x, w.z) + 0.02;
+              hitPlane.constant = -ty;
+              if (!ray.ray.intersectPlane(hitPlane, hit)) return Infinity;
+              const dist = Math.hypot(hit.x - w.x, hit.z - w.z);
+              return dist <= ringR ? dist : Infinity;
+            };
+            if (opts.length && inRing(activeD) <= ringR) { ui.tapRally(activeD, true); handled = true; }
+            else {
+              let bestD = -1, bestDist = Infinity;
+              for (const d of opts) { const dist = inRing(d); if (dist < bestDist) { bestDist = dist; bestD = d; } }
+              if (bestD >= 0) { ui.tapRally(bestD, false); handled = true; }
+            }
+          }
+          if (!handled) {
+            // 塔位在高低不同的土丘上，用「螢幕距離」找最近的石台才準
+            let best = -1, bd = 46;
+            terrain.slots.forEach((p, i) => { const [sx, sy] = toScreen(p.clone().setY(terrain.slotTop[i])); const d = Math.hypot(sx - e.clientX, sy - e.clientY); if (d < bd) { bd = d; best = i; } });
+            ui.select(best >= 0 ? best : null);
+          }
         }
       }
     }
@@ -418,7 +446,6 @@ export function startGame() {
     audio.update(dtMs / 1000);
     if (fpsEl) fpsEl.textContent = `${dtMs.toFixed(1)} ms (${Math.round(1000 / Math.max(1, dtMs))} fps)`;
     ui.refresh();
-    ui.updateRally(ui.distScreen);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
