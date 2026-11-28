@@ -180,18 +180,18 @@
 **共同白名單：** `index.html`（樣式與結構）、`src/render/71-icons.ts`（新檔：SF Symbols 風格線條 SVG 圖示）、`src/render/72-ui.ts`、`src/render/73-loadout.ts`、`src/render/75-dev.ts`（只改外觀與結構）、`src/render/90-main.ts`（只在需要接新元件時加呼叫）。
 **不能改：** `src/logic/`、`data/`、遊戲行為（每顆按鈕的 `data-a` 動作照舊）、`window.__game` 除錯介面。
 
-**A13a　分支 `antigravity/ui-apple-a`**
+**A13a　分支 `antigravity/ui-apple-a`（✅ 已合併）**
 - 把 §2.3 的設計 token 放進 `index.html`，舊的 `--plate` 等變數全部換掉
 - 新增 `71-icons.ts`，介面上的 emoji 全部換成線條 SVG（暫停／播放、速度、音效開／關、回到全圖、水滴、橘子、王冠、鎖、齒輪、旗子）
 - 上方工具列（§4.3）：資訊不加底；四顆圖示鈕放進同一個 clear 玻璃膠囊
 - 建塔／升級選單（§4.4）：regular 玻璃 popover、填色選項、光暈選取、分支兩張卡片
 - 下方開波按鈕（§4.5）、提示（§4.9）
 
-**A13b　分支 `antigravity/ui-apple-b`**
-- 暫停 action sheet（§4.6）＋確認對話框（§4.7），取代現在的「再點一次確定放棄」
-- 開局挑塔與圖鑑改成 Sheet（§4.8）：拖曳把手、Segmented Control、inset grouped list
-- 製作人面板（§4.10）：thick 材質底部 Sheet、Toggle 開關
-- 結束畫面用 Large Title
+**A13b　分支 `antigravity/ui-nobg`（UI 完全去背化＋其餘畫面改版）**
+- 先更新 `docs/UI-style.md`（§1／§2／§4／§6 改完全去背）、`AGENTS.md` §5、`docs/M2-plan.md`
+- 戰場 HUD、建塔／升級選單、開波按鈕與提示：拿掉所有玻璃膠囊、卡片底、Popover 底、按鈕底，文字與線條 SVG 直接浮在戰場上靠陰影／光暈可讀
+- 暫停改為畫面下方直排文字選項（繼續／放棄重來）；按「放棄重來」後畫面中央出壓暗確認遮罩＋取消／確定放棄（保留 `data-a` 動作）
+- 開局挑塔與圖鑑（`73-loadout.ts`）、製作人面板（`75-dev.ts`）、結束畫面（34pt 大字）：整頁只留模糊壓暗戰場遮罩、無卡片底、emoji 全換成 `71-icons.ts` SVG；`.stat` 維持 ≥ 12px
 
 **驗收（兩個 PR 都要）：** `npm test`、`npm run balance:quick`、`npm run build` 都過；對照 UI-style.md §6 檢查清單逐項打勾寫在 PR 說明；每個改到的畫面在**夜晚地圖（灰燼山道）與白天地圖（烈日沙漠）**各截一張，寫本機路徑＋文字描述；推送後 `gh pr checks --watch` 等到綠燈再回報。
 
