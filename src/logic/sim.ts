@@ -314,6 +314,37 @@ export class Sim {
   private rallyFor(x: number, y: number) {
     return Math.max(60, Math.min(this.pathLength - 80, this.nearestDist(x, y)));
   }
+  /** 回傳勇士澡堂射程內、小路上 3–5 個候選集合點（間隔 ≥ 40，含預設點） */
+  rallyOptions(towerId: number): number[] {
+    const t = this.towers.find(q => q.id === towerId);
+    if (!t || this.d.towers[t.type].kind !== 'barracks') return [];
+    const def = this.rallyFor(t.x, t.y);
+    const range = this.towerStats(t).range;
+    const minD = 60, maxD = this.pathLength - 80;
+    const inRange = (d: number) => {
+      if (d < minD || d > maxD) return false;
+      const p = this.posAt(d);
+      return Math.hypot(p.x - t.x, p.y - t.y) <= range;
+    };
+    const opts: number[] = inRange(def) ? [def] : [];
+    for (let step = 40; step <= range + 80 && opts.length < 5; step += 10) {
+      for (const d of [def - step, def + step]) {
+        if (opts.length >= 5) break;
+        if (inRange(d) && opts.every(o => Math.abs(o - d) >= 40)) opts.push(d);
+      }
+    }
+    return opts.sort((a, b) => a - b);
+  }
+  /** 免費調整勇士澡堂集合點（僅限澡堂且在射程內的路上） */
+  setRally(towerId: number, dist: number): boolean {
+    const t = this.towers.find(q => q.id === towerId);
+    if (!t || this.d.towers[t.type].kind !== 'barracks' || !Number.isFinite(dist)) return false;
+    if (dist < 60 || dist > this.pathLength - 80) return false;
+    const p = this.posAt(dist);
+    if (Math.hypot(p.x - t.x, p.y - t.y) > this.towerStats(t).range) return false;
+    t.rallyDist = dist;
+    return true;
+  }
   /** branch：升到 Lv3 時選第幾個分支（0／1） */
   upgrade(towerId: number, branch = 0): boolean {
     const t = this.towers.find(t => t.id === towerId);
