@@ -1,4 +1,4 @@
-// 74 怪物圖鑑頭像：列表 96px 靜態快取圖＋介紹頁 240px 常駐離屏/畫布即時 3D 絲滑旋轉
+// 74 怪物圖鑑頭像：列表 96px 靜態快取圖＋介紹頁即時 3D 絲滑旋轉（依外接球自動取景，360° 不裁切）
 import * as THREE from 'three';
 import { COL, RGB, TAU, damp } from './00-util';
 import { mesh, makeMat } from './10-gfx';
@@ -12,6 +12,7 @@ const DIRT: Record<string, number> = {
 };
 const CROWN: Record<string, RGB> = { okapika: COL.flowerY, queen: COL.flowerY };
 const BOSSES = new Set(['okapika', 'frostking', 'queen', 'magma', 'pharaoh']);
+const CAM_DIR = new THREE.Vector3(0.55, 0.36, 0.75).normalize();
 
 const listCache = new Map<string, string>();
 
@@ -53,7 +54,29 @@ function buildModel(type: string, silhouette: boolean) {
       for (const mt of mts) extraMats.add(mt);
     }
   });
-  return { root: c.root, extraGeos, extraMats: [...extraMats] };
+
+  // 以模型幾何中心當旋轉軸心，並計算外接球半徑（保證 360° 旋轉不甩出邊界）
+  const pivot = new THREE.Group();
+  pivot.add(c.root);
+  c.root.updateMatrixWorld(true);
+  const center = new THREE.Box3().setFromObject(c.root).getCenter(new THREE.Vector3());
+  c.root.position.sub(center);
+  pivot.updateMatrixWorld(true);
+  const radius = new THREE.Box3().setFromObject(pivot).getBoundingSphere(new THREE.Sphere()).radius;
+
+  return { root: pivot, radius, extraGeos, extraMats: [...extraMats] };
+}
+
+function frameCamera(cam: THREE.PerspectiveCamera, radius: number, aspect: number) {
+  const vHalf = THREE.MathUtils.degToRad(cam.fov) / 2;
+  const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+  const minHalf = Math.min(vHalf, hHalf);
+  // 四周至少留 8% 邊距（可用半徑比例 ≤ 0.84 → 距離乘上 1.2）
+  const dist = (radius / Math.sin(minHalf)) * 1.2;
+  cam.aspect = aspect;
+  cam.position.copy(CAM_DIR).multiplyScalar(dist);
+  cam.lookAt(0, 0, 0);
+  cam.updateProjectionMatrix();
 }
 
 function disposeModel(model: ReturnType<typeof buildModel> | null, scene: THREE.Scene) {
@@ -69,13 +92,11 @@ function setupScene() {
   const key = new THREE.DirectionalLight(0xfff1d6, 2.2);
   key.position.set(2.5, 4, 3);
   scene.add(key);
-  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
-  cam.position.set(1.75, 1.32, 2.65);
-  cam.lookAt(0, 0.52, 0);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   return { scene, cam };
 }
 
-/** 列表用 96px 3/4 側面靜態頭像（同一隻只拍一次並快取） */
+/** 列表用 96px 3/4 側面靜態頭像（套用外接球取景，不切頭） */
 export function getPortrait(type: string, silhouette: boolean): string {
   const k = `${type}:${silhouette ? 1 : 0}`;
   let url = listCache.get(k);
@@ -86,6 +107,7 @@ export function getPortrait(type: string, silhouette: boolean): string {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const { scene, cam } = setupScene();
     const model = buildModel(type, silhouette);
+    frameCamera(cam, model.radius, 1);
     model.root.rotation.y = 0.15;
     scene.add(model.root);
     renderer.render(scene, cam);
@@ -98,7 +120,7 @@ export function getPortrait(type: string, silhouette: boolean): string {
   return url;
 }
 
-/** 介紹頁用 240px 即時 3D 絲滑旋轉舞台（支援拖曳慣性、1.5 秒後回自動旋轉、prefers-reduced-motion 與記憶體回收） */
+/** 介紹頁用即時 3D 絲滑旋轉舞台（寬撐滿容器、高 240、依外接球取景、拖曳慣性、1.5 秒回自動旋轉） */
 export class PortraitStage {
   canvas = document.createElement('canvas');
   private renderer: THREE.WebGLRenderer | null = null;
@@ -115,12 +137,13 @@ export class PortraitStage {
   private drag = false;
   private lastX = 0;
   private lastMoveT = 0;
+  private viewW = 360;
   rafCount = 0;
 
   constructor() {
     this.canvas.className = 'det-canvas';
     (this.canvas as any).__stage = this;
-    this.canvas.width = 240;
+    this.canvas.width = 360;
     this.canvas.height = 240;
     this.canvas.addEventListener('pointerdown', e => {
       e.stopPropagation();
@@ -153,23 +176,37 @@ export class PortraitStage {
   }
 
   private ensureRenderer() {
-    if (this.renderer) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(240, 240, false);
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    const sc = setupScene();
-    this.scene = sc.scene; this.cam = sc.cam;
+    if (!this.renderer) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setClearColor(0x000000, 0);
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      const sc = setupScene();
+      this.scene = sc.scene; this.cam = sc.cam;
+    }
+    const w = Math.min(400, Math.max(240, Math.round(this.canvas.clientWidth || 360)));
+    if (w !== this.viewW || this.canvas.width === 360) {
+      this.viewW = w;
+      this.renderer.setSize(w, 240, false);
+    }
   }
 
   get memory() { return this.renderer?.info.memory ?? { geometries: 0, textures: 0 }; }
+
+  /** 測試用：設定角度並立即重繪一幀 */
+  setAngle(rad: number) {
+    if (!this.model || !this.renderer) return;
+    this.rotY = rad;
+    this.model.root.rotation.y = rad;
+    this.renderer.render(this.scene, this.cam);
+  }
 
   show(type: string, silhouette: boolean) {
     this.ensureRenderer();
     disposeModel(this.model, this.scene);
     this.model = buildModel(type, silhouette);
+    frameCamera(this.cam, this.model.radius, this.viewW / 240);
     this.scene.add(this.model.root);
     this.rotY = 0.15; this.vel = 0; this.idleT = 1.5; this.bobT = 0;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
