@@ -67,7 +67,7 @@ export class UI {
     }
     else if (a === 'up' && sel) s.upgrade(sel.id, Number(v || 0));
     else if (a === 'sell' && sel) { s.sell(sel.id); this.selected = null; }
-    else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 💧`); this.selected = null; }
+    else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 水滴`); this.selected = null; }
     else if (a === 'speed') { this.speed = this.speed % 3 + 1; this.paused = false; }
     else if (a === 'pause') this.togglePause();
     else if (a === 'mute') toggleUserMute();
@@ -132,7 +132,8 @@ export class UI {
       const [x, y] = this.slotScreen(this.selected);
       const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
       const left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2));
-      const top = y - h - 34 < 70 ? y + 30 : y - h - 34;
+      const hudBottom = this.hud.getBoundingClientRect().bottom + 8;
+      const top = Math.max(hudBottom, y - h - 34 < hudBottom ? y + 30 : y - h - 34);
       this.menu.style.transform = `translate(${left}px, ${top}px)`;
     } else this.menu.hidden = true;
   }
@@ -153,7 +154,7 @@ export class UI {
     if (s.needsBranch(sel)) {
       // Lv3 二選一：兩張並排分支卡片＋Footnote 提醒
       const cards = d.branches.map((b: any, i: number) =>
-        `<button class="br-card" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}><b>${esc(b.name)}</b><span>${esc(b.desc)}</span><span>${esc(this.statLine(d.kind, b))}</span><small>${icon('drop', 12)}${b.cost}</small></button>`,
+        `<button class="br-card" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}><b>${esc(b.name)}</b><span>${esc(b.desc)}</span><span class="stat">${esc(this.statLine(d.kind, b))}</span><small>${icon('drop', 12)}${b.cost}</small></button>`,
       ).join('');
       return `<p class="ti">${towerIcon(sel.type, 22)}<b>${esc(d.name)}</b> Lv${sel.level + 1}<span>${esc(this.statLine(d.kind, st))}</span></p>
         <div class="br-grid">${cards}</div>
@@ -173,7 +174,7 @@ export class UI {
     if (kind === 'chain') return `泡泡 ${st.damage}・彈跳 ${st.jumps} 次・減速 ${Math.round(st.slow * 100)}%`;
     if (kind === 'pulse') return `灑水 ${st.damage}・半徑 ${st.range}・每 ${st.interval} 秒${st.slow ? `・減速 ${Math.round(st.slow * 100)}%` : ''}`;
     if (kind === 'beam') return `水柱 ${st.damage}${st.trueDamage ? '（無視硬皮）' : ''}・${st.beams ?? 1} 道・每 ${st.interval} 秒`;
-    if (kind === 'income') return `每波 +💧${st.income}${st.heal ? `・補 ${st.heal} 顆橘子` : ''}`;
+    if (kind === 'income') return `每波 +${st.income} 水滴${st.heal ? `・補 ${st.heal} 顆橘子` : ''}`;
     if (kind === 'support') return `附近的塔快 ${Math.round(st.boost * 100)}%・範圍 ${st.range}${st.burn ? `・燙傷 ${st.burn}/秒` : ''}`;
     return `${st.soldiers} 位勇士・體力 ${st.hp}・刷洗 ${st.damage}・${st.respawn} 秒補兵${st.bossSlow ? '・拖住 Boss' : ''}`;
   }
