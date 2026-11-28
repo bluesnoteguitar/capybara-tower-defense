@@ -21,6 +21,8 @@ const LOOK: Record<string, { dirt: number; scale: number }> = {
 };
 
 interface View { c: Capy; x: number; z: number; type: string }
+/** 新塔的暫用外型（正式造型交 A12）：灑水器借泡泡塔、高壓水柱借水槍塔、水井借水球砲、蒸氣房借澡堂 */
+const LOOKALIKE: Record<string, TowerKind> = { sprinkler: 'bubble', hose: 'watergun', well: 'balloon', sauna: 'bath' };
 
 /** 頭上血條（Cinderwatch 的 hbars）：兩組 instanced 面板，永遠面向鏡頭、畫在最上層 */
 class HpBars {
@@ -278,7 +280,7 @@ export class Actors {
     for (const t of sim.towers) {
       tAlive.add(t.id);
       let tv = this.towers.get(t.id);
-      if (!tv) { tv = new TowerView(t.type as TowerKind); const p = toWorld(t.x, t.y); tv.root.position.set(p.x, this.terrain.slotTop[t.slot] ?? 0.09, p.z); this.group.add(tv.root); this.towers.set(t.id, tv); this.puff(p.x, p.z); }
+      if (!tv) { tv = new TowerView((LOOKALIKE[t.type] ?? t.type) as TowerKind); const p = toWorld(t.x, t.y); tv.root.position.set(p.x, this.terrain.slotTop[t.slot] ?? 0.09, p.z); this.group.add(tv.root); this.towers.set(t.id, tv); this.puff(p.x, p.z); }
       tv.setLevel(t.level);
       tv.update(dt, this.fx);
       const fz = this.frozen.get(t.id) ?? 0;
@@ -429,6 +431,24 @@ export class Actors {
       this.puddles.push({ m: puddle, t: 0, maxT: 1.8 });
       for (let k = 0; k < 30; k++) { const a = (k / 30) * TAU + rng() * 0.2, v = r * rng.range(1.4, 2.4); this.fx.spawn({ x: p.x, y: 0.35, z: p.z, vx: Math.cos(a) * v, vy: rng.range(1.5, 3.2), vz: Math.sin(a) * v, c: k % 3 ? COL.waterL : COL.waterW, size: rng.range(0.04, 0.07), life: 0.55, g: -9 }); }
       for (let k = 0; k < 6; k++) this.fx.spawn({ x: p.x + rng.range(-r, r) * 0.6, y: 0.4, z: p.z + rng.range(-r, r) * 0.6, vx: rng.range(-1, 1), vy: rng.range(1, 2), vz: rng.range(-1, 1), c: mixC(COL.mud, COL.mudD, rng()), size: 0.06, life: 1, bounce: true });
+    } else if (e.t === 'pulse') {
+      // 灑水器：一圈往外擴散的水花
+      const p = toWorld(e.x, e.y), r = e.r / PX, gy = this.terrain.heightAt(p.x, p.z) + 0.15;
+      this.towers.get(e.id)?.pulse();
+      audio.play('sprinkle', clamp(p.x / 6, -0.8, 0.8), 0.5);
+      for (let k = 0; k < 30; k++) { const a = (k / 30) * TAU; this.fx.spawn({ x: p.x + Math.cos(a) * 0.3, y: gy + 0.3, z: p.z + Math.sin(a) * 0.3, vx: Math.cos(a) * r * 2.2, vy: rng.range(0.6, 1.4), vz: Math.sin(a) * r * 2.2, c: k % 2 ? COL.waterL : COL.waterW, size: 0.05, life: 0.42, g: -6 }); }
+    } else if (e.t === 'beam') {
+      // 高壓水柱：一道直線水柱
+      const a = toWorld(e.x0, e.y0).setY(0.9), b = toWorld(e.x1, e.y1).setY(0.55);
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({ color: 0x9ad8ff, transparent: true, opacity: 1 }));
+      this.group.add(line); this.chains.push({ line, t: 0, maxT: 0.22 });
+      const n = Math.ceil(a.distanceTo(b) * 6);
+      for (let k = 0; k <= n; k++) { const t = k / n; this.fx.spawn({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, vy: rng.range(0, 0.6), c: COL.waterW, size: 0.05, life: 0.25, g: -2 }); }
+      audio.play('spray', clamp(a.x / 6, -0.8, 0.8), 0.9);
+    } else if (e.t === 'income') {
+      const p = toWorld(e.x, e.y);
+      this.onFloat(p.clone().setY(1.4), `+${e.amount}💧${e.heal ? ` +${e.heal}🍊` : ''}`, 'coin');
+      for (let k = 0; k < 12; k++) this.fx.spawn({ x: p.x, y: 0.6, z: p.z, vx: rng.range(-0.6, 0.6), vy: rng.range(1.5, 2.6), vz: rng.range(-0.6, 0.6), c: COL.waterL, size: 0.06, life: 0.7, g: -6 });
     } else if (e.t === 'chain') {
       // 肥皂泡連鎖：會閃的泡泡光帶＋被打中的卡皮身上冒泡泡
       const tv = this.towers.get(e.id); tv?.pulse();

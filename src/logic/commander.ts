@@ -1,7 +1,8 @@
-import { Sim, Tower, TowerType, TOWER_TYPES } from './sim';
+import { Sim, Tower, TowerType } from './sim';
 
 /** Cinderwatch 的理想配比：弓箭 .36、臼砲 .22、尖塔 .2、守衛 .22 */
-const IDEAL_MIX: Record<TowerType, number> = {
+/** 沒列在這裡的新塔用 0.15（機器人只用預設四塔跑平衡） */
+const IDEAL_MIX: Partial<Record<TowerType, number>> = {
   watergun: 0.36,
   balloon: 0.22,
   bubble: 0.2,
@@ -9,7 +10,7 @@ const IDEAL_MIX: Record<TowerType, number> = {
 };
 /** 升級划算度：水槍升級多一位射手、澡堂多一位勇士，特別划算 */
 const UP_GAIN: Partial<Record<TowerType, number>> = { watergun: 1.4, bath: 1.2 };
-const zero = (): Record<TowerType, number> => ({ watergun: 0, balloon: 0, bubble: 0, bath: 0 });
+const zero = (): Record<string, number> => ({});
 
 export interface CommanderState {
   nextThinkTime: number;
@@ -132,19 +133,19 @@ export function commanderAct(sim: Sim, state: CommanderState): boolean {
     .filter(i => !sim.towerAt(i));
 
   const cnt = zero();
-  for (const t of towers) cnt[t.type]++;
+  for (const t of towers) cnt[t.type] = (cnt[t.type] ?? 0) + 1;
 
   const opts: ActionOption[] = [];
 
-  for (const type of TOWER_TYPES) {
+  for (const type of sim.loadout) {
     const def = sim.d.towers[type];
     const baseRange: number = def.levels[0].range;
     const cost: number = def.levels[0].cost;
 
-    let need = IDEAL_MIX[type] * (N + 1.6) - cnt[type] + 0.35;
+    let need = (IDEAL_MIX[type] ?? 0.15) * (N + 1.6) - (cnt[type] ?? 0) + 0.35;
     if (type === 'watergun') need += N === 0 ? 1 : 0;
-    if (type === 'balloon') need += N >= 2 && cnt.balloon === 0 ? 0.5 : 0;
-    if (type === 'bath') need += N >= 1 && cnt.bath === 0 ? 0.9 : 0;
+    if (type === 'balloon') need += N >= 2 && (cnt.balloon ?? 0) === 0 ? 0.5 : 0;
+    if (type === 'bath') need += N >= 1 && (cnt.bath ?? 0) === 0 ? 0.9 : 0;
     if (need <= 0) continue;
 
     for (const slot of empty) {
