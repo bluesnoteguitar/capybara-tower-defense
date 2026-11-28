@@ -314,11 +314,10 @@ export class Sim {
   private rallyFor(x: number, y: number) {
     return Math.max(60, Math.min(this.pathLength - 80, this.nearestDist(x, y)));
   }
-  /** 回傳勇士澡堂射程內、小路上 3–5 個候選集合點（間隔 ≥ 40，含預設點） */
+  /** 回傳勇士澡堂候選集合點：2 段以上走道各取離塔最近 1 點（最多 4 段、依遠近排序）；僅 1 段時給 2–3 個間隔 ≥ 40 的點 */
   rallyOptions(towerId: number): number[] {
     const t = this.towers.find(q => q.id === towerId);
     if (!t || this.d.towers[t.type].kind !== 'barracks') return [];
-    const def = this.rallyFor(t.x, t.y);
     const range = this.towerStats(t).range;
     const minD = 60, maxD = this.pathLength - 80;
     const inRange = (d: number) => {
@@ -326,10 +325,38 @@ export class Sim {
       const p = this.posAt(d);
       return Math.hypot(p.x - t.x, p.y - t.y) <= range;
     };
-    const opts: number[] = inRange(def) ? [def] : [];
-    for (let step = 40; step <= range + 80 && opts.length < 5; step += 10) {
-      for (const d of [def - step, def + step]) {
-        if (opts.length >= 5) break;
+    const segs: { d: number; dist: number }[][] = [];
+    let cur: { d: number; dist: number }[] | null = null;
+    for (let d = 0; d <= this.pathLength; d += 8) {
+      const p = this.posAt(d);
+      const dist = Math.hypot(p.x - t.x, p.y - t.y);
+      if (dist <= range) {
+        if (!cur) { cur = []; segs.push(cur); }
+        cur.push({ d, dist });
+      } else cur = null;
+    }
+    const candidates: { d: number; dist: number }[] = [];
+    for (const seg of segs) {
+      const best = seg.reduce((a, b) => (b.dist < a.dist ? b : a));
+      const clamped = Math.max(minD, Math.min(maxD, best.d));
+      if (inRange(clamped)) {
+        const p = this.posAt(clamped);
+        candidates.push({ d: clamped, dist: Math.hypot(p.x - t.x, p.y - t.y) });
+      } else {
+        const valid = seg.filter(s => s.d >= minD && s.d <= maxD);
+        if (valid.length) candidates.push(valid.reduce((a, b) => (b.dist < a.dist ? b : a)));
+      }
+    }
+    if (candidates.length >= 2) {
+      return candidates.sort((a, b) => a.dist - b.dist).slice(0, 4).map(c => c.d);
+    }
+    const def = this.rallyFor(t.x, t.y);
+    const seed = inRange(def) ? def : candidates[0]?.d;
+    if (seed == null) return [];
+    const opts: number[] = [seed];
+    for (let step = 40; step <= range + 80 && opts.length < 3; step += 10) {
+      for (const d of [seed - step, seed + step]) {
+        if (opts.length >= 3) break;
         if (inRange(d) && opts.every(o => Math.abs(o - d) >= 40)) opts.push(d);
       }
     }

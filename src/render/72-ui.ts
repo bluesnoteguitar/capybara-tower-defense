@@ -178,14 +178,24 @@ export class UI {
         : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">${icon('map', 16)} 換下一張地圖・更難了！</span>` : '');
       this.menu.innerHTML = this.selected == null ? '' : this.menuHtml(s, sel);
     }
-    // 選單跟著塔位移動（上界不超過 #hud 底部）
+    // 選單跟著塔位移動（已蓋的塔避開塔身模型，上界不超過 #hud 底部）
     if (this.selected != null && this.menu.innerHTML) {
       this.menu.hidden = false;
       const [x, y] = this.slotScreen(this.selected);
       const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
-      const left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2));
       const hudBottom = this.hud.getBoundingClientRect().bottom + 8;
-      const top = Math.max(hudBottom, y - h - 34 < hudBottom ? y + 30 : y - h - 34);
+      const dockTop = innerHeight - 92;
+      let left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2));
+      let top = y - h - 34;
+      if (sel) {
+        if (y - h - 58 >= hudBottom) top = y - h - 58;
+        else if (y + 32 + h <= dockTop) top = y + 32;
+        else if (x + 48 + w <= innerWidth - 8) { left = x + 48; top = Math.max(hudBottom, Math.min(dockTop - h, y - h / 2)); }
+        else if (x - 48 - w >= 8) { left = x - 48 - w; top = Math.max(hudBottom, Math.min(dockTop - h, y - h / 2)); }
+        else top = Math.max(hudBottom, y + 32);
+      } else {
+        top = Math.max(hudBottom, top < hudBottom ? y + 30 : top);
+      }
       this.menu.style.transform = `translate(${left}px, ${top}px)`;
     } else this.menu.hidden = true;
   }
@@ -220,7 +230,7 @@ export class UI {
       <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>${icon('drop', 12)}${s.sellValue(sel)}</small></button></div>${rallyBtn}`;
   }
 
-  /** 更新路上集合點候選圓圈（位置每幀投影） */
+  /** 更新路上集合點候選圓圈與怪前進方向小箭頭（位置每幀投影） */
   updateRally(toScreenDist: (dist: number) => number[]) {
     const s = this.sim();
     const t = this.rallyTowerId != null ? s.towers.find(q => q.id === this.rallyTowerId) : null;
@@ -229,18 +239,24 @@ export class UI {
       return;
     }
     const opts = s.rallyOptions(t.id);
-    const rk = `${t.id}:${t.rallyDist}:${opts.join(',')}`;
+    const activeIdx = opts.reduce((best, d, i) => (Math.abs(d - t.rallyDist) < Math.abs(opts[best] - t.rallyDist) ? i : best), 0);
+    const active = opts.length && Math.abs(opts[activeIdx] - t.rallyDist) <= 20 ? activeIdx : -1;
+    const rk = `${t.id}:${active}:${opts.join(',')}`;
     if (rk !== this.rallyKey) {
       this.rallyKey = rk;
-      this.rallyEl.innerHTML = opts.map(d =>
-        `<button class="rally-dot${Math.abs(d - t.rallyDist) < 1 ? ' on' : ''}" data-a="setRally" data-v="${d}" aria-label="設定集合點"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#ff9f0a" stroke-width="2.5"><circle cx="12" cy="12" r="9"/></svg></button>`,
+      this.rallyEl.innerHTML = opts.map((d, i) =>
+        `<button class="rally-dot${i === active ? ' on' : ''}" data-a="setRally" data-v="${d}" aria-label="設定集合點"><svg viewBox="0 0 44 44" width="44" height="44" fill="none" stroke="#ff9f0a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="22" r="9"/><g class="arr"><path d="M33 18.5 L39 22 L33 25.5"/></g></svg></button>`,
       ).join('');
     }
     const btns = this.rallyEl.children;
     for (let i = 0; i < opts.length && i < btns.length; i++) {
-      const [sx, sy] = toScreenDist(opts[i]);
+      const d = opts[i];
+      const [sx, sy] = toScreenDist(d);
+      const [nx, ny] = toScreenDist(Math.min(s.pathLength, d + 12));
+      const deg = Math.atan2(ny - sy, nx - sx) * 180 / Math.PI;
       const el = btns[i] as HTMLElement;
       el.style.left = `${sx}px`; el.style.top = `${sy}px`;
+      el.querySelector('.arr')?.setAttribute('transform', `rotate(${deg.toFixed(1)} 22 22)`);
     }
   }
 
