@@ -214,10 +214,15 @@
 - `74-portrait.ts`：離屏 `WebGLRenderer` 拍 `50-rig.ts` 3/4 側面頭像（列表 96px、介紹頁 240px 8 角度輪播、未遇到為純黑剪影），快取並立即 `dispose`。
 - `73-loadout.ts`：圖鑑 3 欄格子＋Boss 分區；點入顯示去背介紹頁（返回按鈕、動態讀 data 數值與特殊能力、出現地點）；製作人面板新增「圖鑑全開」開關（不寫進存檔）。
 
-### A17b 圖鑑大頭像改為即時 3D 絲滑旋轉　分支 `antigravity/bestiary-smooth-turn`
+### A17b 圖鑑大頭像改為即時 3D 絲滑旋轉　分支 `antigravity/bestiary-smooth-turn`（✅ 已合併）
 **白名單：** `src/render/74-portrait.ts`、`src/render/73-loadout.ts`、`index.html`、`docs/M2-plan.md`
 - 介紹頁 240×240 頭像改為 `<canvas>`＋常駐 `WebGLRenderer`（`dpr ≤ 2`），`rAF` 以 `0.6 rad/s` 絲滑旋轉與極輕微浮動，支援左右拖曳慣性與放開 1.5 秒後平滑回自動旋轉。
 - 離開介紹頁／分頁／關卡開戰時停 `rAF` 並釋放變種幾何與材質；支援 `document.hidden` 與 `prefers-reduced-motion`；移除 `getTurntable` 與 `turnTimer`。
+
+### A17c 圖鑑取景修正與上一隻／下一隻切換　分支 `antigravity/bestiary-frame-nav`
+**白名單：** `src/render/74-portrait.ts`、`src/render/73-loadout.ts`、`src/render/71-icons.ts`、`index.html`、`docs/M2-plan.md`
+- `74-portrait.ts`：介紹頁 `<canvas>` 寬撐滿內容區（`≤ 400px`）× 高 `240px`；改以模型中心為旋轉軸心並依外接球半徑與透視視角自動算鏡頭距離，保證 360° 四周留 ≥ 8% 邊距不裁切（含 96px 列表頭像）。
+- `73-loadout.ts`、`71-icons.ts`：介紹頁加左右 chevron 切換鍵（含鍵盤 `←`／`→`）與 `N / 18` 頁碼；切換時重用同一個 renderer 並釋放舊模型。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

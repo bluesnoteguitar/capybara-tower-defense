@@ -9,7 +9,6 @@ import { getPortrait, PortraitStage } from './74-portrait';
 const esc = (t: unknown) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 // 移動速度門檻：< 50 慢、50–80 普通、> 80 快
 const speedLabel = (v: number) => (v < 50 ? '慢' : v <= 80 ? '普通' : '快');
-const BACK_SVG = '<svg class="svg-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
 
 function abilities(D: GameData, d: any): string[] {
   const out: string[] = [];
@@ -74,8 +73,16 @@ export class LoadoutScreen {
 #loadout .back{min-height:44px;padding:0 var(--s2) 0 0;border:0;background:transparent;color:var(--tint);text-shadow:var(--tint-glow);font-size:16px;font-weight:600;display:inline-flex;flex-direction:row;align-items:center;gap:4px}
 #loadout .back .svg-ico{filter:var(--tint-drop)}
 #loadout .det{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--s2);padding-bottom:var(--s5)}
-#loadout .det-canvas{width:240px;height:240px;display:block;touch-action:none;cursor:grab;filter:var(--icon-shadow)}
+#loadout .det-top{width:100%;display:flex;align-items:center;justify-content:space-between}
+#loadout .det-idx{font-size:13px;color:var(--label-2);font-variant-numeric:tabular-nums}
+#loadout .det-stage{position:relative;width:100%;max-width:400px;height:240px}
+#loadout .det-slot{width:100%;height:240px}
+#loadout .det-canvas{width:100%;max-width:400px;height:240px;display:block;touch-action:none;cursor:grab;filter:var(--icon-shadow)}
 #loadout .det-canvas:active{cursor:grabbing}
+#loadout .nav-btn{position:absolute;top:50%;transform:translateY(-50%);z-index:2;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;color:var(--tint);text-shadow:var(--tint-glow)}
+#loadout .nav-btn .svg-ico{filter:var(--tint-drop)}
+#loadout .nav-btn.prev{left:0}
+#loadout .nav-btn.next{right:0}
 #loadout .det-name{margin:0;font-size:24px;font-weight:700;color:var(--label-1);display:inline-flex;align-items:center;gap:6px}
 #loadout .det-name.boss{color:var(--tint);text-shadow:var(--tint-glow)}
 #loadout .det-loc{margin:0;font-size:13px;color:var(--tint);font-weight:600}
@@ -102,23 +109,48 @@ export class LoadoutScreen {
   }
   get open() { return !this.el.hidden; }
 
+  private onKey = (e: KeyboardEvent) => {
+    if (this.el.hidden || this.tab !== 'book' || !this.detailId) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); this.stepDetail(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); this.stepDetail(1); }
+  };
+  private setKeyWatch(on: boolean) {
+    removeEventListener('keydown', this.onKey);
+    if (on) addEventListener('keydown', this.onKey);
+  }
+  private bookOrder() {
+    const ids = Object.keys(this.data.enemies);
+    return [...ids.filter(id => !this.data.enemies[id].boss), ...ids.filter(id => this.data.enemies[id].boss)];
+  }
+  private stepDetail(delta: number) {
+    if (!this.detailId) return;
+    const order = this.bookOrder(), i = order.indexOf(this.detailId);
+    if (i < 0) return;
+    this.detailId = order[(i + delta + order.length) % order.length];
+    this.render();
+  }
+
   private act(b: HTMLButtonElement | null) {
     if (!b) return;
     const a = b.dataset.a, v = b.dataset.v as TowerType;
     if (a === 'tab') { this.tab = v as any; this.detailId = null; }
     else if (a === 'mon') { this.detailId = b.dataset.v ?? null; }
     else if (a === 'back') { this.detailId = null; }
+    else if (a === 'prev') { this.stepDetail(-1); return; }
+    else if (a === 'next') { this.stepDetail(1); return; }
     else if (a === 'pick' && this.unlocked(v)) {
       if (this.pick.includes(v)) this.pick = this.pick.filter(t => t !== v);
       else if (this.pick.length < LOADOUT_SIZE) this.pick.push(v);
     } else if (a === 'start' && this.pick.length === LOADOUT_SIZE) {
-      this.portrait.dispose(); this.el.hidden = true; this.onStart([...this.pick]); return;
+      this.setKeyWatch(false); this.portrait.dispose(); this.el.hidden = true; this.onStart([...this.pick]); return;
     }
     this.render();
   }
 
   private render() {
-    this.portrait.stop();
+    const inDetail = this.tab === 'book' && !!this.detailId && !!this.data.enemies[this.detailId];
+    this.setKeyWatch(inDetail);
+    if (!inDetail) this.portrait.stop();
     const D = this.data, types = Object.keys(D.towers) as TowerType[];
     const tabs = `<div class="tabs"><button data-a="tab" data-v="towers" class="${this.tab === 'towers' ? 'on' : ''}">${icon('tower', 16)} 出戰塔</button><button data-a="tab" data-v="book" class="${this.tab === 'book' ? 'on' : ''}">${icon('book', 16)} 怪物圖鑑</button></div>`;
     if (this.tab === 'towers') {
@@ -139,9 +171,11 @@ export class LoadoutScreen {
     if (this.detailId && D.enemies[this.detailId]) {
       const id = this.detailId, d = D.enemies[id], b = m.bestiary[id];
       const known = this.bookAll || !!(b && (b.seen || b.cleaned));
+      const order = this.bookOrder(), idxLabel = `${order.indexOf(id) + 1} / ${order.length}`;
+      const topBar = `<div class="det-top"><button class="back" data-a="back">${icon('chevL', 18)} 返回</button><span class="det-idx">${idxLabel}</span></div>`;
+      const stage = `<div class="det-stage"><button class="nav-btn prev" data-a="prev" aria-label="上一隻">${icon('chevL', 24)}</button><div class="det-slot"></div><button class="nav-btn next" data-a="next" aria-label="下一隻">${icon('chevR', 24)}</button></div>`;
       if (!known) {
-        this.el.innerHTML = `<button class="back" data-a="back">${BACK_SVG} 返回</button>
-          <div class="det"><div class="det-slot"></div>
+        this.el.innerHTML = `${topBar}<div class="det">${stage}
           <h2 class="det-name${d.boss ? ' boss' : ''}">？？？</h2>
           <p class="det-lore">？？？</p>
           <div class="det-stats"><div><b>體力</b><span>？？？</span></div><div><b>速度</b><span>？？？</span></div><div><b>撞樹扣橘子</b><span>？？？</span></div><div><b>硬皮</b><span>？？？</span></div><div><b>近戰攻擊</b><span>？？？</span></div><div><b>洗淨獎勵</b><span>？？？</span></div></div></div>`;
@@ -151,8 +185,7 @@ export class LoadoutScreen {
         const resistText = d.resist >= 1 ? '一般' : `受傷 ×${Number(d.resist).toFixed(2)}`;
         const atkText = d.atk > 0 ? `${d.atk}／每 ${d.atkT} 秒` : '無';
         const abs = abilities(D, d);
-        this.el.innerHTML = `<button class="back" data-a="back">${BACK_SVG} 返回</button>
-          <div class="det"><div class="det-slot"></div>
+        this.el.innerHTML = `${topBar}<div class="det">${stage}
           <h2 class="det-name${d.boss ? ' boss' : ''}">${d.boss ? icon('crown', 20) : ''}${esc(d.name)}</h2>
           <p class="det-loc">${loc}・遇到 ${b?.seen ?? 0} 次・洗淨 ${b?.cleaned ?? 0} 隻</p>
           <p class="det-lore">${esc(d.lore ?? d.tip ?? '')}</p>
