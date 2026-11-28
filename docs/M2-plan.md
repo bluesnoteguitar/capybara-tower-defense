@@ -175,6 +175,26 @@
 - 做好後把 `LOOKALIKE` 裡對應的那一項刪掉。
 **驗收：** `npm test`、`npm run balance:quick`、`npm run build` 都過；PR 說明寫每座塔 Lv1／Lv3 兩種分支各看到什麼（文字描述＋本機截圖路徑）；推送後 `gh pr checks --watch` 等到綠燈再回報。不得改 `src/logic/`、`data/`。
 
+### A13 依 Apple 風格重新設計全部 UI（分兩個 PR）
+**規範：`docs/UI-style.md`（必讀，照它做）。** 開 PR 前先 rebase 到最新 main；兩個 PR 依序做，A13a 合併後再開 A13b。
+**共同白名單：** `index.html`（樣式與結構）、`src/render/71-icons.ts`（新檔：SF Symbols 風格線條 SVG 圖示）、`src/render/72-ui.ts`、`src/render/73-loadout.ts`、`src/render/75-dev.ts`（只改外觀與結構）、`src/render/90-main.ts`（只在需要接新元件時加呼叫）。
+**不能改：** `src/logic/`、`data/`、遊戲行為（每顆按鈕的 `data-a` 動作照舊）、`window.__game` 除錯介面。
+
+**A13a　分支 `antigravity/ui-apple-a`**
+- 把 §2.3 的設計 token 放進 `index.html`，舊的 `--plate` 等變數全部換掉
+- 新增 `71-icons.ts`，介面上的 emoji 全部換成線條 SVG（暫停／播放、速度、音效開／關、回到全圖、水滴、橘子、王冠、鎖、齒輪、旗子）
+- 上方工具列（§4.3）：資訊不加底；四顆圖示鈕放進同一個 clear 玻璃膠囊
+- 建塔／升級選單（§4.4）：regular 玻璃 popover、填色選項、光暈選取、分支兩張卡片
+- 下方開波按鈕（§4.5）、提示（§4.9）
+
+**A13b　分支 `antigravity/ui-apple-b`**
+- 暫停 action sheet（§4.6）＋確認對話框（§4.7），取代現在的「再點一次確定放棄」
+- 開局挑塔與圖鑑改成 Sheet（§4.8）：拖曳把手、Segmented Control、inset grouped list
+- 製作人面板（§4.10）：thick 材質底部 Sheet、Toggle 開關
+- 結束畫面用 Large Title
+
+**驗收（兩個 PR 都要）：** `npm test`、`npm run balance:quick`、`npm run build` 都過；對照 UI-style.md §6 檢查清單逐項打勾寫在 PR 說明；每個改到的畫面在**夜晚地圖（灰燼山道）與白天地圖（烈日沙漠）**各截一張，寫本機路徑＋文字描述；推送後 `gh pr checks --watch` 等到綠燈再回報。
+
 ## 4. PM 自己做的
 | # | 任務 |
 |---|---|
