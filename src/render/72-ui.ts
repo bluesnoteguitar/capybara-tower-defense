@@ -25,12 +25,18 @@ export function towerIcon(type: string, px = 36) {
   return `<svg class="ico" viewBox="0 0 12 12" width="${px}" height="${px}" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
 }
 
+const KEY_AP = 'capy-autopause';
+const loadAutoPause = () => { try { return localStorage.getItem(KEY_AP) !== '0'; } catch { return true; } };
+const saveAutoPause = (on: boolean) => { try { localStorage.setItem(KEY_AP, on ? '1' : '0'); } catch {} };
+
 export class UI {
   selected: number | null = null;
   /** 建塔選單：第一次點＝看說明與射程，再點一次＝蓋下去 */
   pending: TowerType | null = null;
   speed = 1;
   paused = false;
+  autoPause = loadAutoPause();
+  private autoPaused = false;
   /** 放棄重來確認畫面 */
   quitConfirm = false;
   private key = '';
@@ -45,6 +51,7 @@ export class UI {
   private lastPhase = '';
   onRestart = () => {};
   onResetView = () => {};
+  onSelectChange: (slot: number | null) => void = () => {};
   /** 由主迴圈提供：第 i 個塔位頂面在螢幕上的位置 */
   slotScreen: (i: number) => number[] = () => [0, 0];
 
@@ -58,33 +65,54 @@ export class UI {
     for (const el of [this.hud, this.menu, this.dock, this.overlay]) el.addEventListener('click', click);
   }
 
+  private closeMenu() {
+    if (this.selected == null) return;
+    this.selected = null; this.pending = null;
+    if (this.autoPaused) { this.paused = false; this.autoPaused = false; }
+    this.onSelectChange(null);
+  }
+
   private act(a: string, v: string) {
     const s = this.sim();
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
     if (a === 'build' && this.selected != null) {
       if (this.pending !== v) this.pending = v as TowerType;
-      else if (s.build(this.selected, v as TowerType)) { this.hint.classList.add('gone'); this.pending = null; }
+      else if (s.build(this.selected, v as TowerType)) { this.hint.classList.add('gone'); this.closeMenu(); }
     }
-    else if (a === 'up' && sel) s.upgrade(sel.id, Number(v || 0));
-    else if (a === 'sell' && sel) { s.sell(sel.id); this.selected = null; }
-    else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 水滴`); this.selected = null; }
-    else if (a === 'speed') { this.speed = this.speed % 3 + 1; this.paused = false; this.quitConfirm = false; }
+    else if (a === 'up' && sel) { if (s.upgrade(sel.id, Number(v || 0))) this.closeMenu(); }
+    else if (a === 'sell' && sel) { s.sell(sel.id); this.closeMenu(); }
+    else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 水滴`); this.closeMenu(); }
+    else if (a === 'speed') { this.speed = this.speed % 3 + 1; this.paused = false; this.autoPaused = false; this.quitConfirm = false; }
     else if (a === 'pause') this.togglePause();
+    else if (a === 'autoPause') { this.autoPause = !this.autoPause; saveAutoPause(this.autoPause); }
     else if (a === 'mute') toggleUserMute();
-    else if (a === 'restart') { this.quitConfirm = false; this.onRestart(); }
-    else if (a === 'resume') { this.paused = false; this.quitConfirm = false; }
+    else if (a === 'restart') { this.quitConfirm = false; this.autoPaused = false; this.onRestart(); }
+    else if (a === 'resume') { this.paused = false; this.autoPaused = false; this.quitConfirm = false; }
     else if (a === 'cancelQuit') { this.quitConfirm = false; }
     else if (a === 'quit') {
       if (!this.quitConfirm) this.quitConfirm = true;
-      else { this.paused = false; this.quitConfirm = false; this.onRestart(); }
+      else { this.paused = false; this.autoPaused = false; this.quitConfirm = false; this.onRestart(); }
     }
     else if (a === 'view') this.onResetView();
     this.key = ''; this.hudKey = '';
   }
 
-  togglePause() { this.paused = !this.paused; this.quitConfirm = false; this.key = ''; this.hudKey = ''; }
+  togglePause() { this.paused = !this.paused; this.autoPaused = false; this.quitConfirm = false; this.key = ''; this.hudKey = ''; }
 
-  select(slot: number | null) { this.selected = slot === this.selected ? null : slot; this.pending = null; this.key = ''; }
+  select(slot: number | null) {
+    const next = slot === this.selected ? null : slot;
+    if (next === this.selected) return;
+    this.selected = next; this.pending = null; this.key = '';
+    if (next != null) {
+      if (this.sim().phase === 'wave' && this.autoPause && !this.paused) {
+        this.paused = true; this.autoPaused = true;
+      }
+    } else if (this.autoPaused) {
+      this.paused = false; this.autoPaused = false;
+    }
+    this.hudKey = '';
+    this.onSelectChange(this.selected);
+  }
 
   /** 電腦鍵盤：1～4 選塔（再按一次蓋） */
   key14(n: number) {
@@ -102,19 +130,21 @@ export class UI {
     }
     // 頂部（§4.3）：完全去背，直接浮在戰場上
     const muted = isUserMuted();
-    const hk = [s.wave, s.level, s.coins, s.oranges, this.speed, s.phase, this.paused, muted, s.press.toFixed(2)].join('|');
+    const rem = s.phase === 'wave' ? s.remaining : -1;
+    const hk = [s.wave, s.level, s.coins, s.oranges, this.speed, s.phase, this.paused, muted, rem, s.press.toFixed(2)].join('|');
     if (hk !== this.hudKey) {
       this.hudKey = hk;
       const bossMark = s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? `・${icon('crown', 14)} Boss` : '';
-      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
+      const remLine = rem >= 0 ? `<span class="rem">剩 ${rem} 隻</span>` : '';
+      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b>${remLine}<span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
         <div class="hr"><b class="coin">${icon('drop', 20)}${s.coins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
         <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${icon(this.paused ? 'play' : 'pause', 18)}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic${muted ? ' on' : ''}" data-a="mute" aria-label="${muted ? '開啟音效' : '靜音'}">${icon(muted ? 'soundOff' : 'soundOn', 18)}</button><button class="ic" data-a="view" aria-label="回到全圖">${icon('fit', 18)}</button></div></div>`;
     }
 
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
-    if (busy || s.phase === 'lost') this.selected = null;
+    if (busy || s.phase === 'lost') this.closeMenu();
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    const key = [s.phase, s.coins, this.selected, this.pending, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.quitConfirm].join('|');
+    const key = [s.phase, s.coins, this.selected, this.pending, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.autoPause, this.quitConfirm].join('|');
     if (key !== this.key) {
       this.key = key;
       const showOverlay = s.phase === 'lost' || this.quitConfirm;
@@ -124,7 +154,7 @@ export class UI {
       const t = Math.ceil(Math.max(0, s.nextIn)), bonus = s.nextIn > 0.4 ? Math.round(s.nextIn * (s.d.waves.auto?.earlyBonusPerSec ?? 0)) : 0;
       this.hint.hidden = this.paused || s.wave > 0;
       const pause = this.paused
-        ? `<span class="pill paused">${icon('pause', 15)} 暫停中・可以慢慢蓋塔</span><div class="pause-col"><button data-a="resume"><span class="row-in">${icon('play', 15)} 繼續</span></button><button class="quit" data-a="quit"><span class="row-in">${icon('flag', 15)} 放棄重來</span></button></div>`
+        ? `<span class="pill paused">${icon('pause', 15)} 暫停中・可以慢慢蓋塔</span><div class="pause-col"><button data-a="resume"><span class="row-in">${icon('play', 15)} 繼續</span></button><button class="ap-btn" data-a="autoPause">建塔時自動暫停：<span class="${this.autoPause ? 'on' : ''}">${this.autoPause ? '開' : '關'}</span></button><button class="quit" data-a="quit"><span class="row-in">${icon('flag', 15)} 放棄重來</span></button></div>`
         : '';
       this.dock.innerHTML = pause + (this.paused ? '' : s.phase === 'build'
         ? `<button class="go" data-a="wave"><span class="row-in">${icon('play', 18)} 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・${icon('crown', 15)} ${esc(s.d.enemies[s.bossType].name)}` : ''}</span>${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus} ${icon('drop', 12)}</small>` : ''}</button>`

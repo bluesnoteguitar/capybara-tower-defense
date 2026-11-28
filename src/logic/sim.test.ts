@@ -469,3 +469,33 @@ describe('新塔', () => {
     expect(s.towers[1].boost).toBeCloseTo(0.15);
   });
 });
+
+describe('A14 本波剩餘怪物數', () => {
+  it('開波時 remaining 等於本波總數，清光後為 0', () => {
+    const s = new Sim(1);
+    expect(s.remaining).toBe(0);
+    s.startWave();
+    const total = (s as any).spawnQueue.length;
+    expect(total).toBeGreaterThan(0);
+    expect(s.remaining).toBe(total);
+    // 出場一隻後總數不變
+    for (let i = 0; i < 60 && s.enemies.length === 0; i++) s.step(1 / 60);
+    expect(s.enemies.length).toBeGreaterThan(0);
+    expect(s.remaining).toBe(total);
+    // 清光所有怪物與排程後為 0
+    (s as any).spawnQueue = [];
+    for (const e of [...s.enemies]) s.damage(e, 1e9);
+    s.step(1 / 60);
+    expect(s.remaining).toBe(0);
+  });
+  it('分裂怪死亡後 remaining 會加上分裂出的小卡皮', () => {
+    const s = new Sim(1);
+    s.phase = 'wave'; s.nextIn = -1;
+    (s as any).spawn('mother', 1, 200);
+    expect(s.remaining).toBe(1);
+    const m = s.enemies[0];
+    s.damage(m, 1e9);
+    s.step(1 / 60);
+    expect(s.remaining).toBeGreaterThan(1);
+  });
+});

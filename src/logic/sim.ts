@@ -233,6 +233,12 @@ export class Sim {
   get totalWaves() { return this.d.waves.totalWaves; }
   /** 橘子樹剩幾顆橘子（＝生命數，Cinderwatch 的 lives）：撞一下扣幾顆就顯示幾顆 */
   get oranges() { return Math.max(0, Math.ceil(this.hp)); }
+  /** 本波剩餘怪物數（尚未出場＋場上存活，含分裂與召喚） */
+  get remaining(): number {
+    let n = this.spawnQueue.length;
+    for (const e of this.enemies) if (e.alive) n++;
+    return n;
+  }
   /** 這張地圖的難度倍率（怪物血量、預算、近戰傷害） */
   private get lv() {
     const L = this.d.levels ?? {};

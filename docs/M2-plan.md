@@ -187,13 +187,29 @@
 - 建塔／升級選單（§4.4）：regular 玻璃 popover、填色選項、光暈選取、分支兩張卡片
 - 下方開波按鈕（§4.5）、提示（§4.9）
 
-**A13b　分支 `antigravity/ui-nobg`（UI 完全去背化＋其餘畫面改版）**
+**A13b　分支 `antigravity/ui-nobg`（✅ 已合併）**
 - 先更新 `docs/UI-style.md`（§1／§2／§4／§6 改完全去背）、`AGENTS.md` §5、`docs/M2-plan.md`
 - 戰場 HUD、建塔／升級選單、開波按鈕與提示：拿掉所有玻璃膠囊、卡片底、Popover 底、按鈕底，文字與線條 SVG 直接浮在戰場上靠陰影／光暈可讀
 - 暫停改為畫面下方直排文字選項（繼續／放棄重來）；按「放棄重來」後畫面中央出壓暗確認遮罩＋取消／確定放棄（保留 `data-a` 動作）
 - 開局挑塔與圖鑑（`73-loadout.ts`）、製作人面板（`75-dev.ts`）、結束畫面（34pt 大字）：整頁只留模糊壓暗戰場遮罩、無卡片底、emoji 全換成 `71-icons.ts` SVG；`.stat` 維持 ≥ 12px
 
-**驗收（兩個 PR 都要）：** `npm test`、`npm run balance:quick`、`npm run build` 都過；對照 UI-style.md §6 檢查清單逐項打勾寫在 PR 說明；每個改到的畫面在**夜晚地圖（灰燼山道）與白天地圖（烈日沙漠）**各截一張，寫本機路徑＋文字描述；推送後 `gh pr checks --watch` 等到綠燈再回報。
+### A14 本波剩餘怪物數＋建塔自動暫停與鏡頭特寫　分支 `antigravity/hud-remaining-autopause`
+**白名單：** `src/logic/sim.ts`、`src/logic/sim.test.ts`、`src/render/72-ui.ts`、`src/render/90-main.ts`、`index.html`、`docs/M2-plan.md`
+- `sim.ts` 新增唯讀 getter `remaining`（`spawnQueue.length + enemies.filter(e => e.alive).length`），含分裂怪與召喚怪；補測試。
+- HUD：只在 `phase === 'wave'` 時，在波數下方顯示「剩 N 隻」（Subhead、去背）。
+- 建塔／升級選單開啟時：`wave` 階段自動暫停（可於暫停選單「建塔時自動暫停：開／關」切換，預設開，存 `localStorage` `capy-autopause`）；鏡頭以約 300ms 平滑拉近對準該塔位，關閉選單後回到原本位置並恢復（手動暫停則維持暫停）。`build` 階段不暫停但照樣特寫。
+
+### A15 八座塔 32 種外觀全面區分　分支 `antigravity/tower-tiers`
+**白名單：** `src/render/60-towers.ts`、`src/render/00-util.ts`（只能新增 `COL` 色票）、`docs/M2-plan.md`
+- 8 座塔 × 4 種外觀（Lv1、Lv2、Lv3 分支 A、Lv3 分支 B）＝ 32 種，Lv2 長大加零件、Lv3 兩分支輪廓與主色明顯不同。
+- 只用 `Soup` 低多邊形＋`COL` 色票，每座 Lv3 面數不超過 Lv1 的 3 倍；附 32 種排在同張地圖的夜／日截圖與逐座文字說明。
+
+### A16 勇士澡堂集合點調整　分支 `antigravity/rally-point`
+**白名單：** `src/logic/sim.ts`、`src/logic/sim.test.ts`、`src/render/72-ui.ts`、`src/render/61-actors.ts`、`src/render/90-main.ts`、`index.html`、`docs/M2-plan.md`
+- `sim.ts` 新增 `rallyOptions(towerId): number[]` 與 `setRally(towerId, dist): boolean`（免費隨時可改，預設行為與平衡結果完全不變）；補測試。
+- 蓋好澡堂立即於小路顯示去背橘色光暈候選圓圈（觸控區 ≥ 44px），升級選單新增「移動集合點」（`data-a="rally"`），可與 A14 自動暫停／鏡頭特寫並存。
+
+**驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 
 ## 4. PM 自己做的
 | # | 任務 |

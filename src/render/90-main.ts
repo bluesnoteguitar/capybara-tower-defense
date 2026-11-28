@@ -179,7 +179,10 @@ export function startGame() {
     CAM.tx = Math.max(-BOARD_W / 2, Math.min(BOARD_W / 2, CAM.tx));
     CAM.tz = Math.max(-BOARD_D / 2, Math.min(BOARD_D / 2, CAM.tz));
   };
+  let savedCam: { x: number; z: number; zoom: number; manual: boolean } | null = null;
+  let camFocus = false;
   function zoomAt(f: number, clientX: number, clientY: number) {
+    savedCam = null; camFocus = false;
     CAM.manual = true;
     const before = groundAt(clientX, clientY);
     const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.2, Math.max(0.6, z0 * f));
@@ -189,13 +192,14 @@ export function startGame() {
     clampCam(); CAM.x = CAM.tx; CAM.z = CAM.tz;
   }
   function panBy(dx: number, dy: number) {
+    savedCam = null; camFocus = false;
     CAM.manual = true;
     const upp = CAM.base / CAM.zoom / stage.clientHeight, se = Math.sin(CAM.elev), sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
     const du = dx * upp, dv = (-dy * upp) / se;
     CAM.tx -= cy * du - sy * dv; CAM.tz -= -sy * du - cy * dv;
     clampCam(); CAM.x = CAM.tx; CAM.z = CAM.tz;
   }
-  function resetCam() { CAM.manual = false; CAM.tx = home.x; CAM.tz = home.z; CAM.tzoom = 1; }
+  function resetCam() { savedCam = null; camFocus = false; CAM.manual = false; CAM.tx = home.x; CAM.tz = home.z; CAM.tzoom = 1; }
 
   // 手勢：點一下＝選塔位；拖曳＝平移；雙指＝縮放；滾輪＝縮放；點兩下＝回到全圖
   const ptrs = new Map<number, { x: number; y: number; x0: number; y0: number }>();
@@ -242,6 +246,19 @@ export function startGame() {
   el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
   ui.onResetView = resetCam;
+  ui.onSelectChange = slot => {
+    if (slot != null) {
+      if (!savedCam) savedCam = { x: CAM.tx, z: CAM.tz, zoom: CAM.tzoom, manual: CAM.manual };
+      const p = terrain.slots[slot];
+      CAM.manual = true; camFocus = true;
+      CAM.tx = p.x; CAM.tz = p.z;
+      CAM.tzoom = Math.max(CAM.zoom, 1.45);
+      clampCam();
+    } else if (savedCam) {
+      CAM.tx = savedCam.x; CAM.tz = savedCam.z; CAM.tzoom = savedCam.zoom; CAM.manual = savedCam.manual;
+      savedCam = null; camFocus = true;
+    }
+  };
   addEventListener('keydown', e => {
     if (e.key === 'p' || e.key === 'P' || e.key === ' ') { e.preventDefault(); ui.togglePause(); }
     else if (e.key >= '1' && e.key <= '4') ui.key14(Number(e.key) - 1);
@@ -379,10 +396,11 @@ export function startGame() {
       CAM.tx = away ? 0 : home.x + fx; CAM.tz = away ? 0 : home.z + fz;
       CAM.tzoom = away ? 0.62 : boss ? 1.14 : 1;
     }
-    const pr = CAM.manual ? 30 : 0.9, zr = CAM.manual ? 30 : CAM.tzoom < CAM.zoom ? 1.1 : 0.7;
+    const pr = camFocus ? 12 : CAM.manual ? 30 : 0.9, zr = camFocus ? 12 : CAM.manual ? 30 : CAM.tzoom < CAM.zoom ? 1.1 : 0.7;
     CAM.x = damp(CAM.x, CAM.tx, pr, rdt);
     CAM.z = damp(CAM.z, CAM.tz, pr, rdt);
     CAM.zoom = damp(CAM.zoom, CAM.tzoom, zr, rdt);
+    if (camFocus && Math.hypot(CAM.x - CAM.tx, CAM.z - CAM.tz) < 0.01 && Math.abs(CAM.zoom - CAM.tzoom) < 0.01) camFocus = false;
     applyCamera((Math.random() - 0.5) * actors.shake * 0.22, (Math.random() - 0.5) * actors.shake * 0.22);
 
     post.render(scene, cam);
