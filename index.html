@@ -6,51 +6,42 @@
 <title>卡皮巴拉守橘塔防</title>
 <style>
 :root {
-  /* 材質 */
-  --glass-regular-bg: rgba(40, 40, 46, .42);
-  --glass-clear-bg: rgba(255, 255, 255, .08);
-  --glass-blur: blur(22px) saturate(180%);
-  --glass-edge: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.25), inset 0 0 0 .5px rgba(255,255,255,.10);
-  --glass-shadow: 0 10px 30px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.18);
-  --mat-ultrathin: rgba(20,20,24,.25); --mat-thin: rgba(20,20,24,.45);
-  --mat-regular: rgba(20,20,24,.62);   --mat-thick: rgba(16,16,20,.80);
-  --mat-blur: blur(28px) saturate(150%);
-  --dim-35: rgba(0,0,0,.35);
+  /* 全螢幕覆蓋遮罩（僅用於全螢幕 Modal，不作卡片或按鈕底） */
+  --scrim-bg: rgba(12, 12, 16, .52);
+  --scrim-blur: blur(14px) saturate(120%);
 
-  /* 填色（玻璃裡面的按鈕、卡片） */
-  --fill-1: rgba(120,120,128,.36); --fill-2: rgba(120,120,128,.32);
-  --fill-3: rgba(118,118,128,.24); --fill-4: rgba(118,118,128,.18);
+  /* 可讀性陰影與光暈 */
+  --field-shadow: 0 1px 2px rgba(0, 0, 0, .85), 0 0 8px rgba(0, 0, 0, .65);
+  --icon-shadow: drop-shadow(0 1px 2px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(0, 0, 0, .6));
+  --tint-glow: 0 0 12px rgba(255, 159, 10, .65), 0 1px 2px rgba(0, 0, 0, .85);
+  --tint-drop: drop-shadow(0 0 8px rgba(255, 159, 10, .85)) drop-shadow(0 1px 2px rgba(0, 0, 0, .85));
 
-  /* 標籤色（深色模式） */
-  --label-1: #ffffff; --label-2: rgba(235,235,245,.60);
-  --label-3: rgba(235,235,245,.30); --label-4: rgba(235,235,245,.16);
+  /* 標籤色 */
+  --label-1: #ffffff; --label-2: rgba(245, 245, 250, .82);
+  --label-3: rgba(235, 235, 245, .42);
 
   /* 系統色 */
   --tint: #ff9f0a;
-  --blue: #0a84ff; --green: #30d158; --red: #ff453a; --yellow: #ffd60a; --pink: #ff375f; --teal: #64d2ff;
+  --blue: #0a84ff; --green: #30d158; --red: #ff453a; --yellow: #ffd60a; --teal: #64d2ff;
 
-  /* 圓角 */
-  --r-capsule: 999px; --r-xl: 28px; --r-l: 22px; --r-m: 16px; --r-s: 12px;
-
-  /* 間距 */
+  /* 圓角與間距 */
+  --r-m: 16px; --r-s: 12px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
 
   /* 動態 */
   --spring: cubic-bezier(.2, .9, .25, 1.15);
   --ease: cubic-bezier(.25, .1, .25, 1);
-
-  --field-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 12px rgba(0,0,0,.35);
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root { --glass-regular-bg: rgba(40,40,46,.92); --glass-clear-bg: rgba(40,40,46,.88); --mat-regular: rgba(20,20,24,.95); }
+  :root { --scrim-bg: rgba(12, 12, 16, .88); }
 }
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#141418;color:var(--label-1);font:400 17px/1.4 -apple-system,"SF Pro Text","PingFang TC","Noto Sans TC",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
 #stage{position:fixed;inset:0}
 canvas{display:block;image-rendering:pixelated}
-.svg-ico{display:inline-block;vertical-align:middle;flex-shrink:0}
+.svg-ico{display:inline-block;vertical-align:middle;flex-shrink:0;filter:var(--icon-shadow)}
 
-/* 上方工具列（§4.3）：純資訊直接浮在戰場上，不加底 */
+/* 上方工具列（§4.3）：完全去背，直接浮在戰場上 */
 #hud{position:fixed;top:0;left:0;right:0;padding:max(var(--s3),env(safe-area-inset-top)) var(--s4) 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:3;text-shadow:var(--field-shadow)}
 #hud b{font-weight:700;font-variant-numeric:tabular-nums}
 .hl{pointer-events:auto}
@@ -61,81 +52,85 @@ canvas{display:block;image-rendering:pixelated}
 .hr .coin{font-size:28px;line-height:1.1;color:var(--label-1);display:inline-flex;align-items:center;gap:5px}
 .hr .hp{font-size:17px;font-weight:600;color:var(--label-1);display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 
-/* 四顆圖示鈕放進同一個 clear 玻璃膠囊 */
-.icons{display:inline-flex;align-items:center;gap:2px;margin-top:var(--s1);padding:var(--s1);border-radius:var(--r-capsule);background:var(--glass-clear-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow),var(--glass-edge);pointer-events:auto}
-body.day .icons,body.day #dock .pill,body.day .toast{background:linear-gradient(var(--dim-35),var(--dim-35)),var(--glass-clear-bg)}
+/* 四顆透明圖示鈕並排，無底板 */
+.icons{display:inline-flex;align-items:center;gap:2px;margin-top:var(--s1);pointer-events:auto;background:transparent}
 
-button{font:600 17px/1.2 -apple-system,"SF Pro Text","PingFang TC","Noto Sans TC",sans-serif;color:var(--label-1);background:var(--fill-2);border:0;border-radius:var(--r-m);min-height:44px;padding:var(--s1) var(--s3);cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform 150ms var(--spring),filter 150ms var(--spring)}
+button{font:600 17px/1.2 -apple-system,"SF Pro Text","PingFang TC","Noto Sans TC",sans-serif;color:var(--label-1);background:transparent;border:0;border-radius:var(--r-m);min-height:44px;min-width:44px;padding:var(--s1) var(--s2);cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-shadow:var(--field-shadow);transition:transform 150ms var(--spring),filter 150ms var(--spring)}
 button small{font-weight:400;font-size:12px;color:var(--label-2);display:inline-flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}
-button:active{transform:scale(.96);filter:brightness(1.08)}
+button:active{transform:scale(.96);filter:brightness(1.12)}
 button[disabled]{opacity:.4;cursor:default;transform:none;filter:none}
 button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 
-.ic{min-width:44px;min-height:44px;padding:0;background:transparent;border-radius:var(--r-capsule);font-size:15px;font-variant-numeric:tabular-nums}
-.ic.on{background:rgba(255,159,10,.22);color:var(--tint)}
+.ic{min-width:44px;min-height:44px;padding:0;background:transparent;font-size:15px;font-variant-numeric:tabular-nums}
+.ic.on{color:var(--tint);text-shadow:var(--tint-glow)}
+.ic.on .svg-ico{filter:var(--tint-drop)}
 
-/* 建塔／升級選單 Popover（§4.4）：regular 玻璃、無 border */
-#menu{position:fixed;left:0;top:0;z-index:4;background:var(--glass-regular-bg);border:0;box-shadow:var(--glass-shadow),var(--glass-edge);border-radius:var(--r-xl);padding:var(--s3);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);will-change:transform;animation:popIn 220ms var(--spring)}
+/* 建塔／升級選單（§4.4）：完全去背，直接浮在塔位旁 */
+#menu{position:fixed;left:0;top:0;z-index:4;background:transparent;border:0;padding:var(--s2);will-change:transform;animation:popIn 220ms var(--spring);text-shadow:var(--field-shadow)}
 #menu[hidden]{display:none}
 @keyframes popIn{from{opacity:0;scale:.92}to{opacity:1;scale:1}}
 #menu .row{display:flex;gap:var(--s2)}
-#menu button{background:var(--fill-3)}
-#menu .hd{margin:0 2px var(--s2);font-size:15px;font-weight:600;color:var(--label-1)}
-#menu .tw{width:72px;min-height:76px;position:relative;gap:2px;padding:6px 2px;border-radius:var(--r-m)}
-#menu .tw i{position:absolute;left:6px;top:4px;font-style:normal;font-size:12px;color:var(--label-2)}
-#menu .tw.on{background:rgba(255,159,10,.18);box-shadow:0 0 0 2px var(--tint)}
+#menu .hd{margin:0 2px var(--s1);font-size:15px;font-weight:600;color:var(--label-1)}
+#menu .tw{width:68px;min-height:72px;position:relative;gap:2px;padding:var(--s1) 2px;background:transparent}
+#menu .tw i{position:absolute;left:4px;top:2px;font-style:normal;font-size:12px;color:var(--label-2)}
+#menu .tw.on{color:var(--tint);text-shadow:var(--tint-glow)}
+#menu .tw.on .ico{filter:var(--tint-drop)}
 #menu .tw small.no{color:var(--red)}
-#menu .ico{image-rendering:pixelated;display:block}
-#menu .info{margin:var(--s2) 2px 0;font-size:13px;line-height:1.45;max-width:306px;white-space:normal;color:var(--label-2)}
+#menu .ico{image-rendering:pixelated;display:block;filter:var(--icon-shadow)}
+#menu .info{margin:var(--s1) 2px 0;font-size:13px;line-height:1.45;max-width:306px;white-space:normal;color:var(--label-2)}
 #menu .info b{display:block;font-size:15px;font-weight:600;color:var(--label-1)}
 #menu .info span{display:block;color:var(--label-2)}
-#menu .info em{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-weight:600;color:var(--tint);margin-top:4px}
-#menu .ti{margin:0 2px var(--s2);font-size:15px;white-space:nowrap}
+#menu .info em{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-weight:600;color:var(--tint);text-shadow:var(--tint-glow);margin-top:4px}
+#menu .ti{margin:0 2px var(--s1);font-size:15px;white-space:nowrap}
 #menu .ti b{font-weight:600}
 #menu .ti .ico{display:inline-block;vertical-align:-5px;margin-right:6px}
 #menu .ti span{display:block;font-size:13px;color:var(--label-2);white-space:normal}
-#menu .up{flex:1;min-width:88px;background:rgba(255,159,10,.18);color:var(--tint)}
+#menu .up{flex:1;min-width:88px;color:var(--tint);text-shadow:var(--tint-glow)}
 #menu .up small{color:var(--tint)}
-#menu .sell{min-width:64px;background:var(--fill-2);color:var(--label-1)}
-#menu .br-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin-bottom:var(--s2)}
-#menu .br-card{align-items:flex-start;text-align:left;padding:var(--s2) var(--s3);min-height:84px;background:rgba(255,159,10,.18);border-radius:var(--r-m)}
-#menu .br-card b{font-size:15px;font-weight:600;color:var(--tint)}
+#menu .sell{min-width:64px;color:var(--label-2)}
+#menu .br-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3);margin-bottom:var(--s1)}
+#menu .br-card{align-items:flex-start;text-align:left;padding:var(--s1) var(--s2);min-height:72px;background:transparent}
+#menu .br-card b{font-size:15px;font-weight:600;color:var(--tint);text-shadow:var(--tint-glow)}
 #menu .br-card span{font-size:12px;color:var(--label-2);line-height:1.35}
-#menu .br-card .stat{white-space:nowrap;font-size:11px}
+#menu .br-card .stat{white-space:nowrap;font-size:12px}
 #menu .br-card small{color:var(--tint);margin-top:2px}
 #menu .note{margin:var(--s1) 2px 0;font-size:13px;color:var(--label-2)}
 
-/* 下方開波按鈕（§4.5） */
-#dock{position:fixed;left:0;right:0;bottom:max(var(--s4),env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:var(--s2);pointer-events:none;z-index:3}
+/* 下方開波按鈕與暫停直排選項（§4.5、§4.6）：完全去背 */
+#dock{position:fixed;left:0;right:0;bottom:max(var(--s4),env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:var(--s1);pointer-events:none;z-index:3;text-shadow:var(--field-shadow)}
 #dock > *{pointer-events:auto}
-#dock .go{background:var(--tint);color:#fff;min-width:184px;min-height:52px;padding:var(--s2) var(--s5);font-size:17px;font-weight:600;border-radius:var(--r-capsule);box-shadow:var(--glass-shadow)}
+#dock .go{color:var(--tint);text-shadow:var(--tint-glow);min-width:184px;min-height:52px;padding:var(--s1) var(--s4);font-size:20px;font-weight:700;background:transparent}
+#dock .go .svg-ico{filter:var(--tint-drop)}
 #dock .go .row-in{display:inline-flex;align-items:center;gap:6px}
-#dock .go small{font-size:12px;font-weight:400;color:rgba(255,255,255,.88)}
-#dock .pill{background:var(--glass-clear-bg);border-radius:var(--r-capsule);padding:var(--s2) var(--s4);min-height:44px;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;border:0;box-shadow:var(--glass-shadow),var(--glass-edge);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
-#dock .paused{color:var(--tint)}
-#dock .prow{display:flex;gap:var(--s2);align-items:center}
-#dock .quit{background:var(--fill-2);color:var(--red)}
-#dock .quit.sure{background:var(--red);color:#fff}
+#dock .go small{font-size:12px;font-weight:400;color:var(--label-1);text-shadow:var(--field-shadow)}
+#dock .pill{background:transparent;padding:var(--s1) var(--s3);min-height:44px;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--label-1)}
+#dock .paused{color:var(--tint);text-shadow:var(--tint-glow)}
+#dock .pause-col{display:flex;flex-direction:column;align-items:center;gap:2px}
+#dock .quit{color:var(--red)}
 
-/* 提示（§4.9）：Dynamic Island 風格頂部置中 clear 玻璃膠囊 */
-.toast{position:fixed;left:50%;top:max(126px,calc(env(safe-area-inset-top) + 118px));transform:translateX(-50%);background:var(--glass-clear-bg);border:0;box-shadow:var(--glass-shadow),var(--glass-edge);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border-radius:var(--r-capsule);padding:var(--s2) var(--s4);font-weight:600;font-size:15px;white-space:normal;max-width:88vw;text-align:center;animation:tst 2.6s var(--spring) forwards}
+/* 提示（§4.5）：頂部置中浮動文字 */
+.toast{position:fixed;left:50%;top:max(126px,calc(env(safe-area-inset-top) + 118px));transform:translateX(-50%);background:transparent;border:0;padding:var(--s1) var(--s3);font-weight:600;font-size:15px;color:var(--label-1);text-shadow:var(--field-shadow);white-space:normal;max-width:88vw;text-align:center;animation:tst 2.6s var(--spring) forwards}
 @keyframes tst{0%{opacity:0;transform:translate(-50%,-12px)}12%{opacity:1;transform:translate(-50%,0)}82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
 
 #hint{position:fixed;left:0;right:0;bottom:calc(max(var(--s4),env(safe-area-inset-bottom)) + 74px);text-align:center;font-size:13px;color:var(--label-2);pointer-events:none;z-index:2;transition:opacity 400ms var(--ease);text-shadow:var(--field-shadow)}
 #hint.gone{opacity:0}
 
-#overlay{position:fixed;inset:0;background:var(--mat-ultrathin);backdrop-filter:var(--mat-blur);-webkit-backdrop-filter:var(--mat-blur);display:flex;align-items:center;justify-content:center;padding:var(--s5);z-index:5}
+/* 全螢幕覆蓋（§4.6 放棄確認、§4.9 結束畫面）：只留模糊壓暗戰場遮罩，無卡片底 */
+#overlay{position:fixed;inset:0;background:var(--scrim-bg);backdrop-filter:var(--scrim-blur);-webkit-backdrop-filter:var(--scrim-blur);display:flex;align-items:center;justify-content:center;padding:var(--s5);z-index:5}
 #overlay[hidden]{display:none}
-.box{width:min(380px,100%);display:flex;flex-direction:column;gap:var(--s3);text-align:center;background:var(--glass-regular-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow),var(--glass-edge);border-radius:var(--r-xl);padding:var(--s6)}
-.box h2{margin:0;font-size:28px;font-weight:700;line-height:1.2;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.box{width:min(380px,100%);display:flex;flex-direction:column;gap:var(--s3);text-align:center;background:transparent;padding:var(--s4);text-shadow:var(--field-shadow)}
+.box h2{margin:0;font-size:34px;font-weight:700;line-height:1.2;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.box h3{margin:0;font-size:22px;font-weight:700;line-height:1.25}
 .box p{margin:0;font-size:15px;color:var(--label-2)}
-.box .go{background:var(--tint);color:#fff;min-height:52px;font-size:17px;font-weight:600;border-radius:var(--r-capsule)}
+.box .go{color:var(--tint);text-shadow:var(--tint-glow);min-height:52px;font-size:20px;font-weight:700}
+.box .cfm-row{display:flex;justify-content:center;gap:var(--s5);margin-top:var(--s2)}
+.box .cfm-row .danger{color:var(--red);font-weight:700}
 
 #floats{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
 .float{position:absolute;transform:translate(-50%,-50%);font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:var(--field-shadow);animation:up 1s var(--ease) forwards}
 .f-coin{color:var(--teal)}.f-hurt{color:var(--red)}.f-info{color:var(--label-1)}
 
-#banner{position:fixed;left:50%;top:max(126px,calc(env(safe-area-inset-top) + 118px));transform:translateX(-50%);font-weight:600;font-size:17px;white-space:nowrap;opacity:0;pointer-events:none;z-index:6;padding:var(--s2) var(--s4);border-radius:var(--r-capsule);background:var(--glass-clear-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow),var(--glass-edge)}
+#banner{position:fixed;left:50%;top:max(126px,calc(env(safe-area-inset-top) + 118px));transform:translateX(-50%);font-weight:600;font-size:17px;white-space:nowrap;opacity:0;pointer-events:none;z-index:6;padding:var(--s1) var(--s3);background:transparent;text-shadow:var(--field-shadow)}
 #banner.show{animation:ban 2.6s var(--spring) forwards}
 @keyframes ban{0%{opacity:0;transform:translate(-50%,-12px)}12%{opacity:1;transform:translate(-50%,0)}82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
 @keyframes up{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-46px}}

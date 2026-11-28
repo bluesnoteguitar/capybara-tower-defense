@@ -1,4 +1,4 @@
-// 72 介面：Cinderwatch 風格，沒有實心底條；數字直接疊在畫面上，點塔位時選單出現在塔旁邊
+// 72 介面：完全去背極簡風格，數字與圖示直接浮在戰場上，點塔位時選單浮在塔旁邊
 import type { Sim, TowerType } from '../logic/sim';
 import { isUserMuted, toggleUserMute } from '../audio/80-audio';
 import { icon } from './71-icons';
@@ -7,16 +7,16 @@ const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', 
 const $ = (id: string) => document.getElementById(id)!;
 
 /** 塔的像素小圖示（12×12，程式畫出來的 SVG，不用圖檔） */
-const PAL: Record<string, string> = { B: '#3fa9f5', b: '#9ad8ff', w: '#e8f7ff', o: '#ff9800', d: '#86592f', g: '#9aa0a6', G: '#5f666c', p: '#f0a0dc', y: '#ffe066' };
+const PAL: Record<string, string> = { B: '#3fa9f5', b: '#9ad8ff', w: '#e8f7ff', o: '#ff9800', d: '#86592f', g: '#9aa0a6', G: '#5f666c', p: '#f0a0dc', y: '#ffe066', r: '#d63638', f: '#7fb069' };
 const ICONS: Record<string, string[]> = {
   watergun: ['............', '........b...', '..oo.....b.b', '.oooo.......', '.oooo......b', 'BBBBBBBBBw..', 'BBBBBBBBBw..', 'BBB.........', '.dd.........', '.dd.........', '.dd.........', '............'],
   balloon: ['......bbb...', '.....bBBBb..', '.....bBBBb..', '......bBb...', '.......y....', '...GGG.y....', '..GgggG.....', '..GgggG.....', '.GGgggGG....', '.dddddddd...', '.d.d..d.d...', '............'],
   bubble: ['....www.....', '...wbbbw..p.', '...wbwbw.p.p', '...wbbbw..p.', '....www.....', '.....g......', '....ggg.....', '....gpg.....', '....ggg.....', '....ggg.....', '...GGGGG....', '..GGGGGGG...'],
-  sprinkler: ['............', '.....bb.....', '..b..BB..b..', '...b.BB.b...', '.b..gBBg..b.', '....gggg....', '.....gg.....', '.....gg.....', '....gggg....', '...GGGGGG...', '............', '............'],
-  hose: ['............', '............', 'bb..........', 'BBbb........', 'BBBBbbbbbbbw', 'BBBBbbbbbbbw', 'BBbb........', 'Gd..........', 'Gd..........', 'GGd.........', '............', '............'],
-  well: ['............', '....dddd....', '...d....d...', '...d....d...', '..dddddddd..', '..gGgGgGgg..', '..gbBbBbBg..', '..gBbBbBbg..', '..gGgGgGgg..', '..gggggggg..', '............', '............'],
-  sauna: ['..w.....w...', '...w...w....', '..w..w..w...', '...w...w....', '..dddddddd..', '.dddddddddd.', '..oooooooo..', '..o.oooo.o..', '..o.oyyo.o..', '..oooooooo..', '............', '............'],
   bath: ['.y..........', '..y.........', '...y........', '..BByBBBBB..', '..BBByBBBB..', '..BwwByBBB..', '..BBBBBdBB..', '...BBBBBd...', '...BBBBB.d..', '....BBB.....', '.....B......', '............'],
+  sprinkler: ['............', '......b.....', '...b..b..b..', '.b..b.b.b..b', '....bbbbb...', '......G.....', '......G.....', '....fGfGf...', '...fffffff..', '..fffffffff.', '............', '............'],
+  hose: ['............', '............', '.....bb.....', '....BBBBBBBB', '....BBBBBBBB', '....rBrrrr..', '....rrrrrr..', '....rrrrrr..', '...grrrrrrg.', '....rrrrrr..', '...GGGGGGGG.', '............'],
+  well: ['............', '....dddd....', '...dddddd...', '..dddddddd..', '....d..d....', '....dBBd....', '...GGGGGG...', '...GggggG...', '...GggggG...', '...GGGGGG...', '............', '............'],
+  sauna: ['....w..w....', '..w..ww..w..', '....dddd....', '...dddddd...', '..dddddddd..', '..ddoooo dd.'.replace(' ', ''), '..ddoooodd..', '..ddoooo dd.'.replace(' ', ''), '..GGGGGGGG..', '............', '............', '............'],
 };
 export function towerIcon(type: string, px = 36) {
   const rows = ICONS[type] ?? [];
@@ -27,12 +27,12 @@ export function towerIcon(type: string, px = 36) {
 
 export class UI {
   selected: number | null = null;
-  /** 建塔選單：第一次點＝看說明與射程，再點一次＝蓋下去（Cinderwatch 手機操作） */
+  /** 建塔選單：第一次點＝看說明與射程，再點一次＝蓋下去 */
   pending: TowerType | null = null;
   speed = 1;
   paused = false;
-  /** 放棄重來要點兩次確認 */
-  private quitSure = false;
+  /** 放棄重來確認畫面 */
+  quitConfirm = false;
   private key = '';
   private hudKey = '';
   private hud = $('hud');
@@ -68,20 +68,21 @@ export class UI {
     else if (a === 'up' && sel) s.upgrade(sel.id, Number(v || 0));
     else if (a === 'sell' && sel) { s.sell(sel.id); this.selected = null; }
     else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 水滴`); this.selected = null; }
-    else if (a === 'speed') { this.speed = this.speed % 3 + 1; this.paused = false; }
+    else if (a === 'speed') { this.speed = this.speed % 3 + 1; this.paused = false; this.quitConfirm = false; }
     else if (a === 'pause') this.togglePause();
     else if (a === 'mute') toggleUserMute();
-    else if (a === 'restart') this.onRestart();
-    else if (a === 'resume') { this.paused = false; this.quitSure = false; }
+    else if (a === 'restart') { this.quitConfirm = false; this.onRestart(); }
+    else if (a === 'resume') { this.paused = false; this.quitConfirm = false; }
+    else if (a === 'cancelQuit') { this.quitConfirm = false; }
     else if (a === 'quit') {
-      if (!this.quitSure) this.quitSure = true;
-      else { this.quitSure = false; this.paused = false; this.onRestart(); }
+      if (!this.quitConfirm) this.quitConfirm = true;
+      else { this.paused = false; this.quitConfirm = false; this.onRestart(); }
     }
     else if (a === 'view') this.onResetView();
     this.key = ''; this.hudKey = '';
   }
 
-  togglePause() { this.paused = !this.paused; this.quitSure = false; this.key = ''; this.hudKey = ''; }
+  togglePause() { this.paused = !this.paused; this.quitConfirm = false; this.key = ''; this.hudKey = ''; }
 
   select(slot: number | null) { this.selected = slot === this.selected ? null : slot; this.pending = null; this.key = ''; }
 
@@ -99,7 +100,7 @@ export class UI {
       if (s.phase === 'crumble') this.banner('地圖碎裂中…');
       this.lastPhase = s.phase;
     }
-    // 頂部（§4.3）：左邊波次與地圖，右邊水滴幣與橘子（不加底）；四顆圖示放進同一個 clear 玻璃膠囊
+    // 頂部（§4.3）：完全去背，直接浮在戰場上
     const muted = isUserMuted();
     const hk = [s.wave, s.level, s.coins, s.oranges, this.speed, s.phase, this.paused, muted, s.press.toFixed(2)].join('|');
     if (hk !== this.hudKey) {
@@ -113,20 +114,24 @@ export class UI {
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
     if (busy || s.phase === 'lost') this.selected = null;
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    const key = [s.phase, s.coins, this.selected, this.pending, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.quitSure].join('|');
+    const key = [s.phase, s.coins, this.selected, this.pending, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.quitConfirm].join('|');
     if (key !== this.key) {
       this.key = key;
-      this.overlay.hidden = s.phase !== 'lost';
+      const showOverlay = s.phase === 'lost' || this.quitConfirm;
+      this.overlay.hidden = !showOverlay;
       if (s.phase === 'lost') this.end(s);
+      else if (this.quitConfirm) this.confirmQuit();
       const t = Math.ceil(Math.max(0, s.nextIn)), bonus = s.nextIn > 0.4 ? Math.round(s.nextIn * (s.d.waves.auto?.earlyBonusPerSec ?? 0)) : 0;
       this.hint.hidden = this.paused || s.wave > 0;
-      const pause = this.paused ? `<span class="pill paused">${icon('pause', 15)} 暫停中・可以慢慢蓋塔</span><div class="prow"><button data-a="resume"><span class="row-in">${icon('play', 15)} 繼續</span></button><button class="quit${this.quitSure ? ' sure' : ''}" data-a="quit">${this.quitSure ? '再點一次：確定放棄' : `<span class="row-in">${icon('flag', 15)} 放棄重來</span>`}</button></div>` : '';
-      this.dock.innerHTML = pause + (s.phase === 'build'
-        ? `<button class="go" data-a="wave"><span class="row-in">${icon('play', 16)} 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・${icon('crown', 15)} ${esc(s.d.enemies[s.bossType].name)}` : ''}</span>${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus} ${icon('drop', 12)}</small>` : ''}</button>`
+      const pause = this.paused
+        ? `<span class="pill paused">${icon('pause', 15)} 暫停中・可以慢慢蓋塔</span><div class="pause-col"><button data-a="resume"><span class="row-in">${icon('play', 15)} 繼續</span></button><button class="quit" data-a="quit"><span class="row-in">${icon('flag', 15)} 放棄重來</span></button></div>`
+        : '';
+      this.dock.innerHTML = pause + (this.paused ? '' : s.phase === 'build'
+        ? `<button class="go" data-a="wave"><span class="row-in">${icon('play', 18)} 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・${icon('crown', 15)} ${esc(s.d.enemies[s.bossType].name)}` : ''}</span>${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus} ${icon('drop', 12)}</small>` : ''}</button>`
         : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">${icon('map', 16)} 換下一張地圖・更難了！</span>` : '');
       this.menu.innerHTML = this.selected == null ? '' : this.menuHtml(s, sel);
     }
-    // 選單跟著塔位移動（鏡頭會平移縮放）
+    // 選單跟著塔位移動（上界不超過 #hud 底部）
     if (this.selected != null && this.menu.innerHTML) {
       this.menu.hidden = false;
       const [x, y] = this.slotScreen(this.selected);
@@ -152,7 +157,6 @@ export class UI {
     const d = s.d.towers[sel.type], st = s.towerStats(sel), c = s.upgradeCost(sel);
     const brName = sel.branch >= 0 ? `・${d.branches[sel.branch].name}` : '';
     if (s.needsBranch(sel)) {
-      // Lv3 二選一：兩張並排分支卡片＋Footnote 提醒
       const cards = d.branches.map((b: any, i: number) =>
         `<button class="br-card" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}><b>${esc(b.name)}</b><span>${esc(b.desc)}</span><span class="stat">${esc(this.statLine(d.kind, b))}</span><small>${icon('drop', 12)}${b.cost}</small></button>`,
       ).join('');
@@ -169,24 +173,28 @@ export class UI {
   }
 
   private statLine(kind: string, st: any) {
-    if (kind === 'bullet') return `${st.shooters} 位射手・洗淨 ${st.damage}・每 ${st.interval} 秒`;
-    if (kind === 'lob') return `水球 ${st.damage}・範圍 ${st.splash}・每 ${st.interval} 秒`;
-    if (kind === 'chain') return `泡泡 ${st.damage}・彈跳 ${st.jumps} 次・減速 ${Math.round(st.slow * 100)}%`;
-    if (kind === 'pulse') return `灑水 ${st.damage}・半徑 ${st.range}・每 ${st.interval} 秒${st.slow ? `・減速 ${Math.round(st.slow * 100)}%` : ''}`;
-    if (kind === 'beam') return `水柱 ${st.damage}${st.trueDamage ? '（無視硬皮）' : ''}・${st.beams ?? 1} 道・每 ${st.interval} 秒`;
-    if (kind === 'income') return `每波 +${st.income} 水滴${st.heal ? `・補 ${st.heal} 顆橘子` : ''}`;
-    if (kind === 'support') return `附近的塔快 ${Math.round(st.boost * 100)}%・範圍 ${st.range}${st.burn ? `・燙傷 ${st.burn}/秒` : ''}`;
-    return `${st.soldiers} 位勇士・體力 ${st.hp}・刷洗 ${st.damage}・${st.respawn} 秒補兵${st.bossSlow ? '・拖住 Boss' : ''}`;
+    if (kind === 'bullet') return `${st.shooters}槍・洗淨${st.damage}・${st.interval}秒`;
+    if (kind === 'lob') return `水球${st.damage}・範圍${st.splash}・${st.interval}秒`;
+    if (kind === 'chain') return `泡泡${st.damage}・彈${st.jumps}次・減速${Math.round(st.slow * 100)}%`;
+    if (kind === 'pulse') return `灑水${st.damage}・半徑${st.range}・${st.interval}秒${st.slow ? `・減速${Math.round(st.slow * 100)}%` : ''}`;
+    if (kind === 'beam') return `水柱${st.damage}${st.trueDamage ? '(穿甲)' : ''}・${st.beams ?? 1}道・${st.interval}秒`;
+    if (kind === 'income') return `每波+${st.income}水滴${st.heal ? `・補${st.heal}橘子` : ''}`;
+    if (kind === 'support') return `加速${Math.round(st.boost * 100)}%・範圍${st.range}${st.burn ? `・燙傷${st.burn}/秒` : ''}`;
+    return `${st.soldiers}勇士・血${st.hp}・打${st.damage}・${st.respawn}秒${st.bossSlow ? '・拖Boss' : ''}`;
+  }
+
+  private confirmQuit() {
+    this.overlay.innerHTML = `<div class="box"><h3>確定要放棄這一局嗎？</h3>
+      <p>放棄後將回到開局挑塔畫面，本局進度不會保留。</p>
+      <div class="cfm-row"><button data-a="cancelQuit">取消</button><button class="danger" data-a="quit">確定放棄</button></div></div>`;
   }
 
   private end(s: Sim) {
-    this.overlay.innerHTML = `<div class="box"><h2>${icon('leaf', 26)} 橘子被撞光了…</h2>
+    this.overlay.innerHTML = `<div class="box"><h2>${icon('leaf', 30)} 橘子被撞光了…</h2>
       <p>${esc(s.levelName)}・第 ${s.wave}/${s.totalWaves} 波<br>守住 ${s.levelsCleared} 張地圖・洗乾淨 ${s.stats.cleaned} 隻・漏掉 ${s.stats.leaked} 隻</p>
       <button class="go" data-a="restart">重新挑塔再戰</button></div>`;
   }
 
-  /** 小提示（天氣變化、提早叫波獎勵） */
-  /** 提示排隊一則一則顯示，同時登場的新怪物說明才不會疊在一起 */
   private toasts: { text: string; ms: number }[] = [];
   private toastBusy = false;
   toast(text: string, ms = 2600) {

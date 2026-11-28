@@ -1,18 +1,16 @@
-// 75 製作人模式：只給製作人測試用的隱藏面板（選地圖、指定 Boss、跳到第 10 波、無敵、壓力、高倍速、Boss 戰果紀錄）。
+// 75 製作人模式：只給製作人測試用的隱藏面板（完全去背極簡風格）
 // 開啟方式：快速連點左上角「第 N 波」5 次（或網址加 #producer），輸入 PIN 後這台裝置會記住。
-// 不用瀏覽器的 prompt 對話框：遊戲在 claude.ai 的框架裡跑時，對話框和網址 # 可能都會被擋。
-// 這只是「藏起來」：一般玩家看不到也打不開，但懂程式的人讀原始碼仍可繞過，不是資安防護。
-// 規則一律呼叫 Sim 的公開方法（debugSetLevel／debugJumpTo／dev），不直接改內部狀態。
 import { BIOMES } from './30-terrain';
 import type { Sim, BossRecord, EnemyType } from '../logic/sim';
 import type { UI } from './72-ui';
+import { icon } from './71-icons';
 
 const PIN_HASH = 0x572b6dfd; // FNV-1a('capy-producer:' + PIN)
 const KEY_ON = 'capy-producer', KEY_LOG = 'capy-producer-log';
 const fnv = (s: string) => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(s)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
 const store = {
   get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 無痕模式等情況存不了，略過 */ } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 略過 */ } },
 };
 const esc = (t: string) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -25,10 +23,8 @@ export class DevPanel {
   private btn!: HTMLButtonElement;
   private box!: HTMLDivElement;
   private live!: HTMLDivElement;
-  /** 面板關著也看得到的 Boss 即時數據（在 🛠 按鈕旁） */
   private mini!: HTMLDivElement;
   private cfg = { biome: 0, round: 0, boss: '' as string, god: true, press: 1, speed: 3, unlockAll: false };
-  /** 由主程式提供：開局挑塔時全部塔都可選 */
   onUnlockAll: (on: boolean) => void = () => {};
   private pendingWave = 0;
   private pendingPress = false;
@@ -39,7 +35,6 @@ export class DevPanel {
   constructor(private sim: () => Sim, private ui: UI) {
     if (store.get(KEY_ON) === '1') { this.unlock(); return; }
     if (/producer/.test(location.hash + location.search)) this.askPin();
-    // 隱藏入口：2 秒內連點左上角波數 5 次
     let taps: number[] = [];
     document.addEventListener('pointerdown', e => {
       if (this.enabled || !(e.target as HTMLElement).closest('#hud .hl')) return;
@@ -54,15 +49,20 @@ export class DevPanel {
     this.build();
   }
 
-  /** 遊戲內的 PIN 輸入框 */
+  /** 遊戲內的 PIN 輸入框（去背＋壓暗遮罩） */
   private askPin() {
     if (this.enabled || document.getElementById('devPin')) return;
     const d = document.createElement('div'); d.id = 'devPin';
-    Object.assign(d.style, { position: 'fixed', inset: '0', zIndex: '80', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.55)' });
-    d.innerHTML = `<form style="background:rgba(26,28,34,.46);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border-radius:22px;padding:16px;color:#f4ead8;display:grid;gap:10px;width:240px">
-      <b style="color:#ffd08a">🛠 製作人模式</b><input type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="font-size:20px;padding:10px;border-radius:12px;border:0;background:rgba(0,0,0,.35);color:#fff;outline:none">
-      <div style="display:flex;gap:8px"><button type="submit" style="flex:1;min-height:44px;border-radius:999px;border:0;background:rgba(255,140,40,.85);color:#fff;font-weight:800">確定</button><button type="button" style="flex:1;min-height:44px;border-radius:999px">取消</button></div>
-      <small class="msg" style="color:#ff8a7a"></small></form>`;
+    Object.assign(d.style, {
+      position: 'fixed', inset: '0', zIndex: '80', display: 'grid', placeItems: 'center',
+      background: 'var(--scrim-bg)', backdropFilter: 'var(--scrim-blur)', WebkitBackdropFilter: 'var(--scrim-blur)',
+      textShadow: 'var(--field-shadow)',
+    });
+    d.innerHTML = `<form style="background:transparent;padding:16px;color:var(--label-1);display:grid;gap:12px;width:240px;text-align:center">
+      <b style="color:var(--tint);font-size:18px;display:inline-flex;align-items:center;justify-content:center;gap:6px">${icon('gear', 18)} 製作人模式</b>
+      <input type="password" inputmode="numeric" autocomplete="off" placeholder="輸入 PIN" style="font-size:20px;padding:10px;border:0;background:transparent;color:var(--label-1);outline:none;text-align:center;text-shadow:var(--field-shadow);box-shadow:0 1px 0 var(--label-3)">
+      <div style="display:flex;gap:16px;justify-content:center"><button type="submit" style="min-height:44px;color:var(--tint);text-shadow:var(--tint-glow);font-weight:700">確定</button><button type="button" style="min-height:44px;color:var(--label-2)">取消</button></div>
+      <small class="msg" style="color:var(--red);font-size:12px"></small></form>`;
     document.body.appendChild(d);
     const f = d.querySelector('form')!, inp = d.querySelector('input')!;
     inp.focus();
@@ -77,22 +77,24 @@ export class DevPanel {
   private build() {
     const css = document.createElement('style');
     css.textContent = `
-#devBtn{position:fixed;left:10px;bottom:84px;z-index:60;width:48px;height:48px;border-radius:16px;border:0;background:rgba(26,28,34,.46);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);color:#ffd08a;font-size:22px}
-#devBox{position:fixed;left:8px;right:8px;top:70px;bottom:140px;z-index:61;overflow:auto;border-radius:22px;padding:12px;border:0;background:rgba(18,18,24,.62);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);color:#f4ead8;font-size:13px;line-height:1.4}
-#devBox h3{margin:0 0 8px;font-size:16px;color:#ffd08a}
-#devBox .r{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
-#devBox .r>span{width:40px;opacity:.75}
-#devMini{position:fixed;left:64px;bottom:84px;z-index:60;max-width:calc(100% - 76px);padding:6px 10px;border-radius:14px;background:rgba(26,28,34,.46);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);color:#f4ead8;font-size:11.5px;line-height:1.35;pointer-events:none;font-variant-numeric:tabular-nums}
-#devBox button{min-width:44px;min-height:44px;padding:4px 8px;font-size:12.5px;border-radius:12px;border:0;background:rgba(255,255,255,.1);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:inherit;font:inherit}
-#devBox button.on{background:#ffd08a;color:#2a1a0a;font-weight:800}
-#devBox .go{background:rgba(255,140,40,.85);color:#fff;font-weight:800}
-#devBox .live{margin:6px 0 10px;padding:8px;border-radius:14px;background:rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+#devBtn{position:fixed;left:10px;bottom:122px;z-index:4;width:44px;height:44px;border:0;background:transparent;color:var(--tint)}
+#devBtn .svg-ico{filter:var(--tint-drop)}
+#devBox{position:fixed;inset:0;z-index:61;overflow:auto;padding:max(var(--s4),env(safe-area-inset-top)) var(--s4) var(--s5);border:0;background:var(--scrim-bg);backdrop-filter:var(--scrim-blur);-webkit-backdrop-filter:var(--scrim-blur);color:var(--label-1);font-size:13px;line-height:1.4;text-shadow:var(--field-shadow)}
+#devBox h3{margin:0 0 var(--s3);font-size:20px;color:var(--tint);text-shadow:var(--tint-glow);display:flex;align-items:center;gap:6px}
+#devBox .r{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:0 0 var(--s2)}
+#devBox .r>span{width:44px;color:var(--label-2)}
+#devMini{position:fixed;left:60px;bottom:122px;z-index:4;max-width:calc(100% - 72px);padding:var(--s1) var(--s2);background:transparent;color:var(--label-1);font-size:12px;line-height:1.35;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:var(--field-shadow)}
+#devBox button{min-width:44px;min-height:44px;padding:var(--s1) var(--s2);font-size:13px;border:0;background:transparent;color:var(--label-2);flex-direction:row;gap:4px}
+#devBox button.on{color:var(--tint);text-shadow:var(--tint-glow);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+#devBox .go{color:var(--tint);text-shadow:var(--tint-glow);font-weight:700;font-size:15px}
+#devBox .off{color:var(--red)}
+#devBox .live{margin:var(--s2) 0 var(--s3);padding:var(--s1) 0;background:transparent;font-variant-numeric:tabular-nums}
 #devBox table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
 #devBox th,#devBox td{padding:4px 3px;text-align:left;white-space:nowrap}
-#devBox .leak{color:#ff8a7a}#devBox .clean{color:#9be59b}`;
+#devBox .leak{color:var(--red)}#devBox .clean{color:var(--green)}`;
     document.head.appendChild(css);
     this.btn = document.createElement('button');
-    this.btn.id = 'devBtn'; this.btn.textContent = '🛠'; this.btn.setAttribute('aria-label', '製作人模式');
+    this.btn.id = 'devBtn'; this.btn.innerHTML = icon('gear', 22); this.btn.setAttribute('aria-label', '製作人模式');
     this.btn.onclick = () => { this.open = !this.open; this.box.hidden = !this.open; this.render(); };
     this.box = document.createElement('div'); this.box.id = 'devBox'; this.box.hidden = true;
     this.box.addEventListener('click', e => this.act((e.target as HTMLElement).closest('button')));
@@ -113,14 +115,12 @@ export class DevPanel {
     else if (a === 'boss') this.cfg.boss = v;
     else if (a === 'press') this.cfg.press = Number(v);
     else if (a === 'god') { this.cfg.god = !this.cfg.god; s.dev.god = this.cfg.god; }
-    else if (a === 'speed') { this.cfg.speed = Number(v); this.ui.speed = this.cfg.speed; this.ui.paused = false; }
     else if (a === 'coins') s.coins += 1000;
     else if (a === 'unlock') { this.cfg.unlockAll = !this.cfg.unlockAll; this.onUnlockAll(this.cfg.unlockAll); }
     else if (a === 'go') this.apply(Number(v));
     else if (a === 'clear') { this.log = []; store.set(KEY_LOG, '[]'); }
     else if (a === 'close') { this.open = false; this.box.hidden = true; return; }
     else if (a === 'off') {
-      // 關閉製作人模式：清掉無敵／指定 Boss、拿掉按鈕與數據列、忘記這台裝置（要用時再連點波數 5 次）
       s.dev.god = false; s.dev.boss = null; this.onUnlockAll(false);
       try { localStorage.removeItem(KEY_ON); } catch { /* 略過 */ }
       this.enabled = false; this.open = false;
@@ -130,7 +130,6 @@ export class DevPanel {
     this.render();
   }
 
-  /** 套用設定：換地圖（播組起動畫），組好後跳到指定波數 */
   private apply(wave: number) {
     const s = this.sim();
     s.dev.boss = (this.cfg.boss || null) as EnemyType | null;
@@ -141,7 +140,6 @@ export class DevPanel {
     this.open = false; this.box.hidden = true;
   }
 
-  /** 每幀呼叫：處理換圖後的跳波、收集 Boss 紀錄、更新即時數據 */
   update() {
     if (!this.enabled) return;
     const s = this.sim();
@@ -160,7 +158,9 @@ export class DevPanel {
     const html = this.liveHtml(s);
     if (this.open && this.live) this.live.innerHTML = html;
     if (this.mini.innerHTML !== html) this.mini.innerHTML = html;
-    this.mini.hidden = this.open;
+    const modal = !document.getElementById('loadout')?.hidden || !document.getElementById('overlay')?.hidden;
+    this.mini.hidden = this.open || modal;
+    this.btn.hidden = this.open || modal;
   }
 
   private liveHtml(s: Sim) {
@@ -176,17 +176,17 @@ export class DevPanel {
     const s = this.sim(), c = this.cfg;
     const btn = (a: string, v: string | number, label: string, on: boolean) => `<button data-a="${a}" data-v="${v}" class="${on ? 'on' : ''}">${esc(label)}</button>`;
     const rows = this.log.map((r, i) => `<tr><td>${this.log.length - i}</td><td>${esc(r.mapName)}${r.level >= BIOMES.length ? `（第 ${Math.floor(r.level / BIOMES.length) + 1} 輪）` : ''}</td><td>${esc(s.d.enemies[r.type]?.name ?? r.type)}</td>
-      <td class="${r.result}">${r.result === 'clean' ? '洗乾淨' : `撞樹（剩 ${pct(r.hpLeft)}）`}</td><td>${r.time.toFixed(1)}s</td><td>${pct(r.maxPath)}</td><td>${r.towers} 座／💧${r.towerSpent}</td><td>${r.press.toFixed(2)}×${r.god ? '・無敵' : ''}</td></tr>`).join('');
-    this.box.innerHTML = `<h3>🛠 製作人模式</h3>
+      <td class="${r.result}">${r.result === 'clean' ? '洗乾淨' : `撞樹（剩 ${pct(r.hpLeft)}）`}</td><td>${r.time.toFixed(1)}s</td><td>${pct(r.maxPath)}</td><td>${r.towers} 座／${icon('drop', 12)}${r.towerSpent}</td><td>${r.press.toFixed(2)}×${r.god ? '・無敵' : ''}</td></tr>`).join('');
+    this.box.innerHTML = `<h3>${icon('gear', 18)} 製作人模式</h3>
       <div class="r"><span>地圖</span>${BIOMES.map((b, i) => btn('biome', i, `${i + 1} ${b.name}`, c.biome === i)).join('')}</div>
-      <div class="r"><span>輪次</span>${[0, 1, 2].map(i => btn('round', i, `第 ${i + 1} 輪`, c.round === i)).join('')}<small style="opacity:.7">（越後面怪越硬）</small></div>
+      <div class="r"><span>輪次</span>${[0, 1, 2].map(i => btn('round', i, `第 ${i + 1} 輪`, c.round === i)).join('')}<small style="color:var(--label-2);font-size:12px">（越後面怪越硬）</small></div>
       <div class="r"><span>Boss</span>${btn('boss', '', '依地圖', !c.boss)}${this.bossList(s).map(b => btn('boss', b.id, b.name, c.boss === b.id)).join('')}</div>
       <div class="r"><span>難度</span>${[0.6, 1, 1.5, 2.2].map(p => btn('press', p, `${p}×`, c.press === p)).join('')}</div>
-      <div class="r"><span>其他</span>${btn('god', 0, c.god ? '無敵：開' : '無敵：關', c.god)}${btn('coins', 0, '+1000 💧', false)}${btn('unlock', 0, c.unlockAll ? '全塔可選：開' : '全塔可選：關', c.unlockAll)}${[1, 3, 5, 8].map(v => btn('speed', v, `${v}×`, c.speed === v)).join('')}</div>
-      <div class="r"><button class="go" data-a="go" data-v="10">▶ 套用並直接打 Boss（第 10 波）</button><button class="go" data-a="go" data-v="1">從第 1 波開始</button><button data-a="close">收起面板</button><button data-a="off" style="background:rgba(220,70,60,.55)">關閉製作人模式</button></div>
+      <div class="r"><span>其他</span>${btn('god', 0, c.god ? '無敵：開' : '無敵：關', c.god)}<button data-a="coins" data-v="0">+1000 ${icon('drop', 12)}</button>${btn('unlock', 0, c.unlockAll ? '全塔可選：開' : '全塔可選：關', c.unlockAll)}${[1, 3, 5, 8].map(v => btn('speed', v, `${v}×`, c.speed === v)).join('')}</div>
+      <div class="r"><button class="go" data-a="go" data-v="10">${icon('play', 15)} 套用並直接打 Boss（第 10 波）</button><button class="go" data-a="go" data-v="1">從第 1 波開始</button><button data-a="close">收起面板</button><button class="off" data-a="off">關閉製作人模式</button></div>
       <div class="live"></div>
       <div class="r"><b>Boss 戰果紀錄</b><button data-a="clear">清除</button></div>
-      <table><tr><th>#</th><th>地圖</th><th>Boss</th><th>結果</th><th>存活</th><th>最遠</th><th>塔</th><th>難度</th></tr>${rows || '<tr><td colspan="8" style="opacity:.6">還沒有紀錄：打一場 Boss 戰就會出現</td></tr>'}</table>`;
+      <table><tr><th>#</th><th>地圖</th><th>Boss</th><th>結果</th><th>存活</th><th>最遠</th><th>塔</th><th>難度</th></tr>${rows || '<tr><td colspan="8" style="color:var(--label-2)">還沒有紀錄：打一場 Boss 戰就會出現</td></tr>'}</table>`;
     this.live = this.box.querySelector('.live')!;
     this.live.innerHTML = this.liveHtml(s);
   }

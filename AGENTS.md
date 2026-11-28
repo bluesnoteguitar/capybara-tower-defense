@@ -84,8 +84,8 @@ CI：<綠燈／紅燈>
 - 改畫面後：`npm run build`，用 Playwright 開 `dist/index.html` 以手機直式（405×760、DPR 2）截圖確認。
 
 ### 介面（UI）
-- **一律照 `docs/UI-style.md`**（Apple Liquid Glass 風格）：沒有框線、介面不用 emoji、玻璃只用在可以點的元件、不要玻璃疊玻璃、字用規範裡的層級與標籤色。
-- 顏色、圓角、間距、動態都用 UI-style.md §2.3 的 CSS 變數，不要另外寫死數值。
+- **一律照 `docs/UI-style.md`**（完全去背極簡風格）：沒有框線、介面不用 emoji、不要任何底板／玻璃膠囊／卡片底／按鈕底色，完全去背、靠文字陰影與光暈保證可讀；字用規範裡的層級與標籤色（最小 12px）。
+- 顏色、陰影、間距、動態都用 `UI-style.md` §2.2 的 CSS 變數，不要另外寫死數值。
 
 ### 調一種塔、一種敵人、一波怪
 只改 `data/towers.json`／`data/enemies.json`／`data/waves.json`；若需要新機制才動 `src/logic/sim.ts`，並補測試。
