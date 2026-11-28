@@ -33,12 +33,14 @@ export class UI {
   selected: number | null = null;
   /** 建塔選單：第一次點＝看說明與射程，再點一次＝蓋下去 */
   pending: TowerType | null = null;
+  pendingRally: number | null = null;
   speed = 1;
   paused = false;
   autoPause = loadAutoPause();
   private autoPaused = false;
   /** 正在調整集合點的澡堂 id */
   rallyTowerId: number | null = null;
+  private rallyPick = false;
   /** 放棄重來確認畫面 */
   quitConfirm = false;
   private key = '';
@@ -56,8 +58,9 @@ export class UI {
   onRestart = () => {};
   onResetView = () => {};
   onSelectChange: (slot: number | null) => void = () => {};
-  /** 由主迴圈提供：第 i 個塔位頂面在螢幕上的位置 */
+  /** 由主迴圈提供：第 i 個塔位頂面、與路徑距離 dist 在螢幕上的位置 */
   slotScreen: (i: number) => number[] = () => [0, 0];
+  distScreen: (dist: number) => number[] = () => [0, 0];
 
   constructor(private sim: () => Sim) {
     const click = (e: Event) => {
@@ -71,7 +74,7 @@ export class UI {
 
   private closeMenu() {
     if (this.selected == null && this.rallyTowerId == null) return;
-    this.selected = null; this.pending = null; this.rallyTowerId = null;
+    this.selected = null; this.pending = null; this.pendingRally = null; this.rallyTowerId = null; this.rallyPick = false;
     if (this.autoPaused) { this.paused = false; this.autoPaused = false; }
     this.onSelectChange(null);
   }
@@ -80,16 +83,33 @@ export class UI {
     const s = this.sim();
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
     if (a === 'build' && this.selected != null) {
-      if (this.pending !== v) this.pending = v as TowerType;
-      else if (s.build(this.selected, v as TowerType)) {
+      if (this.pending !== v) {
+        this.pending = v as TowerType;
+        if (s.d.towers[this.pending].kind === 'barracks') {
+          const [sx, sy] = s.map.slots[this.selected];
+          const opts = s.rallyOptionsAt(sx, sy, this.pending);
+          this.pendingRally = opts[0] ?? null;
+        } else this.pendingRally = null;
+      } else if (s.build(this.selected, v as TowerType)) {
         this.hint.classList.add('gone');
         const built = s.towerAt(this.selected);
         if (built && s.d.towers[built.type].kind === 'barracks') {
-          this.rallyTowerId = built.id; this.selected = null; this.pending = null;
+          const opts = s.rallyOptions(built.id);
+          const multi = this.isMultiLane(s, built.x, built.y, built.type, s.towerStats(built).range, opts);
+          if (multi && this.pendingRally != null) { s.setRally(built.id, this.pendingRally); this.closeMenu(); }
+          else if (!multi) { this.rallyTowerId = built.id; this.selected = null; this.pending = null; this.pendingRally = null; }
+          else this.closeMenu();
         } else this.closeMenu();
       }
     }
-    else if (a === 'rally' && sel) { this.rallyTowerId = sel.id; this.selected = null; this.pending = null; }
+    else if (a === 'pickRally' && this.selected != null) { this.pendingRally = Number(v); }
+    else if (a === 'rally' && sel) {
+      const opts = s.rallyOptions(sel.id);
+      const multi = this.isMultiLane(s, sel.x, sel.y, sel.type, s.towerStats(sel).range, opts);
+      this.rallyTowerId = sel.id;
+      if (multi) this.rallyPick = true;
+      else { this.selected = null; this.pending = null; this.rallyPick = false; }
+    }
     else if (a === 'setRally' && this.rallyTowerId != null) {
       s.setRally(this.rallyTowerId, Number(v));
       this.closeMenu();
@@ -161,7 +181,7 @@ export class UI {
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
     if (busy || s.phase === 'lost') this.closeMenu();
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    const key = [s.phase, s.coins, this.selected, this.pending, this.rallyTowerId, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.autoPause, this.quitConfirm].join('|');
+    const key = [s.phase, s.coins, this.selected, this.pending, this.pendingRally, this.rallyTowerId, this.rallyPick, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.autoPause, this.quitConfirm].join('|');
     if (key !== this.key) {
       this.key = key;
       const showOverlay = s.phase === 'lost' || this.quitConfirm;
@@ -203,8 +223,18 @@ export class UI {
   private menuHtml(s: Sim, sel: ReturnType<Sim['towerAt']>) {
     if (!sel) {
       const P = this.pending, pd = P ? s.d.towers[P] : null, pc = P ? s.buildCost(P) : 0;
+      let dirs = '';
+      if (P && pd?.kind === 'barracks' && this.selected != null) {
+        const [sx, sy] = s.map.slots[this.selected];
+        const opts = s.rallyOptionsAt(sx, sy, P);
+        if (this.isMultiLane(s, sx, sy, P, pd.levels[0].range, opts)) {
+          const active = this.pendingRally != null && opts.includes(this.pendingRally) ? this.pendingRally : opts[0];
+          const labels = this.dirLabels(this.selected, opts);
+          dirs = `<div class="rally-dirs">${opts.map((d, i) => `<button class="rdir${d === active ? ' on' : ''}" data-a="pickRally" data-v="${d}">${labels[i]}</button>`).join('')}</div>`;
+        }
+      }
       const info = pd
-        ? `<p class="info"><b>${esc(pd.name)}</b>${esc(pd.desc)}<span>${esc(this.statLine(pd.kind, pd.levels[0]))}</span><em>${s.coins >= pc ? `再點一次蓋下去・${icon('drop', 13)} ${pc}` : `還差 ${icon('drop', 13)} ${pc - s.coins}`}</em></p>`
+        ? `<p class="info"><b>${esc(pd.name)}</b>${esc(pd.desc)}<span>${esc(this.statLine(pd.kind, pd.levels[0]))}</span>${dirs}<em>${s.coins >= pc ? `再點一次蓋下去・${icon('drop', 13)} ${pc}` : `還差 ${icon('drop', 13)} ${pc - s.coins}`}</em></p>`
         : `<p class="info"><b>選一座塔</b>點一下看功能和射程，再點一次蓋下去。</p>`;
       return `<p class="hd">在這裡蓋塔</p><div class="row">${s.loadout.map((t, i) => {
         const c = s.buildCost(t);
@@ -225,27 +255,69 @@ export class UI {
     const ups = c != null
       ? `<button class="up" data-a="up" ${s.coins < c ? 'disabled' : ''}><b>升 Lv${sel.level + 2}</b><small>${icon('drop', 12)}${c}</small></button>`
       : `<button class="up" disabled><b>滿級</b><small>Lv3</small></button>`;
-    const rallyBtn = d.kind === 'barracks' ? `<button class="rally-btn" data-a="rally">移動集合點</button>` : '';
+    let rallyBtn = d.kind === 'barracks' ? `<button class="rally-btn" data-a="rally">移動集合點</button>` : '';
+    if (d.kind === 'barracks' && this.rallyPick && this.selected != null) {
+      const opts = s.rallyOptions(sel.id);
+      if (this.isMultiLane(s, sel.x, sel.y, sel.type, st.range, opts)) {
+        const activeIdx = opts.reduce((b, q, i) => (Math.abs(q - sel.rallyDist) < Math.abs(opts[b] - sel.rallyDist) ? i : b), 0);
+        const labels = this.dirLabels(this.selected, opts);
+        rallyBtn = `<div class="rally-dirs">${opts.map((q, i) => `<button class="rdir${i === activeIdx ? ' on' : ''}" data-a="setRally" data-v="${q}">${labels[i]}</button>`).join('')}</div>`;
+      }
+    }
     return `<p class="ti">${towerIcon(sel.type, 22)}<b>${esc(d.name)}</b> Lv${sel.level + 1}${esc(brName)}<span>${esc(this.statLine(d.kind, st))}</span><span>${esc(sel.branch >= 0 ? d.branches[sel.branch].desc : d.desc)}</span></p>
       <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>${icon('drop', 12)}${s.sellValue(sel)}</small></button></div>${rallyBtn}`;
+  }
+
+  private isMultiLane(s: Sim, x: number, y: number, type: TowerType, range: number, opts: number[]) {
+    if (opts.length < 2) return false;
+    const r = range * (s.d.towers[type]?.rallyRange ?? 1);
+    const sorted = [...opts].sort((a, b) => a - b);
+    for (let i = 1; i < sorted.length; i++) {
+      for (let d = sorted[i - 1]; d <= sorted[i]; d += 8) {
+        const p = s.posAt(d);
+        if (Math.hypot(p.x - x, p.y - y) > r) return true;
+      }
+    }
+    return false;
+  }
+
+  private dirLabels(slot: number, opts: number[]) {
+    const [tx, ty] = this.slotScreen(slot);
+    const DIRS = ['右方', '右下方', '下方', '左下方', '左方', '左上方', '上方', '右上方'];
+    const seen = new Map<string, number>();
+    return opts.map(d => {
+      const [dx, dy] = this.distScreen(d);
+      const idx = ((Math.round(Math.atan2(dy - ty, dx - tx) / (Math.PI / 4)) % 8) + 8) % 8;
+      const base = `${DIRS[idx]}走道`;
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      return n > 1 ? `${base}${n}` : base;
+    });
   }
 
   /** 更新路上集合點候選圓圈與怪前進方向小箭頭（位置每幀投影） */
   updateRally(toScreenDist: (dist: number) => number[]) {
     const s = this.sim();
     const t = this.rallyTowerId != null ? s.towers.find(q => q.id === this.rallyTowerId) : null;
-    if (!t) {
+    const selTower = this.selected != null ? s.towerAt(this.selected) : null;
+    const preSlot = !t && this.selected != null && !selTower && this.pending && s.d.towers[this.pending]?.kind === 'barracks' ? this.selected : null;
+    if (!t && preSlot == null) {
       if (this.rallyKey) { this.rallyEl.innerHTML = ''; this.rallyKey = ''; }
       return;
     }
-    const opts = s.rallyOptions(t.id);
-    const activeIdx = opts.reduce((best, d, i) => (Math.abs(d - t.rallyDist) < Math.abs(opts[best] - t.rallyDist) ? i : best), 0);
-    const active = opts.length && Math.abs(opts[activeIdx] - t.rallyDist) <= 20 ? activeIdx : -1;
-    const rk = `${t.id}:${active}:${opts.join(',')}`;
+    const opts = t ? s.rallyOptions(t.id) : (() => {
+      const [sx, sy] = s.map.slots[preSlot!];
+      return s.rallyOptionsAt(sx, sy, this.pending!);
+    })();
+    const curDist = t ? t.rallyDist : (this.pendingRally ?? opts[0] ?? 0);
+    const action = t ? 'setRally' : 'pickRally';
+    const activeIdx = opts.reduce((best, d, i) => (Math.abs(d - curDist) < Math.abs(opts[best] - curDist) ? i : best), 0);
+    const active = opts.length && Math.abs(opts[activeIdx] - curDist) <= 20 ? activeIdx : -1;
+    const rk = `${t ? t.id : `pre${preSlot}`}:${action}:${active}:${opts.join(',')}`;
     if (rk !== this.rallyKey) {
       this.rallyKey = rk;
       this.rallyEl.innerHTML = opts.map((d, i) =>
-        `<button class="rally-dot${i === active ? ' on' : ''}" data-a="setRally" data-v="${d}" aria-label="設定集合點"><svg viewBox="0 0 44 44" width="44" height="44" fill="none" stroke="#ff9f0a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="22" r="9"/><g class="arr"><path d="M33 18.5 L39 22 L33 25.5"/></g></svg></button>`,
+        `<button class="rally-dot${i === active ? ' on' : ''}" data-a="${action}" data-v="${d}" aria-label="設定集合點"><svg viewBox="0 0 44 44" width="44" height="44" fill="none" stroke="#ff9f0a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="22" r="9"/><g class="arr"><path d="M33 18.5 L39 22 L33 25.5"/></g></svg></button>`,
       ).join('');
     }
     const btns = this.rallyEl.children;
