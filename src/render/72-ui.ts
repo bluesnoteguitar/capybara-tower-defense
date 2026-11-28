@@ -45,12 +45,10 @@ export class UI {
   quitConfirm = false;
   private key = '';
   private hudKey = '';
-  private rallyKey = '';
   private hud = $('hud');
   private menu = $('menu');
   private dock = $('dock');
   private overlay = $('overlay');
-  private rallyEl = $('rally');
   private floats = $('floats');
   private bannerEl = $('banner');
   private hint = $('hint');
@@ -69,7 +67,7 @@ export class UI {
       e.stopPropagation();
       this.act(b.dataset.a!, b.dataset.v ?? '');
     };
-    for (const el of [this.hud, this.menu, this.dock, this.overlay, this.rallyEl]) el.addEventListener('click', click);
+    for (const el of [this.hud, this.menu, this.dock, this.overlay]) el.addEventListener('click', click);
   }
 
   private closeMenu() {
@@ -295,36 +293,18 @@ export class UI {
     });
   }
 
-  /** 更新路上集合點候選圓圈（位置每幀投影） */
-  updateRally(toScreenDist: (dist: number) => number[]) {
+  /** 點擊畫面上走道射程大圈時：已選中者確認（建塔或改點），另一條則切換 */
+  tapRally(dist: number, isActive: boolean) {
     const s = this.sim();
-    const t = this.rallyTowerId != null ? s.towers.find(q => q.id === this.rallyTowerId) : null;
-    const selTower = this.selected != null ? s.towerAt(this.selected) : null;
-    const preSlot = !t && this.selected != null && !selTower && this.pending && s.d.towers[this.pending]?.kind === 'barracks' ? this.selected : null;
-    if (!t && preSlot == null) {
-      if (this.rallyKey) { this.rallyEl.innerHTML = ''; this.rallyKey = ''; }
+    if (this.rallyTowerId != null) {
+      s.setRally(this.rallyTowerId, dist);
+      if (isActive) this.closeMenu();
+      this.key = ''; this.hudKey = '';
       return;
     }
-    const opts = t ? s.rallyOptions(t.id) : (() => {
-      const [sx, sy] = s.map.slots[preSlot!];
-      return s.rallyOptionsAt(sx, sy, this.pending!);
-    })();
-    const curDist = t ? t.rallyDist : (this.pendingRally ?? opts[0] ?? 0);
-    const action = t ? 'setRally' : 'pickRally';
-    const activeIdx = opts.reduce((best, d, i) => (Math.abs(d - curDist) < Math.abs(opts[best] - curDist) ? i : best), 0);
-    const active = opts.length && Math.abs(opts[activeIdx] - curDist) <= 20 ? activeIdx : -1;
-    const rk = `${t ? t.id : `pre${preSlot}`}:${action}:${active}:${opts.join(',')}`;
-    if (rk !== this.rallyKey) {
-      this.rallyKey = rk;
-      this.rallyEl.innerHTML = opts.map((d, i) =>
-        `<button class="rally-dot${i === active ? ' on' : ''}" data-a="${action}" data-v="${d}" aria-label="設定集合點"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#ff9f0a" stroke-width="2.5"><circle cx="12" cy="12" r="9"/></svg></button>`,
-      ).join('');
-    }
-    const btns = this.rallyEl.children;
-    for (let i = 0; i < opts.length && i < btns.length; i++) {
-      const [sx, sy] = toScreenDist(opts[i]);
-      const el = btns[i] as HTMLElement;
-      el.style.left = `${sx}px`; el.style.top = `${sy}px`;
+    if (this.selected != null && this.pending && s.d.towers[this.pending]?.kind === 'barracks') {
+      if (isActive) this.act('build', this.pending);
+      else { this.pendingRally = dist; this.key = ''; }
     }
   }
 
