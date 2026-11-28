@@ -208,11 +208,16 @@
 **白名單：** `src/logic/sim.ts`、`src/logic/sim.test.ts`、`src/render/72-ui.ts`、`src/render/61-actors.ts`、`src/render/90-main.ts`、`index.html`、`docs/M2-plan.md`
 - `sim.ts` 新增 `rallyOptionsAt(x, y, type)`、`rallyOptions(towerId)` 與 `setRally(towerId, dist)`；建塔前選單與移動集合點皆以螢幕方向顯示文字選項，點擊白色走道大圈即可切換走道或確認建塔／改點。
 
-### A17 怪物圖鑑：每隻怪物的介紹、樣貌與數值　分支 `antigravity/bestiary-detail`
+### A17 怪物圖鑑：每隻怪物的介紹、樣貌與數值　分支 `antigravity/bestiary-detail`（✅ 已合併）
 **白名單：** `data/enemies.json`（只加 `lore`）、`src/render/73-loadout.ts`、`src/render/74-portrait.ts`（新）、`src/render/75-dev.ts`、`src/render/90-main.ts`（只呼叫）、`index.html`、`docs/M2-plan.md`
 - `data/enemies.json`：18 隻怪物（13 小怪＋5 Boss）補齊繁體中文 `lore`（60–100 字，Boss 含地圖名稱）。
 - `74-portrait.ts`：離屏 `WebGLRenderer` 拍 `50-rig.ts` 3/4 側面頭像（列表 96px、介紹頁 240px 8 角度輪播、未遇到為純黑剪影），快取並立即 `dispose`。
 - `73-loadout.ts`：圖鑑 3 欄格子＋Boss 分區；點入顯示去背介紹頁（返回按鈕、動態讀 data 數值與特殊能力、出現地點）；製作人面板新增「圖鑑全開」開關（不寫進存檔）。
+
+### A17b 圖鑑大頭像改為即時 3D 絲滑旋轉　分支 `antigravity/bestiary-smooth-turn`
+**白名單：** `src/render/74-portrait.ts`、`src/render/73-loadout.ts`、`index.html`、`docs/M2-plan.md`
+- 介紹頁 240×240 頭像改為 `<canvas>`＋常駐 `WebGLRenderer`（`dpr ≤ 2`），`rAF` 以 `0.6 rad/s` 絲滑旋轉與極輕微浮動，支援左右拖曳慣性與放開 1.5 秒後平滑回自動旋轉。
+- 離開介紹頁／分頁／關卡開戰時停 `rAF` 並釋放變種幾何與材質；支援 `document.hidden` 與 `prefers-reduced-motion`；移除 `getTurntable` 與 `turnTimer`。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

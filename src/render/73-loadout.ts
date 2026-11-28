@@ -4,7 +4,7 @@ import { LOADOUT_SIZE } from '../logic/sim';
 import { Meta, unlockProgress, collected } from '../logic/meta';
 import { towerIcon } from './72-ui';
 import { icon } from './71-icons';
-import { getPortrait, getTurntable } from './74-portrait';
+import { getPortrait, PortraitStage } from './74-portrait';
 
 const esc = (t: unknown) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 // 移動速度門檻：< 50 慢、50–80 普通、> 80 快
@@ -33,7 +33,7 @@ export class LoadoutScreen {
   private pick: TowerType[] = [];
   private tab: 'towers' | 'book' = 'towers';
   private detailId: string | null = null;
-  private turnTimer: number | null = null;
+  private portrait = new PortraitStage();
   private meta!: Meta;
   private onStart: (l: TowerType[]) => void = () => {};
   /** 製作人模式：全部塔都能選（不影響圖鑑） */
@@ -74,7 +74,8 @@ export class LoadoutScreen {
 #loadout .back{min-height:44px;padding:0 var(--s2) 0 0;border:0;background:transparent;color:var(--tint);text-shadow:var(--tint-glow);font-size:16px;font-weight:600;display:inline-flex;flex-direction:row;align-items:center;gap:4px}
 #loadout .back .svg-ico{filter:var(--tint-drop)}
 #loadout .det{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--s2);padding-bottom:var(--s5)}
-#loadout .det-img{width:240px;height:240px;object-fit:contain;display:block;filter:var(--icon-shadow)}
+#loadout .det-canvas{width:240px;height:240px;display:block;touch-action:none;cursor:grab;filter:var(--icon-shadow)}
+#loadout .det-canvas:active{cursor:grabbing}
 #loadout .det-name{margin:0;font-size:24px;font-weight:700;color:var(--label-1);display:inline-flex;align-items:center;gap:6px}
 #loadout .det-name.boss{color:var(--tint);text-shadow:var(--tint-glow)}
 #loadout .det-loc{margin:0;font-size:13px;color:var(--tint);font-weight:600}
@@ -91,7 +92,6 @@ export class LoadoutScreen {
   }
 
   private unlocked(t: TowerType) { return this.unlockAll || unlockProgress(this.meta, this.data, t).done; }
-  private stopTurn() { if (this.turnTimer != null) { clearInterval(this.turnTimer); this.turnTimer = null; } }
 
   show(meta: Meta, last: TowerType[], onStart: (l: TowerType[]) => void) {
     this.meta = meta; this.onStart = onStart;
@@ -112,13 +112,13 @@ export class LoadoutScreen {
       if (this.pick.includes(v)) this.pick = this.pick.filter(t => t !== v);
       else if (this.pick.length < LOADOUT_SIZE) this.pick.push(v);
     } else if (a === 'start' && this.pick.length === LOADOUT_SIZE) {
-      this.stopTurn(); this.el.hidden = true; this.onStart([...this.pick]); return;
+      this.portrait.dispose(); this.el.hidden = true; this.onStart([...this.pick]); return;
     }
     this.render();
   }
 
   private render() {
-    this.stopTurn();
+    this.portrait.stop();
     const D = this.data, types = Object.keys(D.towers) as TowerType[];
     const tabs = `<div class="tabs"><button data-a="tab" data-v="towers" class="${this.tab === 'towers' ? 'on' : ''}">${icon('tower', 16)} 出戰塔</button><button data-a="tab" data-v="book" class="${this.tab === 'book' ? 'on' : ''}">${icon('book', 16)} 怪物圖鑑</button></div>`;
     if (this.tab === 'towers') {
@@ -139,10 +139,9 @@ export class LoadoutScreen {
     if (this.detailId && D.enemies[this.detailId]) {
       const id = this.detailId, d = D.enemies[id], b = m.bestiary[id];
       const known = this.bookAll || !!(b && (b.seen || b.cleaned));
-      const frames = getTurntable(id, !known);
       if (!known) {
         this.el.innerHTML = `<button class="back" data-a="back">${BACK_SVG} 返回</button>
-          <div class="det"><img class="det-img" src="${frames[0]}" width="240" height="240" alt="未知怪物">
+          <div class="det"><div class="det-slot"></div>
           <h2 class="det-name${d.boss ? ' boss' : ''}">？？？</h2>
           <p class="det-lore">？？？</p>
           <div class="det-stats"><div><b>體力</b><span>？？？</span></div><div><b>速度</b><span>？？？</span></div><div><b>撞樹扣橘子</b><span>？？？</span></div><div><b>硬皮</b><span>？？？</span></div><div><b>近戰攻擊</b><span>？？？</span></div><div><b>洗淨獎勵</b><span>？？？</span></div></div></div>`;
@@ -153,7 +152,7 @@ export class LoadoutScreen {
         const atkText = d.atk > 0 ? `${d.atk}／每 ${d.atkT} 秒` : '無';
         const abs = abilities(D, d);
         this.el.innerHTML = `<button class="back" data-a="back">${BACK_SVG} 返回</button>
-          <div class="det"><img class="det-img" src="${frames[0]}" width="240" height="240" alt="${esc(d.name)}">
+          <div class="det"><div class="det-slot"></div>
           <h2 class="det-name${d.boss ? ' boss' : ''}">${d.boss ? icon('crown', 20) : ''}${esc(d.name)}</h2>
           <p class="det-loc">${loc}・遇到 ${b?.seen ?? 0} 次・洗淨 ${b?.cleaned ?? 0} 隻</p>
           <p class="det-lore">${esc(d.lore ?? d.tip ?? '')}</p>
@@ -168,11 +167,8 @@ export class LoadoutScreen {
           ${abs.length ? `<div class="det-ab"><b>特殊能力</b>${abs.map(x => `<div>・${esc(x)}</div>`).join('')}</div>` : ''}
           <p class="det-note">數值為第 1 張地圖基礎值，之後的地圖會更強</p></div>`;
       }
-      const img = this.el.querySelector('.det-img') as HTMLImageElement | null;
-      let idx = 0;
-      if (img && frames.length > 1) {
-        this.turnTimer = window.setInterval(() => { idx = (idx + 1) % frames.length; img.src = frames[idx]; }, 160);
-      }
+      this.el.querySelector('.det-slot')!.appendChild(this.portrait.canvas);
+      this.portrait.show(id, !known);
       return;
     }
 
