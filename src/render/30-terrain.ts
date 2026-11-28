@@ -20,28 +20,29 @@ export interface Biome {
   /** 小花（比例、兩種顏色）、灌木（數量比例、兩種顏色） */ flowers: number; flowerA: RGB; flowerB: RGB; bushes: number; bushA: RGB; bushB: RGB;
   /** 水窪數量與顏色；glow＝自發光（熔岩） */ puddles: number; pool: RGB; poolL: RGB; poolGlow: boolean;
   /** 火盆數量 */ braziers: number;
+  /** 白天（早晨／正午）：暗角與冷暖色偏減弱、火光變淡 */ day: boolean;
   weather: string[];
 }
 const H = hex;
 export const BIOMES: Biome[] = [
-  { key: 'ash', name: '灰燼山道', sky: 0x1a1d29, skyGloom: 0x23252c, hemi: [0x6d83bd, 0x3a342e, 1.25], moon: [0xa9c0f6, 1.45], fire: 1.15, expo: 1.08,
+  { key: 'ash', name: '灰燼山道', sky: 0x1a1d29, skyGloom: 0x23252c, hemi: [0x6d83bd, 0x3a342e, 1.25], moon: [0xa9c0f6, 1.45], fire: 1.15, expo: 1.08, day: false,
     grass: H(0x6f6a5e), grassD: H(0x4c4a44), grassL: H(0x8a8473), dirt: H(0x5b5048), wall: H(0x4a3f38), rock: H(0x3c3f4c), stone: H(0x8f8474),
     flowers: 0.12, flowerA: H(0xff7a3a), flowerB: H(0xb7a98f), bushes: 0.45, bushA: H(0x3d3a34), bushB: H(0x55504a),
     puddles: 6, pool: H(0x2b2a2e), poolL: H(0x3a3a40), poolGlow: false, braziers: 4, weather: ['ashfall', 'embers', 'ashfall'] },
-  { key: 'frost', name: '霜落雪原', sky: 0x1b2638, skyGloom: 0x2c3646, hemi: [0x86a8e0, 0x4a5466, 1.05], moon: [0xc6dcff, 1.35], fire: 1.0, expo: 0.95,
+  { key: 'frost', name: '霜落雪原', sky: 0xbcd4ea, skyGloom: 0x9aa8b8, hemi: [0xdbe9ff, 0x8a96a8, 1.35], moon: [0xffe8cc, 2.3], fire: 0.3, expo: 0.88, day: true, // 早晨：低角度暖陽照在雪上
     grass: H(0xc9d4e0), grassD: H(0x9aa8ba), grassL: H(0xe4ecf4), dirt: H(0x7a808c), wall: H(0x5d6678), rock: H(0x454e60), stone: H(0x9aa7b8),
     flowers: 0.05, flowerA: H(0xbfe3ff), flowerB: H(0xffffff), bushes: 0.6, bushA: H(0x2c4a46), bushB: H(0x3d5e58),
     puddles: 9, pool: H(0x7fa7c8), poolL: H(0xb8d6ee), poolGlow: false, braziers: 4, weather: ['snow', 'snow', 'blizzard'] },
-  { key: 'fen', name: '沼澤', sky: 0x101c17, skyGloom: 0x1a2420, hemi: [0x5fa492, 0x2f3a2a, 1.4], moon: [0xb6f0d0, 1.5], fire: 1.1, expo: 1.18,
-    grass: H(0x4e6a36), grassD: H(0x3a5030), grassL: H(0x6a8444), dirt: H(0x4a4430), wall: H(0x33301f), rock: H(0x2c3226), stone: H(0x5c6858),
+  { key: 'fen', name: '沼澤', sky: 0xb4ccb8, skyGloom: 0x8a9a8c, hemi: [0xe4f2dc, 0x4a5a3a, 1.45], moon: [0xfff0d0, 2.2], fire: 0.3, expo: 0.95, day: true, // 晨霧：柔和的早晨陽光
+    grass: H(0x5f7a42), grassD: H(0x4a6236), grassL: H(0x7c9450), dirt: H(0x4a4430), wall: H(0x33301f), rock: H(0x2c3226), stone: H(0x5c6858),
     flowers: 0.25, flowerA: H(0xc8f07a), flowerB: H(0x9a7ad0), bushes: 0.9, bushA: H(0x2a4620), bushB: H(0x3c5a2a),
     puddles: 18, pool: H(0x1f3322), poolL: H(0x34502e), poolGlow: false, braziers: 3, weather: ['fog', 'fireflies', 'drizzle'] },
-  { key: 'lava', name: '熔岩傷痕', sky: 0x1c0d0a, skyGloom: 0x241412, hemi: [0x9a7068, 0x3a2018, 1.2], moon: [0xffc0a0, 1.25], fire: 1.3, expo: 1.15,
+  { key: 'lava', name: '熔岩傷痕', sky: 0x1c0d0a, skyGloom: 0x241412, hemi: [0x9a7068, 0x3a2018, 1.2], moon: [0xffc0a0, 1.25], fire: 1.3, expo: 1.15, day: false,
     grass: H(0x524440), grassD: H(0x3a302c), grassL: H(0x6a5850), dirt: H(0x4a3028), wall: H(0x2c1e1a), rock: H(0x221816), stone: H(0x5a4a44),
     flowers: 0.1, flowerA: H(0xff5a1e), flowerB: H(0xffb03a), bushes: 0.2, bushA: H(0x2a2220), bushB: H(0x3a2a24),
     puddles: 14, pool: H(0xff5a14), poolL: H(0xffc040), poolGlow: true, braziers: 3, weather: ['lavaburst', 'embers', 'ashrain'] },
-  { key: 'dusk', name: '黃昏沙漠', sky: 0x2a1a2e, skyGloom: 0x3a2a30, hemi: [0x9a80b0, 0x5a3a28, 0.95], moon: [0xffa868, 1.25], fire: 0.9, expo: 0.95,
-    grass: H(0xc0a07a), grassD: H(0x9a7c5a), grassL: H(0xd8bc94), dirt: H(0x8e6a4c), wall: H(0x8a5a38), rock: H(0x6a4430), stone: H(0xc49a6e),
+  { key: 'dusk', name: '黃昏沙漠', sky: 0xa9d2ee, skyGloom: 0xc4b294, hemi: [0xd8ecff, 0x9a7a54, 1.4], moon: [0xfff4e0, 2.7], fire: 0.25, expo: 0.85, day: true, // 正午烈日
+    grass: H(0xd6b886), grassD: H(0xb8966a), grassL: H(0xe8d0a4), dirt: H(0xa8825a), wall: H(0x8a5a38), rock: H(0x6a4430), stone: H(0xc49a6e),
     flowers: 0.08, flowerA: H(0xff6a8a), flowerB: H(0xffe0a0), bushes: 0.35, bushA: H(0x6a7a3a), bushB: H(0x88904a),
     puddles: 2, pool: H(0x3a7a8a), poolL: H(0x70b0b8), poolGlow: false, braziers: 3, weather: ['dust', 'dust', 'sandstorm'] },
 ];

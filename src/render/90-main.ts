@@ -83,6 +83,12 @@ export function startGame() {
     hemi.color.setHex(B.hemi[0]); hemi.groundColor.setHex(B.hemi[1]); baseLight.hemi = B.hemi[2];
     sun.color.setHex(B.moon[0]); baseLight.sun = B.moon[1];
     post.mat.uniforms.uExpo.value = B.expo;
+    // 白天：暗角變淺、冷暖色偏與顆粒減弱；夜戰維持火光下的氛圍
+    const U = post.mat.uniforms;
+    U.uGrade.value.set(B.day ? 1.08 : 1.05, B.day ? 1.04 : 1.08, B.day ? 0.42 : 0.72);
+    U.uShadow.value.set(B.day ? 0.0 : -0.01, B.day ? 0.004 : 0.0, B.day ? 0.012 : 0.035);
+    U.uHigh.value.set(B.day ? 0.02 : 0.05, B.day ? 0.012 : 0.02, B.day ? -0.01 : -0.03);
+    U.uGrain.value.x = B.day ? 0.035 : 0.055;
     fires.forEach((f, i) => { const p = terrain.fires[i]; f.light.visible = f.glow.visible = !!p; if (p) { f.light.position.copy(p); f.glow.position.copy(p); } });
   };
   applyBiome();
