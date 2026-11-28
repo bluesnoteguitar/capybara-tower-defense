@@ -41,6 +41,10 @@ export const COL = {
   stone: hex(0x9aa0a6), stoneD: hex(0x737a80), flowerP: hex(0xff8fb1), flowerY: hex(0xffe066),
   frog: hex(0x52b788), frogL: hex(0x74c69d), otter: hex(0x4a3b32), angry: hex(0xe05a47),
   drum: hex(0xd94f4f), drumY: hex(0xf4d35e), goggle: hex(0x4cc9f0),
+  frostFur: hex(0x88c8f0), frostIce: hex(0xbae6fd),
+  queenPink: hex(0xf472b6), queenSilk: hex(0xfbcfe8),
+  magmaRock: hex(0x2d2424), magmaGlow: hex(0xff5722),
+  pharaohGold: hex(0xfbbf24), pharaohBlue: hex(0x1d4ed8),
 };
 
 /** 世界座標的平滑值雜訊（0–1）：相鄰地塊取同一個位置會得到同一個值，所以接縫看不出來 */

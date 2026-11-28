@@ -15,6 +15,9 @@ export type SoundName =
   | 'coin'
   | 'hurt'
   | 'warn'
+  | 'stomp'
+  | 'summon'
+  | 'rush'
   | 'card'
   | 'wave';
 
@@ -333,6 +336,46 @@ const SFX: Record<SoundName, (dest: AudioNode, t: number) => void> = {
       sw(o.frequency, ti, 290, 440, 0.11);
       ad(g.gain, ti, 0.26, 0.01, 0.11);
     }
+  },
+
+  // Boss 跺地：重低音震地＋碎冰悶響
+  stomp(dest, t) {
+    const g = gn(dest);
+    const o = osc('sine', 85, t, 0.45, g);
+    sw(o.frequency, t, 88, 28, 0.38);
+    ad(g.gain, t, 0.7, 0.004, 0.4);
+    const n = gn(dest);
+    const lp = flt(n, 'lowpass', 750);
+    noi(t, 0.35, lp, bufPink);
+    sw(lp.frequency, t, 950, 160, 0.3);
+    ad(n.gain, t, 0.42, 0.004, 0.32);
+  },
+
+  // Boss 召喚：沉穩號角雙音
+  summon(dest, t) {
+    const notes = [220, 329.63];
+    notes.forEach((f, i) => {
+      const ti = t + i * 0.14;
+      const dur = i === 0 ? 0.18 : 0.42;
+      const g = gn(dest);
+      const lp = flt(g, 'lowpass', 1200, 1.1);
+      const o = osc('sawtooth', f, ti, dur, lp);
+      sw(o.frequency, ti, f * 0.96, f, 0.08);
+      ad(g.gain, ti, 0.24, 0.025, dur - 0.04);
+    });
+  },
+
+  // Boss 狂奔：低沉獸吼
+  rush(dest, t) {
+    const g = gn(dest);
+    const lp = flt(g, 'lowpass', 480, 1.5);
+    const o = osc('sawtooth', 78, t, 0.42, lp);
+    sw(o.frequency, t, 84, 52, 0.38);
+    ad(g.gain, t, 0.38, 0.03, 0.36);
+    const n = gn(dest);
+    const bp = flt(n, 'bandpass', 260, 2.2);
+    noi(t, 0.38, bp, bufPink);
+    ad(n.gain, t, 0.28, 0.03, 0.32);
   },
 
   // 選卡：溫暖上揚和弦琶音

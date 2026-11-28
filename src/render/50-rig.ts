@@ -69,6 +69,8 @@ export class Capy {
   variant = 'clean';
   private bodyScale: [number, number, number] = [1, 1, 1];
   private baseTint: RGB = [1, 1, 1];
+  private dirtTint: RGB = [0.5, 0.42, 0.35];
+  private magmaMat: THREE.MeshStandardMaterial | null = null;
   private accTorso = new THREE.Group();
   private accHead = new THREE.Group();
   private wingL: THREE.Object3D | null = null;
@@ -133,7 +135,9 @@ export class Capy {
       for (const c of [...grp.children]) { grp.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); }
     }
     this.wingL = null; this.wingR = null;
+    this.magmaMat?.dispose(); this.magmaMat = null;
     this.baseTint = [1, 1, 1];
+    this.dirtTint = [0.5, 0.42, 0.35];
     this.bodyScale = [1, 1, 1];
     this.torso.scale.set(1, 1, 1);
     this.head.scale.setScalar(1.12);
@@ -199,13 +203,92 @@ export class Capy {
         s.cyl(0.21, 0.21, 0.03, 0, 0.3, 0.12, COL.woodD, { n: 9 });
         s.cyl(0.17, 0.17, 0.02, 0, 0.46, 0.12, COL.waterL, { n: 9 });
       });
+    } else if (type === 'frostking') {
+      this.baseTint = mixC([1, 1, 1], COL.frostFur, 0.9);
+      this.dirtTint = [0.52, 0.72, 0.9];
+      addPart(this.accTorso, s => {
+        // 背上厚實積雪與冰肩刺
+        s.sph(1, 0, 0.82, -0.04, COL.white, { s: [0.42, 0.16, 0.48], w: 8, h: 5 });
+        s.sph(1, 0, 0.88, -0.18, COL.frostIce, { s: [0.28, 0.12, 0.28], w: 7, h: 4 });
+        for (const x of [-0.36, 0.36]) s.cone(0.08, 0.28, x, 0.86, 0.08, COL.frostIce, { n: 5, r: [0.1, 0, x < 0 ? 0.35 : -0.35] });
+      });
+      addPart(this.accHead, s => {
+        // 冰柱王冠
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU;
+          s.cone(0.055, i % 2 ? 0.28 : 0.2, Math.cos(a) * 0.2, 0.42, 0.14 + Math.sin(a) * 0.2, i % 2 ? COL.frostIce : COL.white, { n: 5 });
+        }
+      });
+    } else if (type === 'queen') {
+      this.baseTint = [1.05, 0.94, 0.96];
+      this.dirtTint = [0.65, 0.48, 0.52];
+      addPart(this.accTorso, s => {
+        // 粉紅披肩與絲質滾邊
+        s.box(0.92, 0.12, 0.82, 0, 0.76, -0.06, COL.queenPink, { jit: 0.04 });
+        s.box(0.98, 0.08, 0.16, 0, 0.72, -0.46, COL.queenSilk, { jit: 0.03 });
+        // 背上一窩小卡皮
+        for (const [px, py, pz] of [[-0.18, 0.92, -0.18], [0.18, 0.92, -0.14], [0, 0.96, 0.14]]) {
+          s.sph(0.14, px, py, pz, COL.furL, { w: 6, h: 4 });
+          s.box(0.13, 0.1, 0.13, px, py + 0.11, pz + 0.08, COL.fur, { jit: 0.02 });
+          for (const ex of [-0.04, 0.04]) s.sph(0.02, px + ex, py + 0.13, pz + 0.14, COL.eye, { w: 4, h: 3 });
+        }
+      });
+    } else if (type === 'magma') {
+      this.baseTint = [0.34, 0.26, 0.26];
+      this.dirtTint = [0.18, 0.14, 0.14];
+      addPart(this.accTorso, s => {
+        // 深色火山岩外殼板塊
+        for (const [px, py, pz] of [[0, 0.84, -0.12], [-0.36, 0.64, 0.04], [0.36, 0.64, 0.04], [0, 0.68, -0.48]]) {
+          s.box(0.32, 0.2, 0.34, px, py, pz, COL.magmaRock, { jit: 0.08 });
+        }
+      });
+      addPart(this.accHead, s => {
+        s.box(0.42, 0.12, 0.36, 0, 0.31, 0.14, COL.magmaRock, { jit: 0.06 });
+      });
+      // 發光熔岩裂縫（隨血量減少變亮）
+      const gs = new Soup();
+      gs.box(0.08, 0.05, 0.72, 0, 0.87, -0.05, COL.magmaGlow);
+      gs.box(0.62, 0.05, 0.07, 0, 0.86, -0.08, COL.magmaGlow);
+      gs.box(0.06, 0.24, 0.06, -0.44, 0.6, 0.08, COL.magmaGlow);
+      gs.box(0.06, 0.24, 0.06, 0.44, 0.6, 0.08, COL.magmaGlow);
+      this.magmaMat = new THREE.MeshStandardMaterial({
+        color: 0xff6d00, emissive: new THREE.Color(0xff4500), emissiveIntensity: 0.9, roughness: 0.35,
+      });
+      const gm = new THREE.Mesh(gs.build(), this.magmaMat);
+      this.accTorso.add(gm);
+    } else if (type === 'pharaoh') {
+      this.baseTint = [1.05, 0.96, 0.82];
+      this.dirtTint = [0.62, 0.5, 0.32];
+      addPart(this.accHead, s => {
+        // 金藍條紋法老頭巾（頭頂與兩側垂布）
+        for (let i = 0; i < 4; i++) {
+          s.box(0.54, 0.09, 0.11, 0, 0.33, 0.26 - i * 0.11, i % 2 ? COL.pharaohBlue : COL.pharaohGold);
+        }
+        for (const x of [-0.28, 0.28]) {
+          s.box(0.11, 0.46, 0.26, x, 0.12, 0.12, COL.pharaohBlue, { r: [0, 0, x < 0 ? 0.16 : -0.16] });
+          s.box(0.12, 0.08, 0.27, x * 1.04, 0.02, 0.12, COL.pharaohGold);
+        }
+      });
+      addPart(this.accTorso, s => {
+        // 金色法老權杖
+        s.cyl(0.035, 0.035, 1.15, 0.56, 0.72, 0.24, COL.pharaohGold, { n: 7 });
+        s.box(0.18, 0.07, 0.07, 0.56, 1.32, 0.28, COL.pharaohGold);
+        s.box(0.07, 0.16, 0.07, 0.56, 1.24, 0.36, COL.pharaohGold);
+        s.sph(0.07, 0.56, 1.32, 0.24, COL.goggle, { w: 6, h: 5 });
+      });
     }
     this.setDirt(this.dirt);
   }
 
+  setMagmaHeat(heat: number) {
+    if (!this.magmaMat) return;
+    const h = Math.max(0, Math.min(1, heat));
+    this.magmaMat.emissiveIntensity = 0.7 + h * 2.4;
+  }
+
   setDirt(d: number) {
     this.dirt = Math.max(0, Math.min(1, d));
-    const tint: RGB = mixC(this.baseTint, [0.5, 0.42, 0.35], this.dirt * 0.8);
+    const tint: RGB = mixC(this.baseTint, this.dirtTint, this.dirt * 0.8);
     this.mat.color.setRGB(tint[0], tint[1], tint[2]);
     for (const b of this.mud) b.m.visible = this.dirt > b.th + 0.02;
     this.orange.visible = this.showOrange && this.dirt < 0.02;
