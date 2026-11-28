@@ -1,5 +1,5 @@
 // 平衡測試用的機器人玩家
-import { Sim, mulberry32, TOWER_TYPES } from './sim';
+import { Sim, mulberry32 } from './sim';
 import { CommanderState, commanderAct, createCommanderState } from './commander';
 
 
@@ -10,7 +10,7 @@ export function noviceAct(sim: Sim, rnd: () => number) {
     const empty = sim.map.slots.map((_: any, i: number) => i).filter((i: number) => !sim.towerAt(i));
     const wantBuild = empty.length > 0 && (sim.towers.length < 4 || rnd() < 0.55);
     if (wantBuild) {
-      const type = TOWER_TYPES[Math.floor(rnd() * TOWER_TYPES.length)];
+      const type = sim.loadout[Math.floor(rnd() * sim.loadout.length)];
       if (!sim.build(empty[Math.floor(rnd() * empty.length)], type)) break;
     } else {
       const ups = sim.towers.filter(t => sim.upgradeCost(t) != null);

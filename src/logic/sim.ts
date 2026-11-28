@@ -14,6 +14,9 @@ export { mulberry32 };
 export type TowerType = keyof typeof towersData;
 export type EnemyType = keyof typeof enemiesData;
 export const TOWER_TYPES = Object.keys(towersData) as TowerType[];
+/** 一局最多帶幾種塔（Cinderwatch 四塔）；預設帶最前面四種 */
+export const LOADOUT_SIZE = 4;
+export const DEFAULT_LOADOUT = TOWER_TYPES.slice(0, LOADOUT_SIZE);
 /** clear＝守住、crumble＝地圖碎裂、rise＝新地圖組起（Cinderwatch 的關卡轉場） */
 export type Phase = 'build' | 'wave' | 'clear' | 'crumble' | 'rise' | 'lost';
 
@@ -58,6 +61,10 @@ export interface Tower {
   filled: boolean;
   /** 被雪原巨卡皮凍住的剩餘秒數（凍住時不攻擊、不補兵） */
   frozen: number;
+  /** Lv3 選的分支（0／1），還沒到 Lv3 是 -1 */
+  branch: number;
+  /** 附近蒸氣房給的射速加成（每幀重算） */
+  boost: number;
 }
 
 /** 搓澡勇士（Cinderwatch 的守衛步兵）：站上小路擋住卡皮、當場刷洗 */
@@ -104,6 +111,9 @@ export type SimEvent =
   | { t: 'stomp'; id: number; x: number; y: number; r: number; towers: number[] }
   | { t: 'summon'; id: number; x: number; y: number; type: EnemyType }
   | { t: 'bossEnd'; record: BossRecord }
+  | { t: 'pulse'; id: number; x: number; y: number; r: number }
+  | { t: 'beam'; id: number; x0: number; y0: number; x1: number; y1: number }
+  | { t: 'income'; id: number; x: number; y: number; amount: number; heal: number }
   | { t: 'phase'; phase: Phase };
 
 const SOLDIER_SPEED = 90; // px/秒
@@ -151,11 +161,16 @@ export class Sim {
   private bossNow: { id: number; type: EnemyType; t0: number; maxPath: number; maxHp: number } | null = null;
 
   /** carryPress：上一局輸掉時帶過來的壓力值（Cinderwatch：輸了 ×0.85、最低 0.8） */
-  constructor(seed = 1, data: GameData = defaultData, carryPress = 1) {
+  /** 這一局帶出戰的塔（開局後不能換，換地圖也沿用） */
+  readonly loadout: TowerType[];
+
+  constructor(seed = 1, data: GameData = defaultData, carryPress = 1, loadout: TowerType[] = DEFAULT_LOADOUT) {
     this.d = data;
     this.rng = mulberry32(seed);
     this.seed = seed;
     this.press = data.waves.press?.enabled ? carryPress : 1;
+    const lo = [...new Set(loadout)].filter(t => data.towers[t]).slice(0, LOADOUT_SIZE);
+    this.loadout = lo.length ? lo : DEFAULT_LOADOUT;
     this.hp = this.maxHp = data.map.treeHp;
     this.coins = 0;
     this.map = this.makeMap(0);
@@ -257,26 +272,35 @@ export class Sim {
   }
 
   // ---------- 塔 ----------
-  towerStats(t: Tower) { return this.d.towers[t.type].levels[t.level]; }
-  buildCost(type: TowerType): number { return this.d.towers[type].levels[0].cost; }
-  upgradeCost(t: Tower): number | null {
-    const L = this.d.towers[t.type].levels;
-    return t.level + 1 < L.length ? L[t.level + 1].cost : null;
+  /** Lv1、Lv2 讀 levels；Lv3 讀選定的分支 */
+  towerStats(t: Tower): any {
+    const d = this.d.towers[t.type];
+    return t.level >= d.levels.length ? d.branches[Math.max(0, t.branch)] : d.levels[t.level];
   }
+  buildCost(type: TowerType): number { return this.d.towers[type].levels[0].cost; }
+  /** 下一級的費用；Lv2→Lv3 依分支（不給分支時回傳第一個分支的費用）；滿級回傳 null */
+  upgradeCost(t: Tower, branch = 0): number | null {
+    const d = this.d.towers[t.type], L = d.levels;
+    if (t.level + 1 < L.length) return L[t.level + 1].cost;
+    if (t.level + 1 === L.length && d.branches) return d.branches[branch]?.cost ?? null;
+    return null;
+  }
+  /** 下一次升級是不是要選分支 */
+  needsBranch(t: Tower) { const d = this.d.towers[t.type]; return !!d.branches && t.level + 1 === d.levels.length; }
   sellValue(t: Tower) { return Math.floor(t.spent * 0.7); }
   towerAt(slot: number) { return this.towers.find(t => t.slot === slot) ?? null; }
 
   canAct() { return this.phase === 'build' || this.phase === 'wave'; }
 
   build(slot: number, type: TowerType): boolean {
-    if (!this.canAct() || this.towerAt(slot) || !this.map.slots[slot]) return false;
+    if (!this.canAct() || this.towerAt(slot) || !this.map.slots[slot] || !this.loadout.includes(type)) return false;
     const cost = this.buildCost(type);
     if (this.coins < cost) return false;
     const [x, y] = this.map.slots[slot];
     this.coins -= cost;
     this.towers.push({
       id: this.nextId++, type, slot, x, y, level: 0, cooldown: 0, spent: cost, angle: -Math.PI / 2,
-      rallyDist: this.d.towers[type].kind === 'barracks' ? this.rallyFor(x, y) : 0, respawn: 0.3, filled: false, frozen: 0,
+      rallyDist: this.d.towers[type].kind === 'barracks' ? this.rallyFor(x, y) : 0, respawn: 0.3, filled: false, frozen: 0, branch: -1, boost: 0,
     });
     return true;
   }
@@ -284,13 +308,17 @@ export class Sim {
   private rallyFor(x: number, y: number) {
     return Math.max(60, Math.min(this.pathLength - 80, this.nearestDist(x, y)));
   }
-  upgrade(towerId: number): boolean {
+  /** branch：升到 Lv3 時選第幾個分支（0／1） */
+  upgrade(towerId: number, branch = 0): boolean {
     const t = this.towers.find(t => t.id === towerId);
     if (!t || !this.canAct()) return false;
-    const cost = this.upgradeCost(t);
+    const pick = this.needsBranch(t);
+    if (pick && branch !== 0 && branch !== 1) return false;
+    const cost = this.upgradeCost(t, branch);
     if (cost == null || this.coins < cost) return false;
     this.coins -= cost; t.spent += cost;
     t.level++;
+    if (pick) t.branch = branch;
     // 升級時在場勇士跟著變強（血量比例至少保留 60%）
     const s = this.towerStats(t);
     for (const m of this.soldiers) if (m.towerId === t.id && m.alive) {
@@ -364,10 +392,11 @@ export class Sim {
     if (bossDef) { const e = this.enemies[this.enemies.length - 1]; this.bossNow = { id: e.id, type, t0: this.time, maxPath: 0, maxHp: e.maxHp }; }
   }
 
-  damage(e: Enemy, raw: number, slow = 0, slowTime = 0) {
+  /** trueDamage：無視抗性（穿甲水刀） */
+  damage(e: Enemy, raw: number, slow = 0, slowTime = 0, trueDamage = false) {
     if (!e.alive) return;
     const def = this.d.enemies[e.type];
-    let dmg = raw * def.resist;
+    let dmg = trueDamage ? raw : raw * def.resist;
     if (e.dashState === 'stun' && def.dash) dmg *= def.dash.stunDamageMul;
     e.hp -= dmg;
     e.lastHit = this.time;
@@ -520,6 +549,13 @@ export class Sim {
     this.soldiers = this.soldiers.filter(m => m.alive);
   }
 
+  /** Boss 被勇士拖住時剩多少速度：一般 0.55，搓澡大師 bossSlow（例如 0.3） */
+  private bossHold(e: Enemy) {
+    const m = this.soldiers.find(s => s.id === e.foe);
+    const t = m && this.towers.find(t => t.id === m.towerId);
+    return t ? this.towerStats(t).bossSlow ?? 0.55 : 0.55;
+  }
+
   /** 被擋住的卡皮反擊勇士；Boss 一掌拍飛附近所有勇士 */
   private enemyMelee(e: Enemy, dt: number) {
     const m = e.foe != null ? this.soldiers.find(s => s.id === e.foe && s.alive) : null;
@@ -586,7 +622,7 @@ export class Sim {
       if (e.slowTime > 0) { e.slowTime -= dt; speed *= 1 - e.slow; if (e.slowTime <= 0) e.slow = 0; }
       if (e.foe != null) {
         this.enemyMelee(e, dt);
-        if (e.foe != null) speed *= e.boss ? 0.55 : 0; // 被勇士擋住；Boss 只會被拖慢
+        if (e.foe != null) speed *= e.boss ? this.bossHold(e) : 0; // 被勇士擋住；Boss 只會被拖慢
       }
       e.dist += speed * dt;
       const p = this.posAt(e.dist); e.x = p.x; e.y = p.y;
@@ -616,6 +652,13 @@ export class Sim {
       const [base, per] = this.d.waves.waveBonus;
       const bonus = base + per * this.wave;
       this.coins += bonus; this.stats.coinsEarned += bonus;
+      // 水井：每守住一波湧出水滴幣；湧泉分支補橘子
+      for (const t of this.towers) {
+        if (this.d.towers[t.type].kind !== 'income') continue;
+        const st = this.towerStats(t), heal = Math.min(st.heal ?? 0, this.maxHp - this.hp);
+        this.coins += st.income; this.stats.coinsEarned += st.income; this.hp += heal;
+        this.events.push({ t: 'income', id: t.id, x: t.x, y: t.y, amount: st.income, heal });
+      }
       this.projectiles = [];
       this.events.push({ t: 'waveEnd', wave: this.wave });
       if (this.wave >= this.totalWaves) {
@@ -627,17 +670,25 @@ export class Sim {
   }
 
   private stepTowers(dt: number) {
+    // 蒸氣房：範圍內的塔射速加成（取最大的一座，不疊加）；熱蒸氣還會燙附近的怪
+    for (const t of this.towers) t.boost = 0;
+    for (const sp of this.towers) {
+      if (this.d.towers[sp.type].kind !== 'support' || sp.frozen > 0) continue;
+      const ss = this.towerStats(sp);
+      for (const t of this.towers) if (t !== sp && Math.hypot(t.x - sp.x, t.y - sp.y) <= ss.range) t.boost = Math.max(t.boost, ss.boost);
+      if (ss.burn) for (const e of this.enemies) if (e.alive && !e.fly && Math.hypot(e.x - sp.x, e.y - sp.y) <= ss.burnRange) this.damage(e, ss.burn * dt);
+    }
     for (const t of this.towers) {
       const def = this.d.towers[t.type];
       if (t.frozen > 0) { t.frozen = Math.max(0, t.frozen - dt); continue; }
-      if (def.kind === 'barracks') continue;
-      t.cooldown -= dt;
+      if (def.kind === 'barracks' || def.kind === 'income' || def.kind === 'support') continue;
+      t.cooldown -= dt * (1 + t.boost);
       if (t.cooldown > 0) continue;
       const s = this.towerStats(t);
       const minR = s.minRange ?? 0;
       const inRange = this.enemies.filter(e => {
         if (!e.alive) return false;
-        if (def.kind === 'lob' && e.fly) return false; // 水球打不到天上
+        if ((def.kind === 'lob' || def.kind === 'pulse') && e.fly) return false; // 水球、灑水打不到天上
         if (def.kind === 'bullet' && e.eth) return false; // 鑽泥中，水槍不浪費水
         const d = Math.hypot(e.x - t.x, e.y - t.y);
         return d <= s.range && d >= minR;
@@ -668,6 +719,25 @@ export class Sim {
         }));
         this.events.push({ t: 'fire', id: t.id, angle: t.angle });
         this.events.push({ t: 'lob', id: t.id, x0: t.x, y0: t.y, x1: q.x, y1: q.y, T });
+      } else if (def.kind === 'pulse') {
+        // 灑水器：一圈打到範圍內所有地上的怪
+        for (const e of inRange) this.damage(e, s.damage, s.slow ?? 0, s.slowTime ?? 0);
+        this.events.push({ t: 'pulse', id: t.id, x: t.x, y: t.y, r: s.range });
+      } else if (def.kind === 'beam') {
+        // 高壓水柱：朝最前面的怪噴一道直線，線上的怪全部打到；散射分支一次三道
+        const e0 = inRange[0], base = Math.atan2(e0.y - t.y, e0.x - t.x), n = s.beams ?? 1;
+        t.angle = base;
+        for (let b = 0; b < n; b++) {
+          const a = base + (b - (n - 1) / 2) * 0.21, cx = Math.cos(a), cy = Math.sin(a);
+          for (const e of this.enemies) {
+            if (!e.alive || e.eth) continue;
+            const dx = e.x - t.x, dy = e.y - t.y, along = dx * cx + dy * cy;
+            if (along < 0 || along > s.range) continue;
+            if (Math.abs(dx * cy - dy * cx) <= s.width + this.d.enemies[e.type].radius * 0.5) this.damage(e, s.damage, 0, 0, !!s.trueDamage);
+          }
+          this.events.push({ t: 'beam', id: t.id, x0: t.x, y0: t.y, x1: t.x + cx * s.range, y1: t.y + cy * s.range });
+        }
+        this.events.push({ t: 'fire', id: t.id, angle: base });
       } else if (def.kind === 'chain') {
         let cur: Enemy | undefined = inRange[0], dmg = s.damage;
         const hit = new Set<number>(), pts: [number, number][] = [[t.x, t.y]];

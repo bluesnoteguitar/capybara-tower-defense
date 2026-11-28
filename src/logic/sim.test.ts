@@ -387,3 +387,85 @@ describe('製作人模式', () => {
     expect(s.bossLog[0].result).toBe('leak'); expect(s.bossLog[0].maxPath).toBe(1);
   });
 });
+
+describe('塔 Lv3 分支', () => {
+  it('升到 Lv3 要選分支，兩個分支數值不同', () => {
+    const a = new Sim(1), b = new Sim(1);
+    for (const [s, br] of [[a, 0], [b, 1]] as const) {
+      s.coins = 9999; s.build(0, 'watergun'); const t = s.towers[0];
+      s.upgrade(t.id); expect(s.needsBranch(t)).toBe(true);
+      expect(s.upgrade(t.id, br)).toBe(true);
+      expect(t.level).toBe(2); expect(t.branch).toBe(br);
+      expect(s.upgrade(t.id, 0)).toBe(false); // 滿級
+    }
+    expect(a.towerStats(a.towers[0]).shooters).toBe(3);
+    expect(b.towerStats(b.towers[0]).damage).toBeGreaterThan(30);
+  });
+  it('搓澡大師拖住 Boss 更慢', () => {
+    const s = new Sim(5); s.phase = 'wave'; s.nextIn = -1; s.coins = 9999;
+    s.build(3, 'bath'); const t = s.towers[0]; s.upgrade(t.id); s.upgrade(t.id, 1);
+    for (let i = 0; i < 60 * 3; i++) s.step(1 / 60);
+    (s as any).spawn('okapika', 1, t.rallyDist - 40);
+    const b = s.enemies.find(e => e.boss)!;
+    for (let i = 0; i < 60 * 2 && b.foe == null; i++) s.step(1 / 60);
+    expect(b.foe).not.toBeNull();
+    expect((s as any).bossHold(b)).toBe(0.3);
+  });
+});
+
+describe('出戰四塔', () => {
+  it('預設帶前四種；沒帶的塔不能蓋', () => {
+    const s = new Sim(1); s.coins = 999;
+    expect(s.loadout).toEqual(['watergun', 'balloon', 'bubble', 'bath']);
+    expect(s.build(0, 'sprinkler')).toBe(false);
+    const t = new Sim(1, undefined, 1, ['sprinkler', 'hose', 'well', 'sauna', 'watergun']); t.coins = 999;
+    expect(t.loadout.length).toBe(4);
+    expect(t.build(0, 'sprinkler')).toBe(true);
+    expect(t.build(1, 'watergun')).toBe(false);
+  });
+  it('換地圖後還是同一組塔', () => {
+    const s = new Sim(1, undefined, 1, ['hose', 'well', 'bubble', 'bath']);
+    s.debugSetLevel(2);
+    expect(s.loadout).toEqual(['hose', 'well', 'bubble', 'bath']);
+  });
+});
+
+describe('新塔', () => {
+  const live = (lo: any[]) => { const s = new Sim(5, undefined, 1, lo); s.phase = 'wave'; s.nextIn = -1; s.coins = 9999; return s; };
+  it('灑水器一圈打到附近所有地上的怪，打不到天上', () => {
+    const s = live(['sprinkler']); s.build(0, 'sprinkler'); const t = s.towers[0];
+    const d = s.nearestDist(t.x, t.y);
+    (s as any).spawn('full', 1, d); (s as any).spawn('full', 1, d + 8); (s as any).spawn('bird', 1, d);
+    const [a, b, bird] = s.enemies;
+    if (Math.hypot(a.x - t.x, a.y - t.y) > 95) return;
+    (s as any).stepTowers(1 / 60);
+    expect(a.hp).toBeLessThan(a.maxHp); expect(b.hp).toBeLessThan(b.maxHp); expect(bird.hp).toBe(bird.maxHp);
+    expect(s.drainEvents().some(e => e.t === 'pulse')).toBe(true);
+  });
+  it('高壓水柱穿透同一條線上的怪；穿甲水刀無視抗性', () => {
+    const s = live(['hose']); s.build(0, 'hose'); const t = s.towers[0];
+    s.upgrade(t.id); s.upgrade(t.id, 0);
+    const d = s.nearestDist(t.x, t.y);
+    (s as any).spawn('full', 1, d + 30); (s as any).spawn('full', 1, d + 34);
+    const [a, b] = s.enemies;
+    (s as any).stepTowers(1 / 60);
+    expect(a.maxHp - a.hp).toBeCloseTo(s.towerStats(t).damage, 5); // 全髒卡皮抗性 0.42 也照扣全額
+    expect(b.hp).toBeLessThan(b.maxHp);
+  });
+  it('水井每守住一波給錢；湧泉補橘子', () => {
+    const s = live(['well']); s.build(0, 'well'); const t = s.towers[0]; s.upgrade(t.id); s.upgrade(t.id, 1);
+    s.hp = s.maxHp - 3; s.phase = "wave"; (s as any).spawnQueue = []; s.enemies = []; s.wave = 1;
+    const c0 = s.coins; s.step(1 / 60);
+    const ev = s.drainEvents().find(e => e.t === 'income') as any;
+    expect(ev.amount).toBe(30); expect(s.coins).toBeGreaterThan(c0 + 30);
+    expect(s.hp).toBe(s.maxHp - 2);
+  });
+  it('蒸氣房讓範圍內的塔射速變快（不疊加）', () => {
+    const s = live(['sauna', 'watergun']); s.build(0, 'sauna');
+    const sp = s.towers[0];
+    const near = s.map.slots.findIndex((p, i) => i > 0 && Math.hypot(p[0] - sp.x, p[1] - sp.y) <= 130);
+    if (near < 0) return;
+    s.build(near, 'watergun'); (s as any).stepTowers(1 / 60);
+    expect(s.towers[1].boost).toBeCloseTo(0.15);
+  });
+});

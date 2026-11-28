@@ -5,9 +5,44 @@
     "desc": "連發水柱，升級多一位射手。",
     "kind": "bullet",
     "levels": [
-      { "cost": 50, "range": 170, "interval": 0.42, "damage": 6, "shooters": 1, "projSpeed": 720 },
-      { "cost": 65, "range": 185, "interval": 0.38, "damage": 7, "shooters": 2, "projSpeed": 760 },
-      { "cost": 100, "range": 200, "interval": 0.34, "damage": 9, "shooters": 3, "projSpeed": 800 }
+      {
+        "cost": 50,
+        "range": 170,
+        "interval": 0.42,
+        "damage": 6,
+        "shooters": 1,
+        "projSpeed": 720
+      },
+      {
+        "cost": 65,
+        "range": 185,
+        "interval": 0.38,
+        "damage": 7,
+        "shooters": 2,
+        "projSpeed": 760
+      }
+    ],
+    "branches": [
+      {
+        "name": "速射連發",
+        "desc": "三把水槍飛快連射，清小怪最拿手。",
+        "cost": 100,
+        "range": 195,
+        "interval": 0.26,
+        "damage": 8,
+        "shooters": 3,
+        "projSpeed": 820
+      },
+      {
+        "name": "狙擊水柱",
+        "desc": "一發強力水柱打很遠，專打硬皮的大怪。",
+        "cost": 100,
+        "range": 270,
+        "interval": 0.85,
+        "damage": 42,
+        "shooters": 1,
+        "projSpeed": 1150
+      }
     ]
   },
   "balloon": {
@@ -16,9 +51,44 @@
     "desc": "拋出大水球，落地範圍潑濕。太近打不到。",
     "kind": "lob",
     "levels": [
-      { "cost": 85, "range": 205, "minRange": 62, "interval": 2.9, "damage": 36, "splash": 50 },
-      { "cost": 90, "range": 220, "minRange": 62, "interval": 2.7, "damage": 58, "splash": 58 },
-      { "cost": 135, "range": 235, "minRange": 62, "interval": 2.5, "damage": 92, "splash": 66 }
+      {
+        "cost": 85,
+        "range": 205,
+        "minRange": 62,
+        "interval": 2.9,
+        "damage": 36,
+        "splash": 50
+      },
+      {
+        "cost": 90,
+        "range": 220,
+        "minRange": 62,
+        "interval": 2.7,
+        "damage": 58,
+        "splash": 58
+      }
+    ],
+    "branches": [
+      {
+        "name": "巨無霸水球",
+        "desc": "超大水球，一砸潑濕一大片。",
+        "cost": 135,
+        "range": 235,
+        "minRange": 62,
+        "interval": 3.2,
+        "damage": 160,
+        "splash": 85
+      },
+      {
+        "name": "連珠水球",
+        "desc": "小水球連續拋射，壓制力強。",
+        "cost": 135,
+        "range": 225,
+        "minRange": 62,
+        "interval": 1.15,
+        "damage": 52,
+        "splash": 55
+      }
     ]
   },
   "bubble": {
@@ -27,9 +97,52 @@
     "desc": "肥皂泡連鎖彈跳，打中會滑倒減速。",
     "kind": "chain",
     "levels": [
-      { "cost": 80, "range": 150, "interval": 2.3, "damage": 17, "jumps": 3, "jumpRange": 85, "slow": 0.36, "slowTime": 1.3 },
-      { "cost": 85, "range": 162, "interval": 2.1, "damage": 25, "jumps": 4, "jumpRange": 85, "slow": 0.42, "slowTime": 1.5 },
-      { "cost": 125, "range": 175, "interval": 1.9, "damage": 35, "jumps": 6, "jumpRange": 85, "slow": 0.48, "slowTime": 1.7 }
+      {
+        "cost": 80,
+        "range": 150,
+        "interval": 2.3,
+        "damage": 17,
+        "jumps": 3,
+        "jumpRange": 85,
+        "slow": 0.36,
+        "slowTime": 1.3
+      },
+      {
+        "cost": 85,
+        "range": 162,
+        "interval": 2.1,
+        "damage": 25,
+        "jumps": 4,
+        "jumpRange": 85,
+        "slow": 0.42,
+        "slowTime": 1.5
+      }
+    ],
+    "branches": [
+      {
+        "name": "長鏈泡泡",
+        "desc": "泡泡彈跳 10 次，越多怪越划算。",
+        "cost": 125,
+        "range": 180,
+        "interval": 1.9,
+        "damage": 32,
+        "jumps": 10,
+        "jumpRange": 100,
+        "slow": 0.4,
+        "slowTime": 1.5
+      },
+      {
+        "name": "黏黏泡泡",
+        "desc": "超黏泡泡，打中的怪幾乎走不動。",
+        "cost": 125,
+        "range": 175,
+        "interval": 1.9,
+        "damage": 30,
+        "jumps": 4,
+        "jumpRange": 85,
+        "slow": 0.75,
+        "slowTime": 2.6
+      }
     ]
   },
   "bath": {
@@ -38,9 +151,216 @@
     "desc": "派搓澡勇士上路擋住卡皮、當場刷洗。",
     "kind": "barracks",
     "levels": [
-      { "cost": 60, "range": 110, "soldiers": 2, "hp": 62, "damage": 7, "respawn": 7 },
-      { "cost": 65, "range": 120, "soldiers": 3, "hp": 90, "damage": 10, "respawn": 6 },
-      { "cost": 105, "range": 130, "soldiers": 3, "hp": 135, "damage": 15, "respawn": 5 }
+      {
+        "cost": 60,
+        "range": 110,
+        "soldiers": 2,
+        "hp": 62,
+        "damage": 7,
+        "respawn": 7
+      },
+      {
+        "cost": 65,
+        "range": 120,
+        "soldiers": 3,
+        "hp": 90,
+        "damage": 10,
+        "respawn": 6
+      }
+    ],
+    "branches": [
+      {
+        "name": "勇士團",
+        "desc": "4 位勇士一起上，擋更多怪。",
+        "cost": 105,
+        "range": 135,
+        "soldiers": 4,
+        "hp": 120,
+        "damage": 13,
+        "respawn": 4.5
+      },
+      {
+        "name": "搓澡大師",
+        "desc": "2 位超壯大師，連 Boss 都能拖住大半。",
+        "cost": 105,
+        "range": 130,
+        "soldiers": 2,
+        "hp": 300,
+        "damage": 30,
+        "respawn": 6,
+        "bossSlow": 0.3
+      }
+    ]
+  },
+  "sprinkler": {
+    "name": "灑水器",
+    "short": "灑水",
+    "desc": "一圈一圈往四周灑水，附近地上的怪都會被潑到。",
+    "kind": "pulse",
+    "unlock": {
+      "type": "mapsCleared",
+      "n": 1,
+      "text": "守住任 1 張地圖"
+    },
+    "levels": [
+      {
+        "cost": 70,
+        "range": 95,
+        "interval": 1.4,
+        "damage": 9
+      },
+      {
+        "cost": 75,
+        "range": 105,
+        "interval": 1.3,
+        "damage": 14
+      }
+    ],
+    "branches": [
+      {
+        "name": "旋轉灑水",
+        "desc": "灑得更遠更痛。",
+        "cost": 110,
+        "range": 135,
+        "interval": 1.2,
+        "damage": 18
+      },
+      {
+        "name": "冰水灑水",
+        "desc": "冰水讓附近的怪都變慢。",
+        "cost": 110,
+        "range": 110,
+        "interval": 1.3,
+        "damage": 14,
+        "slow": 0.45,
+        "slowTime": 1.2
+      }
+    ]
+  },
+  "hose": {
+    "name": "高壓水柱",
+    "short": "水柱",
+    "desc": "筆直噴出一道水柱，同一條線上的怪全部打到，天上的也打得到。",
+    "kind": "beam",
+    "unlock": {
+      "type": "cleaned",
+      "n": 400,
+      "text": "累計洗乾淨 400 隻"
+    },
+    "levels": [
+      {
+        "cost": 95,
+        "range": 190,
+        "interval": 1.8,
+        "damage": 22,
+        "width": 26
+      },
+      {
+        "cost": 100,
+        "range": 205,
+        "interval": 1.7,
+        "damage": 34,
+        "width": 26
+      }
+    ],
+    "branches": [
+      {
+        "name": "穿甲水刀",
+        "desc": "無視硬皮，專切大怪。",
+        "cost": 140,
+        "range": 220,
+        "interval": 2.2,
+        "damage": 70,
+        "width": 22,
+        "trueDamage": true
+      },
+      {
+        "name": "散射水柱",
+        "desc": "一次噴三道，扇形掃射。",
+        "cost": 140,
+        "range": 200,
+        "interval": 1.5,
+        "damage": 26,
+        "width": 24,
+        "beams": 3
+      }
+    ]
+  },
+  "well": {
+    "name": "水井",
+    "short": "水井",
+    "desc": "不會攻擊，每守住一波就湧出水滴幣。",
+    "kind": "income",
+    "unlock": {
+      "type": "bosses",
+      "n": 2,
+      "text": "打倒 2 種不同的 Boss"
+    },
+    "levels": [
+      {
+        "cost": 90,
+        "income": 18
+      },
+      {
+        "cost": 90,
+        "income": 32
+      }
+    ],
+    "branches": [
+      {
+        "name": "深井",
+        "desc": "湧出更多水滴幣。",
+        "cost": 120,
+        "income": 55
+      },
+      {
+        "name": "湧泉",
+        "desc": "水滴幣少一點，但每波替橘子樹補 1 顆橘子。",
+        "cost": 120,
+        "income": 30,
+        "heal": 1
+      }
+    ]
+  },
+  "sauna": {
+    "name": "蒸氣房",
+    "short": "蒸氣",
+    "desc": "熱蒸氣讓附近的塔出手更快。",
+    "kind": "support",
+    "unlock": {
+      "type": "bestiary",
+      "n": 12,
+      "text": "圖鑑收集 12 種怪物"
+    },
+    "levels": [
+      {
+        "cost": 80,
+        "range": 130,
+        "boost": 0.15
+      },
+      {
+        "cost": 85,
+        "range": 140,
+        "boost": 0.22
+      }
+    ],
+    "branches": [
+      {
+        "name": "大蒸氣房",
+        "desc": "影響範圍更大。",
+        "cost": 115,
+        "range": 185,
+        "boost": 0.25
+      },
+      {
+        "name": "熱蒸氣",
+        "desc": "加速更多，還會燙到旁邊的怪。",
+        "cost": 115,
+        "range": 140,
+        "boost": 0.3,
+        "burn": 8,
+        "burnRange": 80
+      }
     ]
   }
 }

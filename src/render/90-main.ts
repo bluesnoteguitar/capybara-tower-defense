@@ -1,6 +1,9 @@
 // 90 主迴圈：渲染器、攝影機、輸入、固定 1/60 秒步進（概念參考 Cinderwatch 90-main.js，MIT）
 import * as THREE from 'three';
-import { Sim } from '../logic/sim';
+import { Sim, DEFAULT_LOADOUT, defaultData } from '../logic/sim';
+import type { TowerType } from '../logic/sim';
+import { Meta, sanitizeMeta, applyEvents, newlyUnlocked } from '../logic/meta';
+import { LoadoutScreen } from './73-loadout';
 import { parseFlags } from '../debug/flags';
 import { damp } from './00-util';
 import { Post } from './20-post';
@@ -246,8 +249,19 @@ export function startGame() {
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam), r = renderer.domElement.getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
   const wireActors = () => { actors.cam = cam; actors.onNotice = t => ui.toast(t, 4200); actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
   wireActors();
-  ui.onRestart = () => {
-    seed++; sim = new Sim(seed, undefined, sim.phase === 'lost' ? sim.nextRunPress() : 1);
+  // ── 局外紀錄（圖鑑、解鎖）：存在這台裝置；存不了（無痕模式等）就只在這次遊玩有效 ──
+  const store = {
+    get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 略過 */ } },
+  };
+  let meta: Meta = (() => { try { return sanitizeMeta(JSON.parse(store.get('capy-meta') ?? 'null')); } catch { return sanitizeMeta(null); } })();
+  let metaDirty = false, metaSaveT = 0;
+  let lastLoadout = (() => { try { return JSON.parse(store.get('capy-loadout') ?? 'null') as TowerType[]; } catch { return null; } })() ?? DEFAULT_LOADOUT;
+  const loadout = new LoadoutScreen(defaultData);
+  dev.onUnlockAll = on => { loadout.unlockAll = on; };
+  /** 開新的一局：用選好的四塔重建 Sim 與戰場 */
+  const startRun = (lo: TowerType[], carry = 1) => {
+    seed++; sim = new Sim(seed, undefined, carry, lo);
     scene.remove(actors.group);
     scene.remove(terrain.root); terrain = new Terrain(sim.map, sim.level); scene.add(terrain.root);
     (scene.background as THREE.Color).setHex(terrain.biome.sky);
@@ -256,7 +270,15 @@ export function startGame() {
     weather.setBiome(terrain.biome.weather);
     CAM.base = fitBase(CAM.aspect); resetCam();
     ui.selected = null;
+    ui.paused = false;
   };
+  /** 開局畫面：挑塔，選好才開始；畫面打開時遊戲暫停 */
+  const pickTowers = (carry = 1) => {
+    ui.paused = true;
+    loadout.show(meta, lastLoadout, lo => { lastLoadout = lo; store.set('capy-loadout', JSON.stringify(lo)); startRun(lo, carry); });
+  };
+  ui.onRestart = () => pickTowers(sim.phase === 'lost' ? sim.nextRunPress() : 1);
+  if (!flags.wave && !flags.ff) pickTowers();
 
   let last = performance.now(), acc = 0;
   function frame(now: number) {
@@ -300,7 +322,19 @@ export function startGame() {
       const x = CAM.x + (Math.random() - 0.5) * 11, z = CAM.z + (Math.random() - 0.5) * 11, y = terrain.heightAt(x, z) + 0.03;
       for (let j = 0; j < 2; j++) fx.spawn({ x, y, z, vx: (Math.random() - 0.5) * 0.8, vy: 0.8 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.8, c: [0.85, 0.92, 1], size: 0.025, life: 0.25, g: -9 });
     }
-    actors.sync(sim, sim.drainEvents(), dt);
+    const evs = sim.drainEvents();
+    if (evs.length) {
+      const before = meta;
+      meta = applyEvents(meta, evs, sim.d);
+      if (meta !== before) metaDirty = true;
+      for (const t of newlyUnlocked(meta, sim.d)) {
+        ui.toast(`🔓 新塔解鎖：${sim.d.towers[t].name}！下一局開局時可以選`, 4200);
+        meta = { ...meta, announced: [...meta.announced, t] };
+      }
+    }
+    metaSaveT -= dtMs / 1000;
+    if (metaDirty && metaSaveT <= 0) { store.set('capy-meta', JSON.stringify(meta)); metaDirty = false; metaSaveT = 2; }
+    actors.sync(sim, evs, dt);
     if (sim.phase === 'crumble') { const n = terrain.crumble(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + n * 0.12); }
     else if (sim.phase === 'rise') { const n = terrain.rise(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + 0.5); }
     else if (sim.phase === 'build' && terrain.pieces[0].mesh.position.y !== 0) terrain.settle();

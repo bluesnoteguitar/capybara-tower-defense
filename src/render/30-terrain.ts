@@ -41,7 +41,7 @@ export const BIOMES: Biome[] = [
     grass: H(0x524440), grassD: H(0x3a302c), grassL: H(0x6a5850), dirt: H(0x4a3028), wall: H(0x2c1e1a), rock: H(0x221816), stone: H(0x5a4a44),
     flowers: 0.1, flowerA: H(0xff5a1e), flowerB: H(0xffb03a), bushes: 0.2, bushA: H(0x2a2220), bushB: H(0x3a2a24),
     puddles: 14, pool: H(0xff5a14), poolL: H(0xffc040), poolGlow: true, braziers: 3, weather: ['lavaburst', 'embers', 'ashrain'] },
-  { key: 'dusk', name: '黃昏沙漠', sky: 0xa9d2ee, skyGloom: 0xc4b294, hemi: [0xd8ecff, 0x9a7a54, 1.4], moon: [0xfff4e0, 2.7], fire: 0.25, expo: 0.85, day: true, // 正午烈日
+  { key: 'dusk', name: '烈日沙漠', sky: 0xa9d2ee, skyGloom: 0xc4b294, hemi: [0xd8ecff, 0x9a7a54, 1.4], moon: [0xfff4e0, 2.7], fire: 0.25, expo: 0.85, day: true, // 正午烈日
     grass: H(0xd6b886), grassD: H(0xb8966a), grassL: H(0xe8d0a4), dirt: H(0xa8825a), wall: H(0x8a5a38), rock: H(0x6a4430), stone: H(0xc49a6e),
     flowers: 0.08, flowerA: H(0xff6a8a), flowerB: H(0xffe0a0), bushes: 0.35, bushA: H(0x6a7a3a), bushB: H(0x88904a),
     puddles: 2, pool: H(0x3a7a8a), poolL: H(0x70b0b8), poolGlow: false, braziers: 3, weather: ['dust', 'dust', 'sandstorm'] },
