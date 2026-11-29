@@ -116,7 +116,15 @@ export class UI {
     }
     else if (a === 'up' && sel) { if (s.upgrade(sel.id, Number(v || 0))) this.closeMenu(); }
     else if (a === 'sell' && sel) { s.sell(sel.id); this.closeMenu(); }
-    else if (a === 'wave') { const b = s.callEarly(); if (b > 0) this.toast(`提早叫波 +${b} 水滴`); this.closeMenu(); }
+    else if (a === 'wave') {
+      const btn = this.dock.querySelector('.go')?.getBoundingClientRect();
+      const b = s.callEarly();
+      if (b > 0) {
+        this.toast(`提早叫波 +${b} 水滴`);
+        if (btn) this.flyCoins(btn.left + btn.width / 2, btn.top + btn.height / 2, b);
+      }
+      this.closeMenu();
+    }
     else if (a === 'speed') { this.speed = this.speed % 3 + 1; this.paused = false; this.autoPaused = false; this.quitConfirm = false; }
     else if (a === 'pause') this.togglePause();
     else if (a === 'autoPause') { this.autoPause = !this.autoPause; saveAutoPause(this.autoPause); }
@@ -183,13 +191,14 @@ export class UI {
     // 頂部（§4.3）：完全去背，直接浮在戰場上
     const muted = isUserMuted();
     const rem = s.phase === 'wave' ? s.remaining : -1;
-    const hk = [s.wave, s.level, s.coins, s.oranges, this.speed, s.phase, this.paused, muted, rem, s.press.toFixed(2)].join('|');
+    const shownCoins = Math.max(0, s.coins - this.pendingCoins);
+    const hk = [s.wave, s.level, shownCoins, s.oranges, this.speed, s.phase, this.paused, muted, rem, s.press.toFixed(2)].join('|');
     if (hk !== this.hudKey) {
       this.hudKey = hk;
       const bossMark = s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? `・${icon('crown', 14)} Boss` : '';
       const mapText = (s.levelName.length > 3 || s.level >= 9 || bossMark) ? `地圖 ${s.level + 1}・${esc(s.levelName)}` : `第 ${s.level + 1} 張地圖・${esc(s.levelName)}`;
       this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>${mapText}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
-        <div class="hr"><b class="coin">${icon('drop', 20)}${s.coins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
+        <div class="hr"><b class="coin">${icon('drop', 20)}${shownCoins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
         <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${icon(this.paused ? 'play' : 'pause', 18)}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic${muted ? ' on' : ''}" data-a="mute" aria-label="${muted ? '開啟音效' : '靜音'}">${icon(muted ? 'soundOff' : 'soundOn', 18)}</button><button class="ic" data-a="view" aria-label="回到全圖">${icon('fit', 18)}</button></div></div>`;
       if (rem >= 0) { this.remEl.textContent = `剩 ${rem} 隻`; this.remEl.hidden = false; }
       else this.remEl.hidden = true;
@@ -350,16 +359,16 @@ export class UI {
       <button class="go" data-a="restart">重新挑塔再戰</button></div>`;
   }
 
-  private toasts: { text: string; ms: number }[] = [];
+  private toasts: { text: string; ms: number; thumb?: string }[] = [];
   private toastBusy = false;
   private toastHold = false;
   setToastHold(on: boolean) {
     this.toastHold = on;
     if (!on && !this.toastBusy && this.toasts.length) this.nextToast();
   }
-  toast(text: string, ms = 2600) {
+  toast(text: string, ms = 2600, thumb?: string) {
     if (this.toasts.some(t => t.text === text)) return;
-    this.toasts.push({ text, ms });
+    this.toasts.push({ text, ms, thumb });
     if (!this.toastBusy && !this.toastHold) this.nextToast();
   }
   private nextToast() {
@@ -367,10 +376,76 @@ export class UI {
     const t = this.toasts.shift();
     if (!t) { this.toastBusy = false; return; }
     this.toastBusy = true;
-    const el = document.createElement('div'); el.className = 'toast'; el.textContent = t.text;
+    const el = document.createElement('div'); el.className = 'toast';
+    if (t.thumb) el.innerHTML = `<img class="toast-thumb" src="${t.thumb}" alt="" /><span>${esc(t.text)}</span>`;
+    else el.textContent = t.text;
     el.style.animationDuration = `${t.ms}ms`;
     this.floats.appendChild(el);
     setTimeout(() => { el.remove(); this.nextToast(); }, t.ms);
+  }
+
+  // ── 水滴飛到右上角（Cinderwatch 72-ui coinFrom 改寫） ──
+  private flyingCoins: { el: HTMLElement; sx: number; sy: number; cx: number; cy: number; t: number; T: number; value: number; scale: number }[] = [];
+  private get pendingCoins() { let s = 0; for (const q of this.flyingCoins) s += q.value; return s; }
+  private bumpCoin() {
+    const el = this.hud.querySelector('.hr .coin');
+    if (!el) return;
+    el.classList.remove('bump');
+    void (el as HTMLElement).offsetWidth;
+    el.classList.add('bump');
+  }
+  flyCoins(sx: number, sy: number, amount: number) {
+    if (amount <= 0) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.hudKey = ''; this.bumpCoin(); return; }
+    let n = Math.max(3, Math.min(8, Math.round(amount / 3)));
+    const room = 40 - this.flyingCoins.length;
+    if (room <= 0 && this.flyingCoins.length > 0) {
+      const q = this.flyingCoins[this.flyingCoins.length - 1];
+      q.value += amount; q.scale = Math.min(1.6, q.scale + 0.15);
+      return;
+    }
+    n = Math.min(n, room);
+    const base = Math.floor(amount / n), rem = amount % n;
+    for (let i = 0; i < n; i++) {
+      const val = base + (i < rem ? 1 : 0);
+      if (val <= 0) continue;
+      const el = document.createElement('div');
+      el.className = 'coin-fly';
+      el.innerHTML = icon('drop', 16);
+      const scale = amount > 20 ? 1.2 : 1;
+      el.style.transform = `translate(${sx}px,${sy}px) scale(${scale})`;
+      this.floats.appendChild(el);
+      this.flyingCoins.push({
+        el, sx: sx + (Math.random() - 0.5) * 18, sy: sy + (Math.random() - 0.5) * 14,
+        cx: sx + (Math.random() - 0.5) * 140, cy: sy - 40 - Math.random() * 70,
+        t: 0, T: 0.6 + Math.random() * 0.3, value: val, scale
+      });
+    }
+  }
+  updateCoins(dt: number) {
+    if (dt <= 0 || !this.flyingCoins.length) return;
+    const target = this.hud.querySelector('.hr .coin')?.getBoundingClientRect();
+    const tx = target ? target.left + 12 : window.innerWidth - 64;
+    const ty = target ? target.top + target.height / 2 : 24;
+    for (let i = this.flyingCoins.length - 1; i >= 0; i--) {
+      const q = this.flyingCoins[i];
+      q.t += dt;
+      const u = Math.min(1, q.t / q.T), e = u * u * (3 - 2 * u), a = 1 - e;
+      const px = a * a * q.sx + 2 * a * e * q.cx + e * e * tx;
+      const py = a * a * q.sy + 2 * a * e * q.cy + e * e * ty;
+      q.el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) scale(${q.scale})`;
+      if (u >= 1) {
+        q.el.remove();
+        this.flyingCoins.splice(i, 1);
+        this.hudKey = '';
+        this.bumpCoin();
+      }
+    }
+  }
+  clearFlyingCoins() {
+    for (const q of this.flyingCoins) q.el.remove();
+    this.flyingCoins.length = 0;
+    this.hudKey = '';
   }
 
   banner(text: string) {
