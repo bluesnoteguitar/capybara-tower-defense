@@ -208,48 +208,48 @@ export class Capy {
 
     if (type === 'clean') {
       this.baseTint = [1.14, 1.08, 1.0];
-      // 最瘦長、腿最長（剪影一眼看得出高挑瘦長）
-      this.bodyScale = [0.74, 0.8, 1.16];
-      for (const l of this.legs) { l.scale.set(0.85, 1.48, 0.85); l.position.y = 0.42; }
+      // 基準身長 1.0、最瘦長、腿長為其他四足的 1.4 倍
+      this.bodyScale = [0.74, 0.82, 1.0];
+      for (const l of this.legs) { l.scale.set(0.85, 1.4, 0.85); l.position.y = 0.41; }
     } else if (type === 'half') {
-      this.bodyScale = [0.95, 0.96, 1.02];
-      // 頭頂一撮翹起的泥毛（剪影明顯）
+      // 身長 0.9、頭頂翹毛高度 ≥ 頭高 40%
+      this.bodyScale = [0.92, 0.94, 0.9];
       addPart(this.accHead, s => {
-        s.cone(0.11, 0.3, -0.04, 0.42, 0.16, COL.mudD, { n: 5, r: [-0.25, 0, 0.2] });
-        s.cone(0.08, 0.24, 0.08, 0.39, 0.12, COL.mud, { n: 5, r: [-0.15, 0, -0.28] });
+        s.cone(0.11, 0.34, -0.04, 0.45, 0.16, COL.mudD, { n: 5, r: [-0.2, 0, 0.18] });
+        s.cone(0.08, 0.26, 0.08, 0.42, 0.12, COL.mud, { n: 5, r: [-0.15, 0, -0.24] });
       });
     } else if (type === 'full') {
-      this.bodyScale = [1.12, 0.9, 1.05];
-      // 厚泥殼外層與垂墜泥柱
+      // 身長 1.0、身高壓低 20%
+      this.bodyScale = [1.14, 0.76, 1.0];
       addPart(this.accTorso, s => {
-        s.sph(1, 0, 0.84, -0.05, COL.mudD, { s: [0.46, 0.18, 0.54], w: 7, h: 5 });
-        for (const [x, z] of [[-0.42, 0.14], [0.42, 0.14], [-0.42, -0.22], [0.42, -0.22]]) {
-          s.cone(0.06, 0.2, x, 0.44, z, COL.mudD, { n: 5, r: [Math.PI, 0, 0] });
+        s.sph(1, 0, 0.78, -0.05, COL.mudD, { s: [0.48, 0.18, 0.54], w: 7, h: 5 });
+        for (const [x, z] of [[-0.44, 0.14], [0.44, 0.14], [-0.44, -0.22], [0.44, -0.22]]) {
+          s.cone(0.06, 0.2, x, 0.4, z, COL.mudD, { n: 5, r: [Math.PI, 0, 0] });
         }
       });
     } else if (type === 'pup') {
-      // 更誇張的大頭短腿比例
-      this.headBaseScale = 1.85;
-      this.head.scale.setScalar(1.85);
-      this.bodyScale = [0.72, 0.72, 0.65];
-      for (const l of this.legs) l.scale.set(0.85, 0.55, 0.85);
+      // 身長 0.55、頭佔身長約 45%
+      this.headBaseScale = 1.45;
+      this.head.scale.setScalar(1.45);
+      this.bodyScale = [0.65, 0.65, 0.55];
+      for (const l of this.legs) l.scale.set(0.75, 0.55, 0.75);
     } else if (type === 'bird') {
       this.bodyPlan = 'flyer';
-      this.baseTint = [0.7, 0.6, 0.5];
+      this.baseTint = [0.78, 0.68, 0.58];
       for (const l of this.legs) l.visible = false;
       this.shadow.visible = true;
       this.bodyScale = [0.74, 0.74, 0.95];
       addPart(this.accHead, s => s.cone(0.1, 0.3, 0, 0.04, 0.66, COL.orange, { n: 5, r: [Math.PI / 2, 0, 0] }));
-      // 展開寬度約身長 2 倍的泥巴大翅膀
+      // 翼展 ≥ 身長 2.2 倍、厚度加倍、比身體深色，3/4 頭像一眼看到兩片翅膀
       this.wingL = addPart(this.accTorso, s => {
-        s.box(1.05, 0.07, 0.42, -0.68, 0.64, 0.02, COL.furD, { r: [0, 0, 0.14] });
-        s.box(0.45, 0.05, 0.3, -1.26, 0.74, -0.04, COL.mudD, { r: [0, 0, 0.26] });
+        s.box(1.15, 0.13, 0.46, -0.75, 0.68, 0.04, COL.mudD, { r: [0.14, 0, 0.26] });
+        s.box(0.5, 0.1, 0.34, -1.42, 0.86, 0.0, COL.mudD, { r: [0.14, 0, 0.36] });
       });
       this.wingR = addPart(this.accTorso, s => {
-        s.box(1.05, 0.07, 0.42, 0.68, 0.64, 0.02, COL.furD, { r: [0, 0, -0.14] });
-        s.box(0.45, 0.05, 0.3, 1.26, 0.74, -0.04, COL.mudD, { r: [0, 0, -0.26] });
+        s.box(1.15, 0.13, 0.46, 0.75, 0.68, 0.04, COL.mudD, { r: [0.14, 0, -0.26] });
+        s.box(0.5, 0.1, 0.34, 1.42, 0.86, 0.0, COL.mudD, { r: [0.14, 0, -0.36] });
       });
-      addPart(this.accTorso, s => s.box(0.36, 0.05, 0.36, 0, 0.62, -0.7, COL.mudD, { r: [-0.25, 0, 0] }));
+      addPart(this.accTorso, s => s.box(0.36, 0.08, 0.36, 0, 0.62, -0.7, COL.mudD, { r: [-0.25, 0, 0] }));
     } else if (type === 'otter') {
       this.bodyPlan = 'slider';
       this.baseTint = mixC([1, 1, 1], COL.otter, 0.75);
@@ -301,9 +301,9 @@ export class Capy {
         this.claws.push(claw);
       }
     } else if (type === 'mother') {
-      // 寬胖、背上 3 隻小卡皮明顯高出背線（剪影看得到 3 個小頭）
-      this.bodyScale = [1.28, 1.06, 1.15];
-      for (const [px, py, pz] of [[-0.22, 1.04, -0.24], [0.22, 1.04, -0.16], [0, 1.1, 0.16]]) {
+      // 寬 1.4、長 1.2，背上 3 小頭高出背線
+      this.bodyScale = [1.4, 1.04, 1.2];
+      for (const [px, py, pz] of [[-0.24, 1.02, -0.24], [0.24, 1.02, -0.16], [0, 1.08, 0.18]]) {
         const pup = addPart(this.accTorso, s => {
           s.sph(0.19, px, py, pz, COL.furL, { w: 6, h: 4 });
           s.box(0.18, 0.17, 0.18, px, py + 0.18, pz + 0.08, COL.fur, { jit: 0.02 });
@@ -321,13 +321,13 @@ export class Capy {
       addPart(this.accArmL, s => { s.cyl(0.025, 0.025, 0.36, 0, -0.36, 0.12, COL.woodL, { n: 5, r: [0.8, 0, 0] }); s.sph(0.06, 0, -0.5, 0.26, COL.white, { w: 5, h: 4 }); });
       addPart(this.accArmR, s => { s.cyl(0.025, 0.025, 0.36, 0, -0.36, 0.12, COL.woodL, { n: 5, r: [0.8, 0, 0] }); s.sph(0.06, 0, -0.5, 0.26, COL.white, { w: 5, h: 4 }); });
     } else if (type === 'onsen') {
-      // 最圓最大＋頭頂摺成高高的一坨毛巾
+      // 身長 1.35 最圓＋頭頂毛巾堆高 ≥ 頭高 60%
       this.headBaseScale = 1.05;
       this.head.scale.setScalar(1.05);
-      this.bodyScale = [1.38, 1.22, 1.22];
+      this.bodyScale = [1.38, 1.18, 1.35];
       addPart(this.accHead, s => {
         s.box(0.42, 0.14, 0.34, 0, 0.35, 0.14, COL.white, { jit: 0.03 });
-        s.cyl(0.16, 0.18, 0.16, 0, 0.48, 0.14, COL.waterL, { n: 8 });
+        s.cyl(0.18, 0.2, 0.2, 0, 0.51, 0.14, COL.waterL, { n: 8 });
       });
       addPart(this.accTorso, s => {
         s.cyl(0.64, 0.58, 0.24, 0, 0.52, -0.04, COL.woodL, { n: 12 });
