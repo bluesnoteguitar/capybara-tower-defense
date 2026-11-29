@@ -140,8 +140,8 @@ function catmull(pts: number[][], step: number): number[][] {
     const p1 = pts[i];
     const p2 = pts[i + 1];
     const p3 = pts[Math.min(pts.length - 1, i + 2)];
-    for (let k = 0; k < 6; k++) {
-      const t = k / 6, t2 = t * t, t3 = t2 * t;
+    for (let k = 0; k < 5; k++) {
+      const t = k / 5, t2 = t * t, t3 = t2 * t;
       const f = (a: number, b: number, c: number, d: number) =>
         0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
       raw.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
@@ -336,8 +336,8 @@ function tryStream(rng: RngHelper, road: CwRoad, blocks: PolyBlock[]): CwStream 
     const mx = (sx + ex) / 2 + rng.range(-5, 5);
     const mz = (sz + ez) / 2 + rng.range(-5, 5);
     const raw: number[][] = [];
-    for (let k = 0; k <= 16; k++) {
-      const u = k / 16, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+    for (let k = 0; k <= 10; k++) {
+      const u = k / 10, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
       raw.push([a * sx + b * mx + c * ex, a * sz + b * mz + c * ez]);
     }
     const sp = resample(raw, 1.0);
@@ -510,7 +510,7 @@ export function generateLayout(
   for (let attempt = 0; attempt < 2500; attempt++) {
     const road = tryRoad(rng);
     if (!road) { if (best && attempt - firstOkAttempt > 1) break; continue; }
-    const blocks = buildBlocks(road.poly, 16);
+    const blocks = buildBlocks(road.poly, 24);
     const stream = tryStream(rng, road, blocks);
     if (!stream) { if (best && attempt - firstOkAttempt > 1) break; continue; }
     const pads = choosePads(road, stream, p.slotCount, blocks);
