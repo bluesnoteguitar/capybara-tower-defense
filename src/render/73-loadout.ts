@@ -64,7 +64,9 @@ export class LoadoutScreen {
 #loadout .go .svg-ico{filter:var(--tint-drop)}
 #loadout .go:disabled{opacity:.4;color:var(--label-2);text-shadow:var(--field-shadow)}
 #loadout .mon{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}
-#loadout .m{min-height:44px;padding:var(--s1);border:0;background:transparent;font-size:12px;line-height:1.35;color:var(--label-2);display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+#loadout .m{position:relative;min-height:44px;padding:var(--s1);border:0;background:transparent;font-size:12px;line-height:1.35;color:var(--label-2);display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+#loadout .tab-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--tint);box-shadow:var(--tint-glow);margin-left:5px;vertical-align:middle}
+#loadout .dex-new{position:absolute;top:2px;right:4px;font-size:12px;font-weight:700;color:var(--tint);text-shadow:var(--field-shadow);pointer-events:none}
 #loadout .m img{width:96px;height:96px;object-fit:contain;display:block;filter:var(--icon-shadow)}
 #loadout .m b{display:flex;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:600;color:var(--label-1)}
 #loadout .m.unk{opacity:.55}
@@ -98,6 +100,9 @@ export class LoadoutScreen {
     this.el.addEventListener('click', e => this.act((e.target as HTMLElement).closest('button')));
   }
 
+  dexNew = new Set<string>();
+  onDexSeen: (type: string) => void = () => {};
+
   private unlocked(t: TowerType) { return this.unlockAll || unlockProgress(this.meta, this.data, t).done; }
 
   show(meta: Meta, last: TowerType[], onStart: (l: TowerType[]) => void) {
@@ -122,11 +127,17 @@ export class LoadoutScreen {
     const ids = Object.keys(this.data.enemies);
     return [...ids.filter(id => !this.data.enemies[id].boss), ...ids.filter(id => this.data.enemies[id].boss)];
   }
+  private markSeen(id: string | null) {
+    if (!id || !this.dexNew.has(id)) return;
+    this.dexNew.delete(id);
+    this.onDexSeen(id);
+  }
   private stepDetail(delta: number) {
     if (!this.detailId) return;
     const order = this.bookOrder(), i = order.indexOf(this.detailId);
     if (i < 0) return;
     this.detailId = order[(i + delta + order.length) % order.length];
+    this.markSeen(this.detailId);
     this.render();
   }
 
@@ -134,7 +145,7 @@ export class LoadoutScreen {
     if (!b) return;
     const a = b.dataset.a, v = b.dataset.v as TowerType;
     if (a === 'tab') { this.tab = v as any; this.detailId = null; }
-    else if (a === 'mon') { this.detailId = b.dataset.v ?? null; }
+    else if (a === 'mon') { this.detailId = b.dataset.v ?? null; this.markSeen(this.detailId); }
     else if (a === 'back') { this.detailId = null; }
     else if (a === 'prev') { this.stepDetail(-1); return; }
     else if (a === 'next') { this.stepDetail(1); return; }
@@ -152,7 +163,8 @@ export class LoadoutScreen {
     this.setKeyWatch(inDetail);
     if (!inDetail) this.portrait.stop();
     const D = this.data, types = Object.keys(D.towers) as TowerType[];
-    const tabs = `<div class="tabs"><button data-a="tab" data-v="towers" class="${this.tab === 'towers' ? 'on' : ''}">${icon('tower', 16)} 出戰塔</button><button data-a="tab" data-v="book" class="${this.tab === 'book' ? 'on' : ''}">${icon('book', 16)} 怪物圖鑑</button></div>`;
+    const dot = this.dexNew.size > 0 ? '<i class="tab-dot"></i>' : '';
+    const tabs = `<div class="tabs"><button data-a="tab" data-v="towers" class="${this.tab === 'towers' ? 'on' : ''}">${icon('tower', 16)} 出戰塔</button><button data-a="tab" data-v="book" class="${this.tab === 'book' ? 'on' : ''}">${icon('book', 16)} 怪物圖鑑${dot}</button></div>`;
     if (this.tab === 'towers') {
       const cards = types.map(t => {
         const d = D.towers[t], on = this.pick.indexOf(t), ok = this.unlocked(t), u = unlockProgress(this.meta, D, t);
@@ -212,7 +224,8 @@ export class LoadoutScreen {
       const known = this.bookAll || !!(b && (b.seen || b.cleaned));
       const src = getPortrait(id, !known);
       if (!known) return `<button class="m unk${d.boss ? ' boss' : ''}" data-a="mon" data-v="${id}"><img src="${src}" width="96" height="96" alt="未知"><b>？？？</b><span>未遇到</span></button>`;
-      return `<button class="m${d.boss ? ' boss' : ''}" data-a="mon" data-v="${id}"><img src="${src}" width="96" height="96" alt="${esc(d.name)}"><b>${d.boss ? icon('crown', 12) : ''}${esc(d.name)}</b><span>洗淨 ${b?.cleaned ?? 0}</span></button>`;
+      const badge = this.dexNew.has(id) ? '<span class="dex-new">NEW</span>' : '';
+      return `<button class="m${d.boss ? ' boss' : ''}" data-a="mon" data-v="${id}">${badge}<img src="${src}" width="96" height="96" alt="${esc(d.name)}"><b>${d.boss ? icon('crown', 12) : ''}${esc(d.name)}</b><span>洗淨 ${b?.cleaned ?? 0}</span></button>`;
     };
     this.el.innerHTML = `<h2>怪物圖鑑</h2><p class="sub">把一種怪洗乾淨過就算收集到，點一格可看介紹與數值。</p>${tabs}
       <p class="sum">收集 ${collected(m)}/${ids.length} 種・累計洗乾淨 ${m.cleaned} 隻・守住 ${m.mapsCleared} 張地圖・打倒 Boss ${m.bosses.length}/${bossIds.length} 種</p>

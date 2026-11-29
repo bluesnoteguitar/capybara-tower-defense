@@ -358,8 +358,89 @@ export class Terrain {
         q.S.sph(0.22, q.x, 0.03 + q.h, q.z, B.grassL, { s: [2.2, 0.22, 0.7], w: 6, h: 3 });
       }
     }
-    // 火盆：沿著小路兩旁與塔位附近均勻分布，避開塔位、小路、橘子樹與遮擋物（位置由地圖種子決定）
     const treeW = toWorld(map.tree.x, map.tree.y);
+    // ── 流出邊界的水道／岩漿河＋側面瀑布（Cinderwatch 31-terrain 風格改寫） ──
+    let flowExit: { x: number; z: number } | null = null;
+    let flowPts: { x: number; z: number }[] = [];
+    const pathClear = (x: number, z: number, minPath = 0.72, minSlot = 0.7) => {
+      if (distToPath(x, z, pts) < minPath) return false;
+      if (this.slots.some(s => Math.hypot(s.x - x, s.z - z) < minSlot)) return false;
+      if (Math.hypot(x - treeW.x, z - treeW.z) < 1.0) return false;
+      return true;
+    };
+    const sides: ('px' | 'pz' | 'nx' | 'nz')[] = rng() < 0.5 ? ['px', 'pz', 'nx', 'nz'] : ['pz', 'px', 'nz', 'nx'];
+    for (const side of sides) {
+      if (flowPts.length) break;
+      for (let t = 0; t < 45; t++) {
+        const u = rng.range(-0.62, 0.62);
+        const sx = side === 'px' ? rng.range(0.5, hw * 0.45) : side === 'nx' ? rng.range(-hw * 0.45, -0.5) : u * hw;
+        const sz = side === 'pz' ? rng.range(0.5, hh * 0.45) : side === 'nz' ? rng.range(-hh * 0.45, -0.5) : u * hh;
+        const ex = side === 'px' ? hw : side === 'nx' ? -hw : sx + rng.range(-0.6, 0.6);
+        const ez = side === 'pz' ? hh : side === 'nz' ? -hh : sz + rng.range(-0.6, 0.6);
+        const cx = clamp(ex, -hw + 0.35, hw - 0.35), cz = clamp(ez, -hh + 0.35, hh - 0.35);
+        const endX = side === 'px' ? hw : side === 'nx' ? -hw : cx;
+        const endZ = side === 'pz' ? hh : side === 'nz' ? -hh : cz;
+        let ok = true;
+        const cand: { x: number; z: number }[] = [];
+        for (let k = 0; k <= 8; k++) {
+          const f = k / 8;
+          const bend = Math.sin(f * Math.PI) * rng.range(-0.18, 0.18);
+          const px = sx + (endX - sx) * f + (side === 'pz' || side === 'nz' ? bend : 0);
+          const pz = sz + (endZ - sz) * f + (side === 'px' || side === 'nx' ? bend : 0);
+          if (!pathClear(px, pz, 0.68, 0.68)) { ok = false; break; }
+          cand.push({ x: px, z: pz });
+        }
+        if (ok) { flowPts = cand; flowExit = { x: endX, z: endZ }; break; }
+      }
+    }
+    if (flowPts.length && flowExit) {
+      const sp = flowPts[0], pq = put(sp.x, sp.z);
+      const poolCol = B.key === 'lava' ? H(0xff6a1a) : B.key === 'ash' ? H(0x8c2414) : B.key === 'frost' ? COL.frostIce : B.key === 'fen' ? H(0x4b6a38) : H(0x3a8ca0);
+      const poolTarget = (B.key === 'lava' || B.key === 'ash') ? pq.G : pq.S;
+      poolTarget.cyl(0.42, 0.46, 0.05, pq.x, 0.02 + pq.h, pq.z, poolCol, { n: 10, jit: 0.05 });
+    }
+
+    // ── 地圖邊緣低多邊形山巒／峭壁（依地圖種子決定，高度由外往內遞減，不遮塔位與小路） ──
+    const addMtn = (x: number, z: number, tall: number, rad: number) => {
+      if (!pathClear(x, z, 0.85, 0.78)) return;
+      if (flowExit && Math.hypot(x - flowExit.x, z - flowExit.z) < 0.85) return;
+      const q = put(x, z), h = tall, r = rad;
+      if (B.key === 'ash') {
+        q.S.cone(r, h, q.x, h * 0.45 + q.h, q.z, B.rock, { n: 6, jit: 0.08 });
+        q.S.cone(r * 0.56, h * 0.38, q.x, h * 0.78 + q.h, q.z, H(0x8a8680), { n: 6, jit: 0.04 });
+      } else if (B.key === 'frost') {
+        q.S.cone(r, h, q.x, h * 0.45 + q.h, q.z, B.wall, { n: 6, jit: 0.08 });
+        q.S.cone(r * 0.6, h * 0.42, q.x, h * 0.76 + q.h, q.z, COL.white, { n: 6, jit: 0.03 });
+        if (rng() < 0.6) q.S.cone(r * 0.24, h * 0.48, q.x + r * 0.45, h * 0.24 + q.h, q.z, COL.frostIce, { n: 5 });
+      } else if (B.key === 'fen') {
+        q.S.sph(r * 0.9, q.x, h * 0.22 + q.h, q.z, B.grassD, { s: [1.1, h / Math.max(0.25, r * 1.4), 1.1], w: 7, h: 5, jit: 0.06 });
+        if (rng() < 0.55) {
+          q.S.cyl(0.05, 0.08, h * 0.8, q.x, h * 0.5 + q.h, q.z, COL.woodD, { n: 5 });
+          q.S.sph(r * 0.55, q.x, h * 0.92 + q.h, q.z, B.bushA, { s: [1.2, 0.75, 1.2], w: 6, h: 4 });
+        }
+      } else if (B.key === 'lava') {
+        q.S.cyl(r * 0.45, r, h, q.x, h * 0.46 + q.h, q.z, COL.magmaRock, { n: 6, jit: 0.1 });
+        if (rng() < 0.7) q.G.box(0.06, h * 0.55, r * 0.55, q.x, h * 0.4 + q.h, q.z, H(0xff5a14), { r: [0, rng() * TAU, 0.15] });
+      } else {
+        q.S.cyl(r * 0.68, r, h, q.x, h * 0.46 + q.h, q.z, B.wall, { n: 7, jit: 0.06 });
+        q.S.cyl(r * 0.72, r * 0.72, 0.08, q.x, h * 0.92 + q.h, q.z, B.dirt, { n: 7 });
+        if (rng() < 0.5) q.S.sph(r * 0.75, q.x - r * 0.3, h * 0.18 + q.h, q.z, B.grassL, { s: [1.5, 0.35, 0.9], w: 6, h: 4 });
+      }
+    };
+    const stepE = 0.68;
+    // 後側（-X, -Z）較高、前側（+X, +Z）較矮，避免遮擋鏡頭
+    for (let z = -hh + 0.35; z <= hh - 0.35; z += stepE) {
+      addMtn(-hw + 0.18 + rng.range(0, 0.15), z + rng.range(-0.14, 0.14), rng.range(0.85, 1.55), rng.range(0.38, 0.56));
+      addMtn(-hw + 0.62 + rng.range(0, 0.18), z + rng.range(-0.15, 0.15), rng.range(0.28, 0.52), rng.range(0.24, 0.34));
+      addMtn(hw - 0.16 - rng.range(0, 0.12), z + rng.range(-0.14, 0.14), rng.range(0.28, 0.56), rng.range(0.28, 0.42));
+    }
+    for (let x = -hw + 0.55; x <= hw - 0.55; x += stepE) {
+      addMtn(x + rng.range(-0.14, 0.14), -hh + 0.18 + rng.range(0, 0.15), rng.range(0.85, 1.55), rng.range(0.38, 0.56));
+      addMtn(x + rng.range(-0.15, 0.15), -hh + 0.62 + rng.range(0, 0.18), rng.range(0.28, 0.52), rng.range(0.24, 0.34));
+      addMtn(x + rng.range(-0.14, 0.14), hh - 0.16 - rng.range(0, 0.12), rng.range(0.28, 0.54), rng.range(0.28, 0.42));
+    }
+
+    // 火盆：沿著小路兩旁與塔位附近均勻分布，避開塔位、小路、橘子樹與遮擋物（位置由地圖種子決定）
     const minFireDist = B.braziers > 6 ? 1.65 : 2.4;
     let placed = 0;
     for (let tries = 0; tries < 400 && placed < B.braziers; tries++) {
@@ -395,6 +476,60 @@ export class Terrain {
       (this.pieces[this.pieces.length - 1] as any).sweep = (r + c) / (ROWS + COLS - 2);
     });
 
+    // 流出邊界的水道／岩漿＋側面瀑布（附掛在出口地塊上，隨碎裂與重組動畫一起動作）
+    if (flowPts.length >= 2 && flowExit) {
+      const ek = idx(flowExit.x, flowExit.z);
+      const [ecx, ecz] = center(ek);
+      const wHalf = B.key === 'ash' ? 0.14 : B.key === 'lava' ? 0.24 : 0.18;
+      const colA = B.key === 'lava' ? H(0xff5722) : B.key === 'ash' ? H(0x9a2816) : B.key === 'frost' ? COL.frostIce : B.key === 'fen' ? H(0x4b6a38) : H(0x469eb4);
+      const colB = B.key === 'lava' ? H(0xffc040) : B.key === 'ash' ? H(0xd84315) : B.key === 'frost' ? COL.white : B.key === 'fen' ? H(0x6e8c4a) : H(0x88d4e4);
+      const last = flowPts[flowPts.length - 1], prev = flowPts[flowPts.length - 2];
+      const dx = last.x - prev.x, dz = last.z - prev.z, dl = Math.hypot(dx, dz) || 1;
+      const nx = dx / dl, nz = dz / dl;
+      const dropX = last.x + nx * 0.08, dropZ = last.z + nz * 0.08;
+      const hEdge = groundH(last.x, last.z);
+      const spine: { x: number; y: number; z: number }[] = flowPts.map(p => ({ x: p.x, y: groundH(p.x, p.z) + 0.035, z: p.z }));
+      spine.push({ x: dropX, y: hEdge + 0.01, z: dropZ });
+      spine.push({ x: dropX + nx * 0.04, y: -0.45, z: dropZ + nz * 0.04 });
+      spine.push({ x: dropX + nx * 0.06, y: -1.15, z: dropZ + nz * 0.06 });
+      const pos: number[] = [], col: number[] = [], uvs: number[] = [];
+      let vAcc = 0;
+      const sideV = (i: number) => {
+        const a = spine[Math.max(0, i - 1)], b = spine[Math.min(spine.length - 1, i + 1)];
+        const tx = b.x - a.x, tz = b.z - a.z, tl = Math.hypot(tx, tz) || 1;
+        return [-tz / tl * wHalf, tx / tl * wHalf];
+      };
+      for (let i = 0; i < spine.length - 1; i++) {
+        const a = spine[i], b = spine[i + 1];
+        const segLen = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+        const [ax, az] = sideV(i), [bx, bz] = sideV(i + 1);
+        const v0 = vAcc, v1 = vAcc + segLen * 1.4; vAcc = v1;
+        const p0 = [a.x - ax - ecx, a.y, a.z - az - ecz], p1 = [a.x + ax - ecx, a.y, a.z + az - ecz];
+        const p2 = [b.x - bx - ecx, b.y, b.z - bz - ecz], p3 = [b.x + bx - ecx, b.y, b.z + bz - ecz];
+        const c0 = i >= flowPts.length - 1 ? colB : colA;
+        const c1 = i >= flowPts.length - 2 ? colB : colA;
+        for (const [pt, uv, cc] of [
+          [p0, [0, v0], c0], [p2, [0, v1], c1], [p1, [1, v0], c0],
+          [p1, [1, v0], c0], [p2, [0, v1], c1], [p3, [1, v1], c1],
+        ] as [number[], number[], RGB][]) {
+          pos.push(...pt); uvs.push(...uv); col.push(...cc);
+        }
+      }
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      fg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      fg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      fg.computeVertexNormals();
+      const glowFlow = B.key === 'lava' || B.key === 'ash';
+      const fm = glowFlow
+        ? new THREE.MeshBasicMaterial({ map: Terrain.flowTex(), vertexColors: true, side: THREE.DoubleSide, toneMapped: false })
+        : new THREE.MeshStandardMaterial({ map: Terrain.flowTex(), vertexColors: true, roughness: 0.25, metalness: 0.05, side: THREE.DoubleSide });
+      this.pieces[ek].mesh.add(new THREE.Mesh(fg, fm));
+      this.waterfallTip.set(dropX, -0.95, dropZ);
+      this.waterfallBiome = B.key;
+      this.hasWaterfall = true;
+    }
+
     // 橘子樹：13 顆橘子＝生命值（結構物：重組時從天上落下）
     const t = toWorld(map.tree.x, map.tree.y);
     this.tree.position.set(t.x, groundH(t.x, t.z + 0.15), t.z + 0.15);
@@ -421,23 +556,58 @@ export class Terrain {
     this.fires.push(this.treeHome.clone().add(new THREE.Vector3(0.2, 0.75, -0.1)));
   }
   private treeHome: THREE.Vector3;
+  private waterfallTip = new THREE.Vector3();
+  private waterfallBiome: Biome['key'] = 'ash';
+  private hasWaterfall = false;
+  private flowActive = true;
+  private static flowTexCache: THREE.CanvasTexture | null = null;
+  private static flowTex(): THREE.CanvasTexture {
+    if (Terrain.flowTexCache) return Terrain.flowTexCache;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 19) % 58, y = (i * 23) % 56;
+      g.fillRect(x, y, 6, 12);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return (Terrain.flowTexCache = t);
+  }
   private static glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   /** 地面高度（世界座標） */
   heightAt: (x: number, z: number) => number = () => 0;
   /** 每個塔位石台頂面的高度 */
   slotTop: number[] = [];
 
-  /** 剩幾顆橘子就顯示幾顆；被撞時搖晃 */
-  update(oranges: number, dt: number) {
+  /** 剩幾顆橘子就顯示幾顆；被撞時搖晃；捲動水道紋理與瀑布粒子 */
+  update(oranges: number, dt: number, fx?: Fx) {
     this.oranges.forEach((m, i) => { m.visible = i < oranges; });
     this.treeShake = Math.max(0, this.treeShake - dt * 3);
     const k = this.treeShake;
     this.tree.rotation.z = Math.sin(performance.now() / 40) * 0.08 * k;
     this.tree.rotation.x = Math.cos(performance.now() / 55) * 0.05 * k;
+    if (this.hasWaterfall && dt > 0) {
+      Terrain.flowTex().offset.y -= dt * (this.waterfallBiome === 'frost' ? 0.4 : 0.95);
+      if (fx && this.flowActive && Math.random() < dt * 16) {
+        const w = this.waterfallTip;
+        const c = this.waterfallBiome === 'lava' || this.waterfallBiome === 'ash'
+          ? (Math.random() < 0.5 ? COL.magmaGlow : COL.pharaohGold)
+          : this.waterfallBiome === 'fen' ? COL.mudL : this.waterfallBiome === 'dusk' ? COL.waterW : COL.frostIce;
+        fx.spawn({
+          x: w.x + (Math.random() - 0.5) * 0.28, y: w.y + Math.random() * 0.25, z: w.z + (Math.random() - 0.5) * 0.28,
+          vx: (Math.random() - 0.5) * 0.9, vy: 0.6 + Math.random() * 1.1, vz: (Math.random() - 0.5) * 0.9,
+          c, size: 0.055, life: 0.45, g: -3.5
+        });
+      }
+    }
   }
 
   /** 碎裂：每塊依「左上→右下」順序加亂數延遲往下掉、翻滾；回傳這一幀新掉落的塊數（給畫面震動） */
   crumble(t: number, fx: Fx): number {
+    this.flowActive = false;
     let started = 0;
     for (const p of this.pieces) {
       if (!p.delay) p.delay = 0.15 + Math.random() * 0.55 + (p as any).sweep * 1.0;
@@ -476,8 +646,9 @@ export class Terrain {
   }
 
   /** 重組開始前：全部藏起來 */
-  hideAll() { for (const p of this.pieces) { p.mesh.visible = false; p.delay = 0; p.dusted = false; } this.tree.visible = false; }
+  hideAll() { this.flowActive = false; for (const p of this.pieces) { p.mesh.visible = false; p.delay = 0; p.dusted = false; } this.tree.visible = false; }
   settle() {
+    this.flowActive = true;
     for (const p of this.pieces) { p.mesh.visible = true; p.mesh.position.set(p.cx, 0, p.cz); p.mesh.rotation.set(0, 0, 0); }
     this.tree.visible = true; this.tree.position.copy(this.treeHome); this.tree.rotation.set(0, 0, 0);
   }

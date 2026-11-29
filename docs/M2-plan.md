@@ -256,10 +256,16 @@
 - 修正 6 隻 `biped` 雙足怪（暴躁、泥彈、啦啦隊、雪原巨卡皮、女王、法老）髖關節與軀幹接合（露出腿長佔身高 25–30%、上端嵌入軀幹約 19%、腳掌貼地、重心置中、髖關節擺動步幅）。
 - Boss 特寫期間隱藏 Boss 血條並排隊 toast；左上地圖標籤改為單行不換行。
 
-### A21 公開發布準備　分支 `antigravity/public-release`
+### A21 公開發布準備　分支 `antigravity/public-release`　✅ 已合併（PR #70）
 **白名單：** `README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`media/`、`index.html`（只改 `<head>`）、`src/render/90-main.ts`（只加螢幕常亮）、`package.json`、`docs/M2-plan.md`
 - 新增 MIT `LICENSE`、補齊 `THIRD_PARTY_NOTICES.md`（Cinderwatch + three.js）、更新 `package.json` 與 `index.html` `<head>`（viewport-fit、SVG favicon、OG/Twitter 預覽）、`90-main.ts` 加入 `navigator.wakeLock`。
 - 產生 `media/` 宣傳圖（`screenshot.jpg`、`biomes.jpg`、`bosses.jpg`、`bestiary.jpg`、`branches.jpg`，各 ≤ 400 KB）與 `gameplay-20s.mp4`（≤ 6 MB），並重寫完整 `README.md`。
+
+### A22 邊緣山巒＋流出水道＋水滴飛行＋圖鑑更新提示　分支 `antigravity/edge-scenery-coinfly-dexnotice`
+**白名單：** `src/render/30-terrain.ts`、`src/render/40-fx.ts`、`src/render/41-weather.ts`、`src/render/00-util.ts`、`src/render/61-actors.ts`、`src/render/72-ui.ts`、`src/render/73-loadout.ts`、`src/render/74-portrait.ts`、`src/render/90-main.ts`、`index.html`、`docs/M2-plan.md`
+- 5 張地圖外圍低多邊形山巒／峭壁（依地圖種子、不遮塔位與小路）與流出邊界的水道／岩漿瀑布（UV 捲動＋下落粒子，隨碎裂／重組一起動作）。
+- `clean`／`callEarly`／`waveEnd`／`income` 水滴飛到右上角水滴數（上限 40 顆、暫停同停、`prefers-reduced-motion` 直加、到達放大 1.15 倍回彈）。
+- 首次洗淨怪物跳出附 `74-portrait` 小頭像的「圖鑑更新」toast（Boss 特寫期間排隊），並以 `localStorage` `capy-dex-new` 顯示圖鑑分頁橘色小點與卡片 `NEW` 標記。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

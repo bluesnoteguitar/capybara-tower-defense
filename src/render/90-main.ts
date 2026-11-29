@@ -4,6 +4,7 @@ import { Sim, DEFAULT_LOADOUT, defaultData } from '../logic/sim';
 import type { TowerType, EnemyType } from '../logic/sim';
 import { Meta, sanitizeMeta, applyEvents, newlyUnlocked } from '../logic/meta';
 import { LoadoutScreen } from './73-loadout';
+import { getPortrait } from './74-portrait';
 import { parseFlags } from '../debug/flags';
 import { damp } from './00-util';
 import { Post } from './20-post';
@@ -369,7 +370,11 @@ export function startGame() {
   let meta: Meta = (() => { try { return sanitizeMeta(JSON.parse(store.get('capy-meta') ?? 'null')); } catch { return sanitizeMeta(null); } })();
   let metaDirty = false, metaSaveT = 0;
   let lastLoadout = (() => { try { return JSON.parse(store.get('capy-loadout') ?? 'null') as TowerType[]; } catch { return null; } })() ?? DEFAULT_LOADOUT;
+  const dexNew = new Set<string>((() => { try { const r = JSON.parse(store.get('capy-dex-new') ?? '[]'); return Array.isArray(r) ? r.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } })());
+  const saveDexNew = () => store.set('capy-dex-new', JSON.stringify([...dexNew]));
   const loadout = new LoadoutScreen(defaultData);
+  loadout.dexNew = dexNew;
+  loadout.onDexSeen = () => saveDexNew();
   dev.onUnlockAll = on => { loadout.unlockAll = on; };
   dev.onBookAll = on => { loadout.bookAll = on; };
   /** 開新的一局：用選好的四塔重建 Sim 與戰場 */
@@ -381,7 +386,7 @@ export function startGame() {
     applyBiome();
     actors = new Actors(scene, fx, terrain); actors.setNight(!terrain.biome.day); wireActors();
     weather.setBiome(terrain.biome.weather);
-    seenBossesInRun.clear(); bossIntro = null; introFlash = 0; ui.hideBossIntro(); ui.setToastHold(false);
+    seenBossesInRun.clear(); bossIntro = null; introFlash = 0; ui.hideBossIntro(); ui.setToastHold(false); ui.clearFlyingCoins();
     CAM.base = fitBase(CAM.aspect); resetCam();
     ui.selected = null;
     ui.paused = false;
@@ -468,6 +473,18 @@ export function startGame() {
     const evs = sim.drainEvents();
     let newBossIntro: { id: number; type: EnemyType } | null = null;
     if (evs.length) {
+      for (const ev of evs) {
+        if (ev.t === 'clean' && ev.reward > 0) {
+          const [sx, sy] = toScreen(toWorld(ev.x, ev.y));
+          ui.flyCoins(sx, sy, ev.reward);
+        } else if (ev.t === 'income' && ev.amount > 0) {
+          const [sx, sy] = toScreen(toWorld(ev.x, ev.y));
+          ui.flyCoins(sx, sy, ev.amount);
+        } else if (ev.t === 'waveEnd') {
+          const bonus = 45 + ev.wave * 12;
+          ui.flyCoins(window.innerWidth * 0.5, window.innerHeight * 0.65, bonus);
+        }
+      }
       const bi = evs.find(e => e.t === 'bossIntro') as { t: 'bossIntro'; id: number; type: EnemyType } | undefined;
       if (bi) {
         newBossIntro = bi;
@@ -484,7 +501,17 @@ export function startGame() {
       }
       const before = meta;
       meta = applyEvents(meta, evs, sim.d);
-      if (meta !== before) metaDirty = true;
+      if (meta !== before) {
+        metaDirty = true;
+        for (const [type, entry] of Object.entries(meta.bestiary)) {
+          if ((before.bestiary[type]?.cleaned ?? 0) === 0 && entry.cleaned > 0) {
+            dexNew.add(type);
+            saveDexNew();
+            const def = sim.d.enemies[type];
+            if (def) ui.toast(`圖鑑更新：${def.name}`, 2800, getPortrait(type, false));
+          }
+        }
+      }
       for (const t of newlyUnlocked(meta, sim.d)) {
         ui.toast(`🔓 新塔解鎖：${sim.d.towers[t].name}！下一局開局時可以選`, 4200);
         meta = { ...meta, announced: [...meta.announced, t] };
@@ -499,7 +526,8 @@ export function startGame() {
     else if (sim.phase === 'build' && terrain.pieces[0].mesh.position.y !== 0) terrain.settle();
 
     fx.update(bossIntro ? rdt : dt);
-    terrain.update(Math.ceil(sim.oranges / sim.maxHp * 13), dt); // 樹上 13 顆模型依比例顯示
+    ui.updateCoins(dt);
+    terrain.update(Math.ceil(sim.oranges / sim.maxHp * 13), dt, fx); // 樹上 13 顆模型依比例顯示
     if (bossIntro) {
       const prevT = bossIntro.t;
       bossIntro.t += rdt;
