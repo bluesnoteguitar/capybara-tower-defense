@@ -1,7 +1,7 @@
 // 90 主迴圈：渲染器、攝影機、輸入、固定 1/60 秒步進（概念參考 Cinderwatch 90-main.js，MIT）
 import * as THREE from 'three';
 import { Sim, DEFAULT_LOADOUT, defaultData } from '../logic/sim';
-import type { TowerType } from '../logic/sim';
+import type { TowerType, EnemyType } from '../logic/sim';
 import { Meta, sanitizeMeta, applyEvents, newlyUnlocked } from '../logic/meta';
 import { LoadoutScreen } from './73-loadout';
 import { parseFlags } from '../debug/flags';

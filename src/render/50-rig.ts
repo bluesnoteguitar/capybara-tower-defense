@@ -11,7 +11,7 @@ function attachRim(mat: THREE.MeshStandardMaterial, u: { value: number }) {
     s.uniforms.uRim = u;
     s.fragmentShader = 'uniform float uRim;\n' + s.fragmentShader.replace(
       '#include <dithering_fragment>',
-      'float rf=pow(1.0-clamp(dot(normalize(vNormal),normalize(vViewPosition)),0.0,1.0),2.2);gl_FragColor.rgb+=vec3(1.0,0.72,0.42)*rf*uRim;\n#include <dithering_fragment>',
+      'float rf=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),2.2);gl_FragColor.rgb+=vec3(1.0,0.72,0.42)*rf*uRim;\n#include <dithering_fragment>',
     );
   };
 }
