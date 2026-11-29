@@ -4,7 +4,21 @@ import { COL, RGB, mixC, makeRng, damp, TAU } from './00-util';
 import { Soup, makeMat } from './10-gfx';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+export const NIGHT_RIM_STRENGTH = 0.42;
+const mudRimU = { value: 0 };
+function attachRim(mat: THREE.MeshStandardMaterial, u: { value: number }) {
+  mat.onBeforeCompile = s => {
+    s.uniforms.uRim = u;
+    s.fragmentShader = 'uniform float uRim;\n' + s.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      'float rf=pow(1.0-clamp(dot(normalize(vNormal),normalize(vViewPosition)),0.0,1.0),2.2);gl_FragColor.rgb+=vec3(1.0,0.72,0.42)*rf*uRim;\n#include <dithering_fragment>',
+    );
+  };
+}
+export function setMudNight(on: boolean) { mudRimU.value = on ? NIGHT_RIM_STRENGTH : 0; }
+
 const MUD_MAT = makeMat({ rough: 0.95 });
+attachRim(MUD_MAT, mudRimU);
 const SHADOW_MAT = new THREE.MeshBasicMaterial({ color: 0x101418, transparent: true, opacity: 0.35, depthWrite: false });
 const SHADOW_GEO = new THREE.CircleGeometry(0.42, 12);
 
@@ -85,6 +99,8 @@ export class Capy {
   private dirtTint: RGB = [0.5, 0.42, 0.35];
   private magmaMat: THREE.MeshStandardMaterial | null = null;
   private staffMat: THREE.MeshStandardMaterial | null = null;
+  private extraMat: THREE.Material[] = [];
+  private rimU = { value: 0 };
   private accTorso = new THREE.Group();
   private accHead = new THREE.Group();
   private accArmL = new THREE.Group();
@@ -99,6 +115,7 @@ export class Capy {
     const G = geo(), rng = makeRng(seed);
     this.phaseSeed = rng() * TAU;
     this.mat = makeMat();
+    attachRim(this.mat, this.rimU);
     const add = (g: THREE.BufferGeometry, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
       const m = new THREE.Mesh(g, this.mat); m.castShadow = true; m.receiveShadow = true;
       m.position.set(x, y, z); parent.add(m); return m;
@@ -168,6 +185,8 @@ export class Capy {
     this.peekPups = []; this.claws = [];
     this.magmaMat?.dispose(); this.magmaMat = null;
     this.staffMat?.dispose(); this.staffMat = null;
+    for (const m of this.extraMat) m.dispose();
+    this.extraMat = [];
     this.bossState = 'idle'; this.magmaHeat = 0;
     this.baseTint = [1, 1, 1];
     this.dirtTint = [0.5, 0.42, 0.35];
@@ -291,8 +310,12 @@ export class Capy {
       this.bodyPlan = 'burrower';
       addPart(this.accHead, s => {
         s.box(0.5, 0.1, 0.46, 0, 0.24, 0.18, COL.pharaohGold);
-        s.cyl(0.1, 0.1, 0.12, 0, 0.32, 0.42, COL.flowerY, { n: 8, r: [Math.PI / 2, 0, 0] });
       });
+      // 自發光礦工燈（夜間明顯）
+      const lm = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+      this.extraMat.push(lm);
+      const ls = new Soup(); ls.cyl(0.1, 0.1, 0.12, 0, 0.32, 0.42, COL.flowerY, { n: 8, r: [Math.PI / 2, 0, 0] });
+      this.accHead.add(new THREE.Mesh(ls.build(), lm));
       for (const x of [-1, 1]) {
         const claw = addPart(this.accTorso, s => {
           s.box(0.16, 0.12, 0.42, x * 0.42, 0.26, 0.54, COL.stoneD);
@@ -349,12 +372,15 @@ export class Capy {
         s.sph(1, 0, 0.82, -0.04, COL.white, { s: [0.42, 0.16, 0.48], w: 8, h: 5 });
         for (const x of [-0.38, 0.38]) s.cone(0.09, 0.3, x, 0.78, 0.12, COL.frostIce, { n: 5, r: [0.1, 0, x < 0 ? 0.4 : -0.4] });
       });
-      addPart(this.accHead, s => {
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * TAU;
-          s.cone(0.055, i % 2 ? 0.32 : 0.22, Math.cos(a) * 0.2, 0.42, 0.14 + Math.sin(a) * 0.2, i % 2 ? COL.frostIce : COL.white, { n: 5 });
-        }
-      });
+      // 自發光冰柱王冠
+      const cm = new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: new THREE.Color(0x38bdf8), emissiveIntensity: 0.55, roughness: 0.3 });
+      this.extraMat.push(cm);
+      const cs = new Soup();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU;
+        cs.cone(0.055, i % 2 ? 0.32 : 0.22, Math.cos(a) * 0.2, 0.42, 0.14 + Math.sin(a) * 0.2, i % 2 ? COL.frostIce : COL.white, { n: 5 });
+      }
+      this.accHead.add(new THREE.Mesh(cs.build(), cm));
     } else if (type === 'queen') {
       // 卡皮女王 biped：垂墜粉紅披風＋右手權杖
       setBiped();
@@ -408,6 +434,8 @@ export class Capy {
     }
     this.setDirt(this.dirt);
   }
+
+  setNight(on: boolean) { this.rimU.value = on ? NIGHT_RIM_STRENGTH : 0; }
 
   setMagmaHeat(heat: number) {
     this.magmaHeat = Math.max(0, Math.min(1, heat));

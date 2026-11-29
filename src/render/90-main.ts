@@ -99,6 +99,7 @@ export function startGame() {
   applyBiome();
   const fx = new Fx(scene);
   let actors = new Actors(scene, fx, terrain);
+  actors.setNight(!terrain.biome.day);
   const ui = new UI(() => sim);
   if (flags.speed != null) ui.speed = flags.speed;
   const dev = new DevPanel(() => sim, ui);
@@ -181,6 +182,15 @@ export function startGame() {
   };
   let savedCam: { x: number; z: number; zoom: number; manual: boolean } | null = null;
   let camFocus = false;
+  let camReturn = false;
+  let bossIntro: { id: number; type: EnemyType; t: number; saved: { x: number; z: number; zoom: number; manual: boolean }; canSkip: boolean } | null = null;
+  const seenBossesInRun = new Set<string>();
+  const endBossIntro = () => {
+    if (!bossIntro) return;
+    CAM.tx = bossIntro.saved.x; CAM.tz = bossIntro.saved.z; CAM.tzoom = bossIntro.saved.zoom; CAM.manual = bossIntro.saved.manual;
+    bossIntro = null; camReturn = true;
+    ui.hideBossIntro();
+  };
   function zoomAt(f: number, clientX: number, clientY: number) {
     savedCam = null; camFocus = false;
     CAM.manual = true;
@@ -227,6 +237,7 @@ export function startGame() {
     const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
     if (!p) return;
     if (gesture === 'tap' && ptrs.size === 0) {
+      if (bossIntro) { if (bossIntro.canSkip) endBossIntro(); ptrs.clear(); gesture = null; return; }
       const now = performance.now();
       if (now - lastTap < 300) { resetCam(); lastTap = 0; }
       else {
@@ -314,8 +325,9 @@ export function startGame() {
     scene.remove(terrain.root); terrain = new Terrain(sim.map, sim.level); scene.add(terrain.root);
     (scene.background as THREE.Color).setHex(terrain.biome.sky);
     applyBiome();
-    actors = new Actors(scene, fx, terrain); wireActors();
+    actors = new Actors(scene, fx, terrain); actors.setNight(!terrain.biome.day); wireActors();
     weather.setBiome(terrain.biome.weather);
+    seenBossesInRun.clear(); bossIntro = null; ui.hideBossIntro();
     CAM.base = fitBase(CAM.aspect); resetCam();
     ui.selected = null;
     ui.paused = false;
@@ -331,8 +343,8 @@ export function startGame() {
   let last = performance.now(), acc = 0;
   function frame(now: number) {
     const dtMs = Math.min(100, now - last); last = now;
-    // 暫停：規則層與特效都停住，只有鏡頭與介面繼續動（可以暫停時慢慢蓋塔）
-    const run = ui.paused ? 0 : ui.speed;
+    // 暫停或 Boss 出場特寫：規則層步進停住
+    const run = (ui.paused || bossIntro) ? 0 : ui.speed;
     acc += (dtMs / 1000) * run;
     const step = 1 / 60;
     let steps = 0;
@@ -345,6 +357,7 @@ export function startGame() {
       scene.remove(terrain.root);
       terrain = new Terrain(sim.map, sim.level); terrain.hideAll(); scene.add(terrain.root);
       actors.terrain = terrain;
+      actors.setNight(!terrain.biome.day);
       CAM.base = fitBase(CAM.aspect); resetCam();
       ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}・10 波後迎戰 Boss`);
       weather.setBiome(terrain.biome.weather);
@@ -372,6 +385,18 @@ export function startGame() {
     }
     const evs = sim.drainEvents();
     if (evs.length) {
+      const bi = evs.find(e => e.t === 'bossIntro') as { t: 'bossIntro'; id: number; type: EnemyType } | undefined;
+      if (bi) {
+        ui.forceCloseMenu();
+        const saved = { x: CAM.tx, z: CAM.tz, zoom: CAM.tzoom, manual: CAM.manual };
+        bossIntro = { id: bi.id, type: bi.type, t: 0, saved, canSkip: seenBossesInRun.has(bi.type) };
+        seenBossesInRun.add(bi.type);
+        const def = sim.d.enemies[bi.type];
+        ui.showBossIntro(def.name, def.tip ?? '');
+        const b = sim.enemies.find(e => e.id === bi.id);
+        if (b) { const p = toWorld(b.x, b.y); CAM.tx = p.x; CAM.tz = p.z; }
+        CAM.tzoom = 1.65; CAM.manual = true; camFocus = true; camReturn = false;
+      }
       const before = meta;
       meta = applyEvents(meta, evs, sim.d);
       if (meta !== before) metaDirty = true;
@@ -390,6 +415,12 @@ export function startGame() {
     terrain.update(Math.ceil(sim.oranges / sim.maxHp * 13), dt); // 樹上 13 顆模型依比例顯示
 
     const rdt = (dtMs / 1000) || 0.016;
+    if (bossIntro) {
+      bossIntro.t += rdt;
+      const b = sim.enemies.find(e => e.id === bossIntro!.id);
+      if (b) { const p = toWorld(b.x, b.y); CAM.tx = p.x; CAM.tz = p.z; }
+      if (bossIntro.t >= 2.0) endBossIntro();
+    }
     const sel = ui.selected;
     const rallyT = ui.rallyTowerId != null ? sim.towers.find(q => q.id === ui.rallyTowerId) ?? null : null;
     const activeSlot = sel ?? rallyT?.slot ?? null;
@@ -433,11 +464,11 @@ export function startGame() {
       CAM.tx = away ? 0 : home.x + fx; CAM.tz = away ? 0 : home.z + fz;
       CAM.tzoom = away ? 0.62 : boss ? 1.14 : 1;
     }
-    const pr = camFocus ? 12 : CAM.manual ? 30 : 0.9, zr = camFocus ? 12 : CAM.manual ? 30 : CAM.tzoom < CAM.zoom ? 1.1 : 0.7;
+    const pr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : 0.9, zr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : CAM.tzoom < CAM.zoom ? 1.1 : 0.7;
     CAM.x = damp(CAM.x, CAM.tx, pr, rdt);
     CAM.z = damp(CAM.z, CAM.tz, pr, rdt);
     CAM.zoom = damp(CAM.zoom, CAM.tzoom, zr, rdt);
-    if (camFocus && Math.hypot(CAM.x - CAM.tx, CAM.z - CAM.tz) < 0.01 && Math.abs(CAM.zoom - CAM.tzoom) < 0.01) camFocus = false;
+    if ((camFocus || camReturn) && Math.hypot(CAM.x - CAM.tx, CAM.z - CAM.tz) < 0.01 && Math.abs(CAM.zoom - CAM.tzoom) < 0.01) { camFocus = false; camReturn = false; }
     applyCamera((Math.random() - 0.5) * actors.shake * 0.22, (Math.random() - 0.5) * actors.shake * 0.22);
 
     post.render(scene, cam);

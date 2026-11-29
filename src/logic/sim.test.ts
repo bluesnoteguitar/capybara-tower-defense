@@ -585,3 +585,46 @@ describe('A16 勇士澡堂集合點', () => {
     expect(run()).toEqual(run());
   });
 });
+
+describe('A19 Boss 出場與首次技能計時', () => {
+  it('Boss 生成發出 bossIntro 且約 0.4 秒觸發首次技能（stomp / summon / dashWarn / bossRoar）', () => {
+    const cases: [number, string, string][] = [
+      [0, 'okapika', 'dashWarn'],
+      [1, 'frostking', 'stomp'],
+      [2, 'queen', 'summon'],
+      [3, 'magma', 'bossRoar'],
+    ];
+    for (const [level, bossType, expectedSkill] of cases) {
+      const s = new Sim(42);
+      s.debugSetLevel(level);
+      s.phase = 'build';
+      s.debugJumpTo(10);
+      s.startWave();
+      s.drainEvents();
+      let gotIntro = false, gotSkill = false;
+      for (let i = 0; i < 60 * 10; i++) {
+        s.step(1 / 60);
+        for (const ev of s.drainEvents()) {
+          if (ev.t === 'bossIntro' && ev.type === bossType) gotIntro = true;
+          if (ev.t === expectedSkill) gotSkill = true;
+        }
+        if (gotIntro && gotSkill) break;
+      }
+      expect(gotIntro).toBe(true);
+      expect(gotSkill).toBe(true);
+    }
+  });
+  it('Boss 出場與首次技能同種子可重現', () => {
+    const run = () => {
+      const s = new Sim(99);
+      s.debugSetLevel(1); s.phase = 'build'; s.debugJumpTo(10); s.startWave();
+      const log: string[] = [];
+      for (let i = 0; i < 60 * 8; i++) {
+        s.step(1 / 60);
+        for (const ev of s.drainEvents()) if (ev.t === 'bossIntro' || ev.t === 'stomp') log.push(`${i}:${ev.t}`);
+      }
+      return log;
+    };
+    expect(run()).toEqual(run());
+  });
+});

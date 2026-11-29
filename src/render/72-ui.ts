@@ -46,6 +46,8 @@ export class UI {
   private key = '';
   private hudKey = '';
   private hud = $('hud');
+  private remEl = $('rem');
+  private bossIntroEl = $('bossIntro');
   private menu = $('menu');
   private dock = $('dock');
   private overlay = $('overlay');
@@ -130,6 +132,15 @@ export class UI {
     this.key = ''; this.hudKey = '';
   }
 
+  /** 強制關閉建塔／升級選單與暫停（Boss 出場特寫前呼叫） */
+  forceCloseMenu() { this.closeMenu(); this.paused = false; this.quitConfirm = false; this.key = ''; this.hudKey = ''; }
+
+  showBossIntro(name: string, tip: string) {
+    this.bossIntroEl.innerHTML = `<h2>${icon('crown', 26)} ${esc(name)}</h2><p>${esc(tip)}</p>`;
+    this.bossIntroEl.hidden = false;
+  }
+  hideBossIntro() { this.bossIntroEl.hidden = true; }
+
   togglePause() { this.paused = !this.paused; this.autoPaused = false; this.quitConfirm = false; this.key = ''; this.hudKey = ''; }
 
   select(slot: number | null) {
@@ -170,10 +181,11 @@ export class UI {
     if (hk !== this.hudKey) {
       this.hudKey = hk;
       const bossMark = s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? `・${icon('crown', 14)} Boss` : '';
-      const remLine = rem >= 0 ? `<span class="rem">剩 ${rem} 隻</span>` : '';
-      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b>${remLine}<span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
+      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
         <div class="hr"><b class="coin">${icon('drop', 20)}${s.coins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
         <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${icon(this.paused ? 'play' : 'pause', 18)}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic${muted ? ' on' : ''}" data-a="mute" aria-label="${muted ? '開啟音效' : '靜音'}">${icon(muted ? 'soundOff' : 'soundOn', 18)}</button><button class="ic" data-a="view" aria-label="回到全圖">${icon('fit', 18)}</button></div></div>`;
+      if (rem >= 0) { this.remEl.textContent = `剩 ${rem} 隻`; this.remEl.hidden = false; }
+      else this.remEl.hidden = true;
     }
 
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
