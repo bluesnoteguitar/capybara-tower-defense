@@ -219,10 +219,12 @@ export class Capy {
     const setBiped = () => {
       this.bodyPlan = 'biped';
       this.legs[0].visible = this.legs[1].visible = false;
-      this.legs[2].position.set(-0.22, 0.3, -0.05);
-      this.legs[3].position.set(0.22, 0.3, -0.05);
+      this.legs[2].position.set(-0.2, 0.36, -0.22);
+      this.legs[3].position.set(0.2, 0.36, -0.22);
+      this.legs[2].scale.set(1.05, 1.31, 1.05);
+      this.legs[3].scale.set(1.05, 1.31, 1.05);
       this.armL.visible = this.armR.visible = true;
-      this.torso.position.set(0, 0.56, -0.04);
+      this.torso.position.set(0, 0.34, 0.28);
       this.torso.rotation.x = -1.24;
       this.head.position.set(0, 0.62, 0.46);
     };
@@ -494,9 +496,10 @@ export class Capy {
 
     if (this.bodyPlan === 'biped') {
       const k = this.engaged ? 0.25 : amp;
-      this.legs[2].rotation.x = sw * 0.75 * k;
-      this.legs[3].rotation.x = -sw * 0.75 * k;
-      bob = 0.56 + Math.abs(sw) * 0.05 * k;
+      const idleBend = 0.14 * (1 - k);
+      this.legs[2].rotation.x = sw * 0.45 * k + idleBend;
+      this.legs[3].rotation.x = -sw * 0.45 * k - idleBend * 0.5;
+      bob = 0.34 + Math.abs(sw) * 0.03 * k;
       this.torso.rotation.x = -1.24 + (this.engaged ? Math.sin(tNow * 9) * 0.14 : 0);
       this.torso.rotation.z = this.variant === 'bomber' ? sw * 0.18 * k : sw * 0.09 * k;
       if (this.variant === 'drummer') {

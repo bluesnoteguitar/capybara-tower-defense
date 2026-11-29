@@ -245,10 +245,16 @@
 - 剩餘怪物數移至正中上方（22px、去背、與 toast 不重疊）。
 - `bossFirstCast: 0.4`、`bossIntro`／`bossRoar` 事件與 2 秒特寫鏡頭（第 2 次起可點畫面跳過），特寫完立即施放第一次特技。
 
-### A19b Boss 出場特寫招牌動作　分支 `antigravity/boss-intro-pose`
+### A19b Boss 出場特寫招牌動作　分支 `antigravity/boss-intro-pose`　✅ 已合併（PR #65）
 **白名單：** `src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/90-main.ts`、`src/render/72-ui.ts`、`index.html`、`docs/M2-plan.md`
 - `Capy` 新增 `playIntro(type)` 與 `introT`，在 `update(dt)` 用 ease 計算 5 隻 Boss 招牌動作（0–0.5s 轉向鏡頭、0.5–1.8s 預備→重點震動＋名稱彈跳＋回彈、1.8–2.0s 回備戰姿勢），跳過時立即中止。
 - 5 隻 Boss 專屬特效：歐卡皮卡泥霧鼻息、雪原巨卡皮冰冠閃光＋飄雪白霧、卡皮女王轉圈披風＋粉紅星光、熔岩巨像裂縫火星＋`uExpo` 暖閃、沙丘法老頓杖沙圈＋金色光柱。
+
+### A20 暗地圖火炬增設＋雙足怪腿部比例修正＋Boss 特寫細節　分支 `antigravity/night-torches-biped-fix`
+**白名單：** `src/render/30-terrain.ts`、`src/render/90-main.ts`、`src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/72-ui.ts`、`index.html`、`docs/M2-plan.md`
+- 暗地圖（`ash`、`lava`）火炬增至 10–11 支（沿小路兩側與塔位附近均勻分布，位置由地圖種子決定），維持 6 盞 `PointLight` 每 0.5 秒平滑指派給最近 6 支火炬（0.3s 漸變），其餘火炬繪製火焰 glow 與共用 `InstancedMesh` 地上暖色光圈。
+- 修正 6 隻 `biped` 雙足怪（暴躁、泥彈、啦啦隊、雪原巨卡皮、女王、法老）髖關節與軀幹接合（上端嵌入軀幹約 20%、腿長佔身高 25–30%、腳掌貼地、重心置中、髖關節擺動步幅）。
+- Boss 特寫期間隱藏 Boss 血條並排隊 toast；左上地圖標籤改為單行不換行。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

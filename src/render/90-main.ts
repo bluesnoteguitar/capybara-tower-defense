@@ -72,13 +72,26 @@ export function startGame() {
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
     return new THREE.CanvasTexture(c);
   })();
-  const fires: { light: THREE.PointLight; glow: THREE.Sprite; ph: number }[] = [];
+  // 火光：固定 6 盞點光源（每 0.5 秒平滑指派給離鏡頭最近的 6 支火炬）＋全火炬火焰 glow 與地上 additive 暖色光圈
+  const MAX_FIRES = 16;
+  const fires: { light: THREE.PointLight; curIdx: number; targetIdx: number; fade: number; ph: number }[] = [];
   for (let i = 0; i < 6; i++) {
     const light = new THREE.PointLight(0xff9a48, 0, 5.2, 1.6);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    glow.scale.setScalar(1.1); scene.add(light, glow);
-    fires.push({ light, glow, ph: i * 1.7 });
+    scene.add(light);
+    fires.push({ light, curIdx: -1, targetIdx: -1, fade: 0, ph: i * 1.7 });
   }
+  const fireGlows: THREE.Sprite[] = [];
+  for (let i = 0; i < MAX_FIRES; i++) {
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    glow.scale.setScalar(1.1); scene.add(glow);
+    fireGlows.push(glow);
+  }
+  const torchDiscMat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffa652, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.42 });
+  const torchDiscs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), torchDiscMat, MAX_FIRES);
+  torchDiscs.frustumCulled = false;
+  scene.add(torchDiscs);
+  const torchM4 = new THREE.Matrix4();
+  let fireRetargetT = 0;
   let fireOn = 1;
   const baseLight = { hemi: 1, sun: 1 };
   const applyBiome = () => {
@@ -92,7 +105,26 @@ export function startGame() {
     U.uShadow.value.set(B.day ? 0.0 : -0.01, B.day ? 0.004 : 0.0, B.day ? 0.012 : 0.035);
     U.uHigh.value.set(B.day ? 0.02 : 0.05, B.day ? 0.012 : 0.02, B.day ? -0.01 : -0.03);
     U.uGrain.value.x = B.day ? 0.035 : 0.055;
-    fires.forEach((f, i) => { const p = terrain.fires[i]; f.light.visible = f.glow.visible = !!p; if (p) { f.light.position.copy(p); f.glow.position.copy(p); } });
+    const fc = Math.min(MAX_FIRES, terrain.fires.length);
+    for (let i = 0; i < MAX_FIRES; i++) {
+      const p = i < fc ? terrain.fires[i] : null;
+      fireGlows[i].visible = !!p;
+      if (p) {
+        fireGlows[i].position.copy(p);
+        torchM4.makeScale(2.5, 1, 2.5).setPosition(p.x, terrain.heightAt(p.x, p.z) + 0.03, p.z);
+        torchDiscs.setMatrixAt(i, torchM4);
+      }
+    }
+    torchDiscs.count = B.day ? 0 : fc;
+    torchDiscs.instanceMatrix.needsUpdate = true;
+    fires.forEach((f, i) => {
+      const idx = i < fc ? i : -1;
+      f.curIdx = f.targetIdx = idx;
+      f.fade = idx >= 0 ? 1 : 0;
+      f.light.visible = idx >= 0;
+      if (idx >= 0) f.light.position.copy(terrain.fires[idx]);
+    });
+    fireRetargetT = 0;
     document.body.classList.toggle('day', B.day);
     audio.setBiome(B.key);
   };
@@ -194,6 +226,7 @@ export function startGame() {
     CAM.tx = bossIntro.saved.x; CAM.tz = bossIntro.saved.z; CAM.tzoom = bossIntro.saved.zoom; CAM.manual = bossIntro.saved.manual;
     bossIntro = null; camReturn = true;
     ui.hideBossIntro();
+    ui.setToastHold(false);
   };
   function zoomAt(f: number, clientX: number, clientY: number) {
     savedCam = null; camFocus = false;
@@ -338,7 +371,7 @@ export function startGame() {
     applyBiome();
     actors = new Actors(scene, fx, terrain); actors.setNight(!terrain.biome.day); wireActors();
     weather.setBiome(terrain.biome.weather);
-    seenBossesInRun.clear(); bossIntro = null; introFlash = 0; ui.hideBossIntro();
+    seenBossesInRun.clear(); bossIntro = null; introFlash = 0; ui.hideBossIntro(); ui.setToastHold(false);
     CAM.base = fitBase(CAM.aspect); resetCam();
     ui.selected = null;
     ui.paused = false;
@@ -374,15 +407,43 @@ export function startGame() {
       weather.setBiome(terrain.biome.weather);
       applyBiome();
     }
-    // 火光：碎裂時熄滅、新地圖組好後點亮；每盞各自閃爍
+    // 火光：碎裂時熄滅、新地圖組好後點亮；每 0.5 秒將 6 盞點光源指派給離鏡頭最近的 6 支火炬並以 0.3 秒漸變
+    const rdt = (dtMs / 1000) || 0.016;
     const wantFire = sim.phase === 'crumble' || (sim.phase === 'rise' && sim.phaseT < 2.6) ? 0 : 1;
     fireOn += (wantFire - fireOn) * (1 - Math.exp(-4 * dt));
-    for (const f of fires) {
-      const fl = 0.82 + Math.sin(gameTime * 9 + f.ph) * 0.08 + Math.sin(gameTime * 23 + f.ph * 3) * 0.06 + (Math.random() - 0.5) * 0.06;
-      f.light.intensity = 9 * terrain.biome.fire * fl * fireOn;
-      (f.glow.material as THREE.SpriteMaterial).opacity = 0.55 * fl * fireOn;
-      f.glow.scale.setScalar(1.0 + fl * 0.25);
+    const fc = Math.min(MAX_FIRES, terrain.fires.length);
+    fireRetargetT -= rdt;
+    if (fireRetargetT <= 0 && fc > 0) {
+      fireRetargetT = 0.5;
+      const top = Array.from({ length: fc }, (_, i) => i)
+        .sort((a, b) => Math.hypot(terrain.fires[a].x - CAM.x, terrain.fires[a].z - CAM.z) - Math.hypot(terrain.fires[b].x - CAM.x, terrain.fires[b].z - CAM.z))
+        .slice(0, 6);
+      const topSet = new Set(top);
+      const used = new Set<number>();
+      for (const f of fires) if (topSet.has(f.curIdx)) { f.targetIdx = f.curIdx; used.add(f.curIdx); }
+      const freeTop = top.filter(i => !used.has(i));
+      for (const f of fires) if (!topSet.has(f.curIdx)) f.targetIdx = freeTop.shift() ?? -1;
     }
+    for (const f of fires) {
+      if (f.curIdx !== f.targetIdx) {
+        f.fade = Math.max(0, f.fade - rdt / 0.15);
+        if (f.fade === 0) {
+          f.curIdx = f.targetIdx;
+          f.light.visible = f.curIdx >= 0;
+          if (f.curIdx >= 0) f.light.position.copy(terrain.fires[f.curIdx]);
+        }
+      } else if (f.curIdx >= 0) {
+        f.fade = Math.min(1, f.fade + rdt / 0.15);
+      }
+      const fl = 0.82 + Math.sin(gameTime * 9 + f.ph) * 0.08 + Math.sin(gameTime * 23 + f.ph * 3) * 0.06 + (Math.random() - 0.5) * 0.06;
+      f.light.intensity = 9 * terrain.biome.fire * fl * fireOn * f.fade;
+    }
+    for (let i = 0; i < fc; i++) {
+      const fl = 0.85 + Math.sin(gameTime * 9 + i * 1.7) * 0.08 + Math.sin(gameTime * 23 + i * 5.1) * 0.06;
+      (fireGlows[i].material as THREE.SpriteMaterial).opacity = 0.55 * fl * fireOn;
+      fireGlows[i].scale.setScalar(1.0 + fl * 0.25);
+    }
+    torchDiscMat.opacity = (terrain.biome.day ? 0 : 0.44) * fireOn;
     // 天氣：粒子跟著鏡頭焦點；下雨時日光變暗、天色變灰；雨天地面濺起小水花
     weather.update(dt, gameTime, new THREE.Vector3(CAM.x, 0, CAM.z));
     const gl = weather.gloom;
@@ -405,6 +466,7 @@ export function startGame() {
         bossIntro = { id: bi.id, type: bi.type, t: 0, saved, canSkip: seenBossesInRun.has(bi.type) };
         seenBossesInRun.add(bi.type);
         const def = sim.d.enemies[bi.type];
+        ui.setToastHold(true);
         ui.showBossIntro(def.name, def.tip ?? '');
         const b = sim.enemies.find(e => e.id === bi.id);
         if (b) { const p = toWorld(b.x, b.y); CAM.tx = p.x; CAM.tz = p.z; }
@@ -426,7 +488,6 @@ export function startGame() {
     else if (sim.phase === 'rise') { const n = terrain.rise(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + 0.5); }
     else if (sim.phase === 'build' && terrain.pieces[0].mesh.position.y !== 0) terrain.settle();
 
-    const rdt = (dtMs / 1000) || 0.016;
     fx.update(bossIntro ? rdt : dt);
     terrain.update(Math.ceil(sim.oranges / sim.maxHp * 13), dt); // 樹上 13 顆模型依比例顯示
     if (bossIntro) {

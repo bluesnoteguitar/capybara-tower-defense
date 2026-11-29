@@ -169,13 +169,16 @@ export class Actors {
   }
 
   /** 啟動 Boss 出場特寫招牌動作 */
+  private introBossId: number | null = null;
   startBossIntro(id: number, type: EnemyType) {
+    this.introBossId = id;
     const v = this.views.get(id);
     if (v) v.c.playIntro(type);
   }
 
   /** 立刻中止 Boss 出場特寫動作並回到正常姿勢 */
   stopBossIntro(id: number) {
+    if (this.introBossId === id) this.introBossId = null;
     const v = this.views.get(id);
     if (v) v.c.stopIntro();
   }
@@ -509,6 +512,7 @@ export class Actors {
     if (this.cam) {
       this.bars.begin(this.cam.quaternion);
       for (const e of sim.enemies) {
+        if (e.id === this.introBossId) continue;
         const v = this.views.get(e.id); if (!v) continue;
         const f = clamp(e.hp / e.maxHp, 0, 1);
         if (!e.boss && f > 0.999) continue;

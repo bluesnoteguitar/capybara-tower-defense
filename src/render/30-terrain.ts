@@ -28,7 +28,7 @@ export const BIOMES: Biome[] = [
   { key: 'ash', name: '灰燼山道', sky: 0x1a1d29, skyGloom: 0x23252c, hemi: [0x6d83bd, 0x3a342e, 1.25], moon: [0xa9c0f6, 1.45], fire: 1.15, expo: 1.08, day: false,
     grass: H(0x6f6a5e), grassD: H(0x4c4a44), grassL: H(0x8a8473), dirt: H(0x5b5048), wall: H(0x4a3f38), rock: H(0x3c3f4c), stone: H(0x8f8474),
     flowers: 0.12, flowerA: H(0xff7a3a), flowerB: H(0xb7a98f), bushes: 0.45, bushA: H(0x3d3a34), bushB: H(0x55504a),
-    puddles: 6, pool: H(0x2b2a2e), poolL: H(0x3a3a40), poolGlow: false, braziers: 4, weather: ['ashfall', 'embers', 'ashfall'] },
+    puddles: 6, pool: H(0x2b2a2e), poolL: H(0x3a3a40), poolGlow: false, braziers: 11, weather: ['ashfall', 'embers', 'ashfall'] },
   { key: 'frost', name: '霜落雪原', sky: 0xbcd4ea, skyGloom: 0x9aa8b8, hemi: [0xdbe9ff, 0x8a96a8, 1.35], moon: [0xffe8cc, 2.3], fire: 0.3, expo: 0.88, day: true, // 早晨：低角度暖陽照在雪上
     grass: H(0xc9d4e0), grassD: H(0x9aa8ba), grassL: H(0xe4ecf4), dirt: H(0x7a808c), wall: H(0x5d6678), rock: H(0x454e60), stone: H(0x9aa7b8),
     flowers: 0.05, flowerA: H(0xbfe3ff), flowerB: H(0xffffff), bushes: 0.6, bushA: H(0x2c4a46), bushB: H(0x3d5e58),
@@ -40,7 +40,7 @@ export const BIOMES: Biome[] = [
   { key: 'lava', name: '熔岩傷痕', sky: 0x1c0d0a, skyGloom: 0x241412, hemi: [0x9a7068, 0x3a2018, 1.2], moon: [0xffc0a0, 1.25], fire: 1.3, expo: 1.15, day: false,
     grass: H(0x524440), grassD: H(0x3a302c), grassL: H(0x6a5850), dirt: H(0x4a3028), wall: H(0x2c1e1a), rock: H(0x221816), stone: H(0x5a4a44),
     flowers: 0.1, flowerA: H(0xff5a1e), flowerB: H(0xffb03a), bushes: 0.2, bushA: H(0x2a2220), bushB: H(0x3a2a24),
-    puddles: 14, pool: H(0xff5a14), poolL: H(0xffc040), poolGlow: true, braziers: 3, weather: ['lavaburst', 'embers', 'ashrain'] },
+    puddles: 14, pool: H(0xff5a14), poolL: H(0xffc040), poolGlow: true, braziers: 10, weather: ['lavaburst', 'embers', 'ashrain'] },
   { key: 'dusk', name: '烈日沙漠', sky: 0xa9d2ee, skyGloom: 0xc4b294, hemi: [0xd8ecff, 0x9a7a54, 1.4], moon: [0xfff4e0, 2.7], fire: 0.25, expo: 0.85, day: true, // 正午烈日
     grass: H(0xd6b886), grassD: H(0xb8966a), grassL: H(0xe8d0a4), dirt: H(0xa8825a), wall: H(0x8a5a38), rock: H(0x6a4430), stone: H(0xc49a6e),
     flowers: 0.08, flowerA: H(0xff6a8a), flowerB: H(0xffe0a0), bushes: 0.35, bushA: H(0x6a7a3a), bushB: H(0x88904a),
@@ -358,13 +358,25 @@ export class Terrain {
         q.S.sph(0.22, q.x, 0.03 + q.h, q.z, B.grassL, { s: [2.2, 0.22, 0.7], w: 6, h: 3 });
       }
     }
-    // 火盆：沿著小路兩旁、離塔位遠一點的地方（火光營造 Cinderwatch 的夜戰氣氛）
+    // 火盆：沿著小路兩旁與塔位附近均勻分布，避開塔位、小路、橘子樹與遮擋物（位置由地圖種子決定）
+    const treeW = toWorld(map.tree.x, map.tree.y);
+    const minFireDist = B.braziers > 6 ? 1.65 : 2.4;
     let placed = 0;
-    for (let tries = 0; tries < 200 && placed < B.braziers; tries++) {
-      const pi = Math.floor(rng.range(1, pts.length - 1)), a = pts[pi], b = pts[pi + 1] ?? a, t = rng();
-      const ang = Math.atan2(b.x - a.x, b.z - a.z), side = rng() < 0.5 ? -1 : 1;
-      const x = a.x + (b.x - a.x) * t + Math.cos(ang) * 0.78 * side, z = a.z + (b.z - a.z) * t - Math.sin(ang) * 0.78 * side;
-      if (Math.abs(x) > hw - 0.4 || Math.abs(z) > hh - 0.4 || !free(x, z, 0.05) || this.fires.some(f => Math.hypot(f.x - x, f.z - z) < 2.4)) continue;
+    for (let tries = 0; tries < 400 && placed < B.braziers; tries++) {
+      let x = 0, z = 0;
+      if (tries % 3 === 2 && this.slots.length > 0) {
+        const sl = this.slots[Math.floor(rng() * this.slots.length)];
+        const ang = rng() * TAU, dist = rng.range(0.72, 1.08);
+        x = sl.x + Math.cos(ang) * dist; z = sl.z + Math.sin(ang) * dist;
+      } else {
+        const pi = Math.floor(rng.range(1, pts.length - 1)), a = pts[pi], b = pts[pi + 1] ?? a, t = rng();
+        const ang = Math.atan2(b.x - a.x, b.z - a.z), side = rng() < 0.5 ? -1 : 1;
+        x = a.x + (b.x - a.x) * t + Math.cos(ang) * 0.78 * side; z = a.z + (b.z - a.z) * t - Math.sin(ang) * 0.78 * side;
+      }
+      if (Math.abs(x) > hw - 0.42 || Math.abs(z) > hh - 0.42 || !free(x, z, 0.12)) continue;
+      if (Math.hypot(x - treeW.x, z - treeW.z) < 1.25) continue;
+      if (placedProps.some(p => Math.hypot(p.x - x, p.z - z) < p.r + 0.35)) continue;
+      if (this.fires.some(f => Math.hypot(f.x - x, f.z - z) < minFireDist)) continue;
       const q = put(x, z);
       q.S.cyl(0.05, 0.07, 0.42, q.x, 0.21 + q.h, q.z, COL.woodD, { n: 6 });
       q.S.cyl(0.17, 0.09, 0.12, q.x, 0.47 + q.h, q.z, B.rock, { n: 8, jit: 0.04 });
