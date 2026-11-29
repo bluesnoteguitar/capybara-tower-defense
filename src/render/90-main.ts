@@ -163,22 +163,24 @@ export function startGame() {
   const home = { x: 0, z: 0 };
   function fitBase(aspect: number) {
     const e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
-    const pts: THREE.Vector3[] = [
-      ...terrain.slots,
-      terrain.tree.position.clone(),
-      new THREE.Vector3(-BOARD_W / 2, 0, -BOARD_D / 2),
-      new THREE.Vector3(BOARD_W / 2, 0, -BOARD_D / 2),
-      new THREE.Vector3(-BOARD_W / 2, 0, BOARD_D / 2),
-      new THREE.Vector3(BOARD_W / 2, 0, BOARD_D / 2),
+    // 僅以板塊上表面四個角取景（不含瀑布往下延伸），山巒只算一半高
+    const corners: [number, number][] = [
+      [-BOARD_W / 2, -BOARD_D / 2],
+      [BOARD_W / 2, -BOARD_D / 2],
+      [-BOARD_W / 2, BOARD_D / 2],
+      [BOARD_W / 2, BOARD_D / 2],
     ];
-    for (const [x, y] of sim.map.path) if (y >= 0) pts.push(toWorld(x, y));
     let u0 = 1e9, u1 = -1e9, g0 = 1e9, g1 = -1e9;
-    for (const p of pts) { const u = p.x * cy - p.z * sy, g = p.x * sy + p.z * cy; u0 = Math.min(u0, u); u1 = Math.max(u1, u); g0 = Math.min(g0, g); g1 = Math.max(g1, g); }
-    const M = 0.65, se = Math.sin(e);
-    const um = (u0 + u1) / 2, gm = (g0 + g1) / 2 - 0.15;
+    for (const [cx, cz] of corners) {
+      const u = cx * cy - cz * sy, g = cx * sy + cz * cy;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+      g0 = Math.min(g0, g); g1 = Math.max(g1, g);
+    }
+    const HALF_MTN_H = 0.55, se = Math.sin(e);
+    const um = (u0 + u1) / 2, gm = (g0 + g1) / 2 - 0.25; // 略往遠側保留上方 HUD 安全區
     home.x = cy * um + sy * gm; home.z = -sy * um + cy * gm;
-    const free = Math.max(0.5, (stage.clientHeight - 140) / stage.clientHeight);
-    return Math.max((u1 - u0 + M * 2) / aspect, ((g1 - g0) * se + M * 2 + 1.1) / free) * 1.15;
+    const free = Math.max(0.5, (stage.clientHeight - 160) / stage.clientHeight);
+    return Math.max(((u1 - u0) / 0.9) / aspect, ((g1 - g0) * se + HALF_MTN_H * Math.cos(e) + 0.6) / free);
   }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -502,7 +504,7 @@ export function startGame() {
         ui.showBossIntro(def.name, def.tip ?? '');
         const b = sim.enemies.find(e => e.id === bi.id);
         if (b) { const p = toWorld(b.x, b.y); CAM.tx = p.x; CAM.tz = p.z; }
-        CAM.tzoom = 2.65; CAM.manual = true; camFocus = true; camReturn = false;
+        CAM.tzoom = 2.35; CAM.manual = true; camFocus = true; camReturn = false;
       }
       const before = meta;
       meta = applyEvents(meta, evs, sim.d);
@@ -591,7 +593,7 @@ export function startGame() {
       CAM.tx = away ? 0 : home.x + fx; CAM.tz = away ? 0 : home.z + fz;
       CAM.tzoom = away ? 0.62 : boss ? 1.14 : 1;
     }
-    const pr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : 0.9, zr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : CAM.tzoom < CAM.zoom ? 1.1 : 0.7;
+    const pr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : 1.5, zr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : 1.5;
     CAM.x = damp(CAM.x, CAM.tx, pr, rdt);
     CAM.z = damp(CAM.z, CAM.tz, pr, rdt);
     CAM.zoom = damp(CAM.zoom, CAM.tzoom, zr, rdt);
