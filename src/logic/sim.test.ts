@@ -143,9 +143,10 @@ describe('Boss', () => {
 });
 
 describe('決定性', () => {
+  // 跑兩整局，雲端 CI 可能超過預設 5 秒：放寬逾時（驗證內容不變）
   it('同種子同結果', () => {
     expect(runGame(42, 'novice')).toEqual(runGame(42, 'novice'));
-  });
+  }, 30_000);
 });
 
 describe('除錯跳波', () => {

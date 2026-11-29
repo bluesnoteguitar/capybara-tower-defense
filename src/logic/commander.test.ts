@@ -60,7 +60,8 @@ describe('AI 指揮官', () => {
     expect(s.towers[0].level).toBe(1);
   });
 
+  // 跑兩整局；A23 移植 Cinderwatch 地圖後路線變長，雲端 CI 上會超過預設 5 秒，放寬逾時（驗證內容不變）
   it('同種子同結果（決定性）', () => {
     expect(runGame(77, 'expert')).toEqual(runGame(77, 'expert'));
-  });
+  }, 30_000);
 });
