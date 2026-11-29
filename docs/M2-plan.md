@@ -267,10 +267,16 @@
 - `clean`／`callEarly`／`waveEnd`／`income` 水滴飛到右上角水滴數（上限 40 顆、暫停同停、`prefers-reduced-motion` 直加、到達放大 1.15 倍回彈）。
 - 首次洗淨怪物跳出附 `74-portrait` 小頭像的「圖鑑更新」toast（Boss 特寫期間排隊），並以 `localStorage` `capy-dex-new` 顯示圖鑑分頁橘色小點與卡片 `NEW` 標記。
 
-### A22b 五圖源頭（小火山口）＋橫越河道橋樑　分支 `antigravity/crater-bridge`
+### A22b 五圖源頭（小火山口）＋橫越河道橋樑　分支 `antigravity/crater-bridge`　✅ 已合併（PR #72）
 **白名單：** `src/render/30-terrain.ts`、`src/render/40-fx.ts`、`src/render/61-actors.ts`、`src/render/00-util.ts`、`docs/M2-plan.md`
 - 5 張地圖專屬源頭取代起點池：熔岩傷痕小火山口（發光冒泡＋煙霧火星＋缺口流下）、灰燼山道冒煙裂口、霜落雪原冰洞融雪泉、沼澤苔蘚泉眼、烈日沙漠綠洲泉池＋棕櫚樹。
 - 河道橫越小路一次並於交會處建專屬橋樑（玄武岩／焦黑木／結霜木／藤蔓木板／土磚拱橋），`bridgeHeightAt` 讓怪物與勇士貼齊橋面行走，並隨地形一起碎裂與重組。
+
+### A22c 河道往螢幕下方流出＋長瀑布＋熔岩河面質感　分支 `antigravity/river-flow-front`
+**白名單：** `src/render/30-terrain.ts`、`src/render/40-fx.ts`、`src/render/00-util.ts`、`docs/M2-plan.md`
+- 河道依預設鏡頭 `yaw` 計算：源頭置於遠離鏡頭半邊，蜿蜒 1–2 彎斜穿地圖並從靠鏡頭兩側邊緣之一流出；找不到跨路走法時退回不跨路走法，保證所有種子皆成功。
+- 瀑布向下延伸超過板塊厚度 3 倍（`y = -3.85`）並以 RGBA 頂點透明漸層淡出，頂端／底部加粒子，熔岩瀑布以 additive 光暈照亮板塊側面。
+- 熔岩／灰燼河面改用程式產生的硬殼塊＋焦黑岸邊＋發光邊緣紋理，轉彎處略減慢流速。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 
