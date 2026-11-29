@@ -359,7 +359,11 @@ export class Terrain {
       }
     }
     const treeW = toWorld(map.tree.x, map.tree.y);
-    // ── 源頭 → 橫越小路（建橋）→ 流出邊界瀑布（Cinderwatch 31-terrain / 32-props 改寫） ──
+    // ── 源頭（遠離鏡頭半邊）→ 橫越小路（建橋）→ 靠鏡頭兩側邊緣瀑布（由預設鏡頭 yaw 計算） ──
+    const DEFAULT_YAW = (45 * Math.PI) / 180;
+    const camDirX = Math.sin(DEFAULT_YAW), camDirZ = Math.cos(DEFAULT_YAW);
+    const frontSignX = camDirX >= 0 ? 1 : -1, frontSignZ = camDirZ >= 0 ? 1 : -1;
+    const isFarHalf = (x: number, z: number) => x * camDirX + z * camDirZ < -0.25;
     let flowExit: { x: number; z: number } | null = null;
     let flowPts: { x: number; z: number }[] = [];
     let bridgeInfo: { x: number; z: number; tx: number; tz: number; y: number } | null = null;
@@ -374,72 +378,90 @@ export class Terrain {
       if (Math.hypot(x - treeW.x, z - treeW.z) < 0.95) return false;
       return true;
     };
-    // 優先找一個橫越小路一次的河道（上游源頭在內側、下游從邊緣瀑布流出）
+    const frontEdgeDist = (ox: number, oz: number, dx: number, dz: number) => {
+      const tx = dx * frontSignX > 1e-4 ? (frontSignX * hw - ox) / dx : 1e9;
+      const tz = dz * frontSignZ > 1e-4 ? (frontSignZ * hh - oz) / dz : 1e9;
+      return Math.min(tx, tz);
+    };
+    // 優先找一個從遠側源頭出發、蜿蜒 1–2 個彎、橫越小路一次並從靠鏡頭兩條邊之一流出的河道
     const iMin = Math.max(3, Math.floor(pts.length * 0.15)), iMax = Math.min(pts.length - 4, Math.floor(pts.length * 0.85));
     const candIdx: number[] = [];
     for (let i = iMin; i <= iMax; i++) candIdx.push(i);
     for (let i = candIdx.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [candIdx[i], candIdx[j]] = [candIdx[j], candIdx[i]]; }
-    for (const ci of candIdx) {
-      if (flowPts.length) break;
-      const bp = pts[ci], bp0 = pts[ci - 1], bp1 = pts[ci + 1];
-      const rtx = bp1.x - bp0.x, rtz = bp1.z - bp0.z, rtl = Math.hypot(rtx, rtz) || 1;
-      const tx = rtx / rtl, tz = rtz / rtl;
-      if (!slotTreeClear(bp.x, bp.z, 0.72)) continue;
-      for (const sgn of (rng() < 0.5 ? [1, -1] : [-1, 1])) {
+    const bends = rng() < 0.5 ? 1 : 2;
+    const bendAmp = rng.range(0.18, 0.34) * (rng() < 0.5 ? 1 : -1);
+    for (const farLim of [-0.25, 0.35]) {
+      for (const ci of candIdx) {
         if (flowPts.length) break;
-        const baseA = Math.atan2(-tz * sgn, tx * sgn);
-        for (const da of [0, 0.35, -0.35, 0.65, -0.65]) {
+        const bp = pts[ci], bp0 = pts[ci - 1], bp1 = pts[ci + 1];
+        const rtx = bp1.x - bp0.x, rtz = bp1.z - bp0.z, rtl = Math.hypot(rtx, rtz) || 1;
+        const tx = rtx / rtl, tz = rtz / rtl;
+        if (!slotTreeClear(bp.x, bp.z, 0.68)) continue;
+        for (const sgn of [1, -1]) {
           if (flowPts.length) break;
-          const nx = Math.sin(baseA + da), nz = Math.cos(baseA + da);
-          for (const upDist of [1.25, 1.0, 1.55]) {
-            const sx = bp.x - nx * upDist, sz = bp.z - nz * upDist;
-            if (Math.abs(sx) > hw - 0.55 || Math.abs(sz) > hh - 0.55) continue;
-            if (!pathClear(sx, sz, 0.72, 0.68)) continue;
-            const tEdgeX = nx > 1e-4 ? (hw - bp.x) / nx : nx < -1e-4 ? (-hw - bp.x) / nx : 1e9;
-            const tEdgeZ = nz > 1e-4 ? (hh - bp.z) / nz : nz < -1e-4 ? (-hh - bp.z) / nz : 1e9;
-            const tEdge = Math.min(tEdgeX, tEdgeZ);
-            if (tEdge < 0.75 || tEdge > 6.0) continue;
-            const ex = clamp(bp.x + nx * tEdge, -hw, hw), ez = clamp(bp.z + nz * tEdge, -hh, hh);
-            let ok = true;
-            const cand: { x: number; z: number }[] = [];
-            const steps = 10;
-            for (let k = 0; k <= steps; k++) {
-              const f = k / steps;
-              const px = sx + (ex - sx) * f, pz = sz + (ez - sz) * f;
-              if (!slotTreeClear(px, pz, 0.56)) { ok = false; break; }
-              if (Math.hypot(px - bp.x, pz - bp.z) > 0.58 && distToPath(px, pz, pts) < 0.48) { ok = false; break; }
-              cand.push({ x: px, z: pz });
-            }
-            if (ok) {
-              flowPts = cand; flowExit = { x: ex, z: ez };
-              bridgeInfo = { x: bp.x, z: bp.z, tx, tz, y: groundH(bp.x, bp.z) };
-              break;
+          const baseA = Math.atan2(-tz * sgn, tx * sgn);
+          for (const da of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75]) {
+            if (flowPts.length) break;
+            const nx = Math.sin(baseA + da), nz = Math.cos(baseA + da);
+            if (nx * camDirX + nz * camDirZ < 0.05) continue; // 必須往鏡頭方向（畫面上→下）流
+            for (const upDist of [1.45, 1.1, 1.9, 2.5, 3.1]) {
+              const sx = bp.x - nx * upDist, sz = bp.z - nz * upDist;
+              if (Math.abs(sx) > hw - 0.5 || Math.abs(sz) > hh - 0.5) continue;
+              if (sx * camDirX + sz * camDirZ >= farLim || !pathClear(sx, sz, 0.65, 0.62)) continue;
+              const tEdge = frontEdgeDist(bp.x, bp.z, nx, nz);
+              if (tEdge < 0.6 || tEdge > 8.5) continue;
+              const ex = clamp(bp.x + nx * tEdge, -hw, hw), ez = clamp(bp.z + nz * tEdge, -hh, hh);
+              const fBridge = upDist / (upDist + tEdge);
+              let ok = true;
+              const cand: { x: number; z: number }[] = [];
+              const steps = 12;
+              for (let k = 0; k <= steps; k++) {
+                const f = k / steps;
+                const bx0 = sx + (ex - sx) * f, bz0 = sz + (ez - sz) * f;
+                const bridgeEnv = Math.sin(Math.min(1, Math.abs(f - fBridge) * 4) * Math.PI * 0.5);
+                const w = Math.sin(f * Math.PI * bends) * bendAmp * bridgeEnv;
+                const px = clamp(bx0 - nz * w, -hw, hw), pz = clamp(bz0 + nx * w, -hh, hh);
+                if (!slotTreeClear(px, pz, 0.52)) { ok = false; break; }
+                if (Math.hypot(px - bp.x, pz - bp.z) > 0.56 && distToPath(px, pz, pts) < 0.44) { ok = false; break; }
+                cand.push({ x: px, z: pz });
+              }
+              if (ok) {
+                flowPts = cand; flowExit = { x: ex, z: ez };
+                bridgeInfo = { x: bp.x, z: bp.z, tx, tz, y: groundH(bp.x, bp.z) };
+                break;
+              }
             }
           }
         }
+      }
+      if (flowPts.length) break;
+    }
+    // 後備：若找不到單次跨路位置，退回不橫越小路的斜向河道（仍從遠側半邊流向靠鏡頭兩條邊之一）
+    if (!flowPts.length) {
+      for (let t = 0; t < 80 && !flowPts.length; t++) {
+        const sx = rng.range(-hw + 0.6, hw * 0.2), sz = rng.range(-hh + 0.6, hh * 0.2);
+        if (!isFarHalf(sx, sz) || !pathClear(sx, sz, 0.65, 0.65)) continue;
+        const toX = rng() < 0.5;
+        const ex = toX ? frontSignX * hw : rng.range(-hw * 0.2, hw - 0.6);
+        const ez = toX ? rng.range(-hh * 0.2, hh - 0.6) : frontSignZ * hh;
+        const dl = Math.hypot(ex - sx, ez - sz) || 1, nx = (ex - sx) / dl, nz = (ez - sz) / dl;
+        let ok = true;
+        const cand: { x: number; z: number }[] = [];
+        for (let k = 0; k <= 10; k++) {
+          const f = k / 10, w = Math.sin(f * Math.PI * bends) * 0.22;
+          const px = clamp(sx + (ex - sx) * f - nz * w, -hw, hw), pz = clamp(sz + (ez - sz) * f + nx * w, -hh, hh);
+          if (!pathClear(px, pz, 0.52, 0.54)) { ok = false; break; }
+          cand.push({ x: px, z: pz });
+        }
+        if (ok) { flowPts = cand; flowExit = { x: ex, z: ez }; }
       }
     }
-    // 後備：若極端種子找不到跨路位置，退回不跨路流向邊界
+    // 最終保底：沿遠側邊角流向靠鏡頭側緣，確保任何種子皆不空缺或報錯
     if (!flowPts.length) {
-      const sides: ('px' | 'pz' | 'nx' | 'nz')[] = rng() < 0.5 ? ['px', 'pz', 'nx', 'nz'] : ['pz', 'px', 'nz', 'nx'];
-      for (const side of sides) {
-        if (flowPts.length) break;
-        for (let t = 0; t < 40; t++) {
-          const u = rng.range(-0.6, 0.6);
-          const sx = side === 'px' ? rng.range(0.5, hw * 0.45) : side === 'nx' ? rng.range(-hw * 0.45, -0.5) : u * hw;
-          const sz = side === 'pz' ? rng.range(0.5, hh * 0.45) : side === 'nz' ? rng.range(-hh * 0.45, -0.5) : u * hh;
-          const ex = side === 'px' ? hw : side === 'nx' ? -hw : sx;
-          const ez = side === 'pz' ? hh : side === 'nz' ? -hh : sz;
-          let ok = true;
-          const cand: { x: number; z: number }[] = [];
-          for (let k = 0; k <= 8; k++) {
-            const f = k / 8, px = sx + (ex - sx) * f, pz = sz + (ez - sz) * f;
-            if (!pathClear(px, pz, 0.68, 0.68)) { ok = false; break; }
-            cand.push({ x: px, z: pz });
-          }
-          if (ok) { flowPts = cand; flowExit = { x: ex, z: ez }; break; }
-        }
-      }
+      const sx = -frontSignX * (hw - 0.8), sz = -frontSignZ * (hh - 0.8);
+      const ex = frontSignX * hw, ez = frontSignZ * (hh * 0.3);
+      for (let k = 0; k <= 8; k++) { const f = k / 8; flowPts.push({ x: sx + (ex - sx) * f, z: sz + (ez - sz) * f }); }
+      flowExit = { x: ex, z: ez };
     }
 
     // ── 五張地圖專屬源頭（取代起點池子） ──
@@ -604,7 +626,7 @@ export class Terrain {
       (this.pieces[this.pieces.length - 1] as any).sweep = (r + c) / (ROWS + COLS - 2);
     });
 
-    // 流出邊界的水道／岩漿＋側面瀑布（附掛在出口地塊上，隨碎裂與重組動畫一起動作）
+    // 流出邊界的水道／岩漿＋側面長瀑布（至少板塊厚度 3 倍、往下漸層淡出、熔岩發光與硬殼紋理）
     if (flowPts.length >= 2 && flowExit) {
       if (B.key === 'lava') {
         const sp = flowPts[0], sk = idx(sp.x, sp.z), [scx, scz] = center(sk), sh = groundH(sp.x, sp.z);
@@ -619,9 +641,10 @@ export class Terrain {
       }
       const ek = idx(flowExit.x, flowExit.z);
       const [ecx, ecz] = center(ek);
-      const wHalf = B.key === 'ash' ? 0.14 : B.key === 'lava' ? 0.24 : 0.18;
-      const colA = B.key === 'lava' ? H(0xff5722) : B.key === 'ash' ? H(0x9a2816) : B.key === 'frost' ? COL.frostIce : B.key === 'fen' ? H(0x4b6a38) : H(0x469eb4);
-      const colB = B.key === 'lava' ? H(0xffc040) : B.key === 'ash' ? H(0xd84315) : B.key === 'frost' ? COL.white : B.key === 'fen' ? H(0x6e8c4a) : H(0x88d4e4);
+      const wHalf = B.key === 'ash' ? 0.16 : B.key === 'lava' ? 0.26 : 0.18;
+      const glowFlow = B.key === 'lava' || B.key === 'ash';
+      const colA: RGB = glowFlow ? [1, 1, 1] : B.key === 'frost' ? COL.frostIce : B.key === 'fen' ? H(0x4b6a38) : H(0x469eb4);
+      const colB: RGB = glowFlow ? [1, 0.92, 0.8] : B.key === 'frost' ? COL.white : B.key === 'fen' ? H(0x6e8c4a) : H(0x88d4e4);
       const last = flowPts[flowPts.length - 1], prev = flowPts[flowPts.length - 2];
       const dx = last.x - prev.x, dz = last.z - prev.z, dl = Math.hypot(dx, dz) || 1;
       const nx = dx / dl, nz = dz / dl;
@@ -632,9 +655,12 @@ export class Terrain {
         const craterY = B.key === 'lava' && i === 0 ? 1.02 : B.key === 'lava' && i === 1 ? 0.36 : 0;
         return { x: p.x, y: groundH(p.x, p.z) + 0.035 + underBridge + craterY, z: p.z };
       });
+      // 瀑布：延伸至板塊底部以下（總落差 ~3.8，超過板塊厚度 3 倍），並逐段漸層淡出
       spine.push({ x: dropX, y: hEdge + 0.01, z: dropZ });
-      spine.push({ x: dropX + nx * 0.04, y: -0.45, z: dropZ + nz * 0.04 });
-      spine.push({ x: dropX + nx * 0.06, y: -1.15, z: dropZ + nz * 0.06 });
+      spine.push({ x: dropX + nx * 0.04, y: -0.9, z: dropZ + nz * 0.04 });
+      spine.push({ x: dropX + nx * 0.06, y: -2.0, z: dropZ + nz * 0.06 });
+      spine.push({ x: dropX + nx * 0.07, y: -3.0, z: dropZ + nz * 0.07 });
+      spine.push({ x: dropX + nx * 0.08, y: -3.85, z: dropZ + nz * 0.08 });
       const pos: number[] = [], col: number[] = [], uvs: number[] = [];
       let vAcc = 0;
       const sideV = (i: number) => {
@@ -645,30 +671,47 @@ export class Terrain {
       for (let i = 0; i < spine.length - 1; i++) {
         const a = spine[i], b = spine[i + 1];
         const segLen = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+        // 轉彎處稍慢：依相鄰段夾角微增 UV 密度
+        let bendMul = 1.3;
+        if (i > 0 && i < flowPts.length - 1) {
+          const p0 = spine[i - 1], ax0 = a.x - p0.x, az0 = a.z - p0.z, bx0 = b.x - a.x, bz0 = b.z - a.z;
+          const dot = (ax0 * bx0 + az0 * bz0) / ((Math.hypot(ax0, az0) || 1) * (Math.hypot(bx0, bz0) || 1));
+          bendMul = 1.25 + (1 - clamp(dot, 0, 1)) * 0.9;
+        }
+        const v0 = vAcc, v1 = vAcc + segLen * bendMul; vAcc = v1;
         const [ax, az] = sideV(i), [bx, bz] = sideV(i + 1);
-        const v0 = vAcc, v1 = vAcc + segLen * 1.4; vAcc = v1;
         const p0 = [a.x - ax - ecx, a.y, a.z - az - ecz], p1 = [a.x + ax - ecx, a.y, a.z + az - ecz];
         const p2 = [b.x - bx - ecx, b.y, b.z - bz - ecz], p3 = [b.x + bx - ecx, b.y, b.z + bz - ecz];
         const c0 = i >= flowPts.length - 1 ? colB : colA;
         const c1 = i >= flowPts.length - 2 ? colB : colA;
-        for (const [pt, uv, cc] of [
-          [p0, [0, v0], c0], [p2, [0, v1], c1], [p1, [1, v0], c0],
-          [p1, [1, v0], c0], [p2, [0, v1], c1], [p3, [1, v1], c1],
-        ] as [number[], number[], RGB][]) {
-          pos.push(...pt); uvs.push(...uv); col.push(...cc);
+        const a0 = a.y >= -0.8 ? 1 : clamp(1 - (-0.8 - a.y) / 3.05, 0, 1);
+        const a1 = b.y >= -0.8 ? 1 : clamp(1 - (-0.8 - b.y) / 3.05, 0, 1);
+        for (const [pt, uv, cc, al] of [
+          [p0, [0, v0], c0, a0], [p2, [0, v1], c1, a1], [p1, [1, v0], c0, a0],
+          [p1, [1, v0], c0, a0], [p2, [0, v1], c1, a1], [p3, [1, v1], c1, a1],
+        ] as [number[], number[], RGB, number][]) {
+          pos.push(...pt); uvs.push(...uv); col.push(cc[0], cc[1], cc[2], al);
         }
       }
       const fg = new THREE.BufferGeometry();
       fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      fg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      fg.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
       fg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       fg.computeVertexNormals();
-      const glowFlow = B.key === 'lava' || B.key === 'ash';
+      const tex = glowFlow ? Terrain.lavaTex() : Terrain.flowTex();
       const fm = glowFlow
-        ? new THREE.MeshBasicMaterial({ map: Terrain.flowTex(), vertexColors: true, side: THREE.DoubleSide, toneMapped: false })
-        : new THREE.MeshStandardMaterial({ map: Terrain.flowTex(), vertexColors: true, roughness: 0.25, metalness: 0.05, side: THREE.DoubleSide });
+        ? new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, side: THREE.DoubleSide, toneMapped: false })
+        : new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, roughness: 0.25, metalness: 0.05, side: THREE.DoubleSide });
       this.pieces[ek].mesh.add(new THREE.Mesh(fg, fm));
-      this.waterfallTip.set(dropX, -0.95, dropZ);
+      // 熔岩／灰燼瀑布側面發光光暈（additive，不新增 PointLight）
+      if (glowFlow) {
+        const glowSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: Terrain.glowSpriteTex(), color: B.key === 'lava' ? 0xff6d22 : 0xc63818, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.65 }));
+        glowSp.position.set(dropX - ecx, -0.75, dropZ - ecz);
+        glowSp.scale.set(1.7, 2.3, 1);
+        this.pieces[ek].mesh.add(glowSp);
+      }
+      this.waterfallTop.set(dropX, hEdge + 0.02, dropZ);
+      this.waterfallTip.set(dropX + nx * 0.06, -2.3, dropZ + nz * 0.06);
       this.waterfallBiome = B.key;
       this.hasWaterfall = true;
     }
@@ -699,6 +742,7 @@ export class Terrain {
     this.fires.push(this.treeHome.clone().add(new THREE.Vector3(0.2, 0.75, -0.1)));
   }
   private treeHome: THREE.Vector3;
+  private waterfallTop = new THREE.Vector3();
   private waterfallTip = new THREE.Vector3();
   private waterfallBiome: Biome['key'] = 'ash';
   private sourceTip = new THREE.Vector3();
@@ -709,20 +753,56 @@ export class Terrain {
   private hasWaterfall = false;
   private flowActive = true;
   private static flowTexCache: THREE.CanvasTexture | null = null;
+  private static lavaTexCache: THREE.CanvasTexture | null = null;
+  private static glowSpriteTexCache: THREE.CanvasTexture | null = null;
   private static flowTex(): THREE.CanvasTexture {
     if (Terrain.flowTexCache) return Terrain.flowTexCache;
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const g = c.getContext('2d')!;
     g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 64, 64);
     g.fillStyle = '#ffffff';
-    for (let i = 0; i < 18; i++) {
-      const x = (i * 19) % 58, y = (i * 23) % 56;
-      g.fillRect(x, y, 6, 12);
-    }
+    for (let i = 0; i < 18; i++) g.fillRect((i * 19) % 58, (i * 23) % 56, 6, 12);
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
     return (Terrain.flowTexCache = t);
+  }
+  /** 熔岩河面紋理：亮橘黃中心＋漂浮深色硬殼塊＋兩側焦黑帶與發光邊 */
+  private static lavaTex(): THREE.CanvasTexture {
+    if (Terrain.lavaTexCache) return Terrain.lavaTexCache;
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    const grad = g.createLinearGradient(0, 0, 128, 0);
+    grad.addColorStop(0.00, '#1a1110');
+    grad.addColorStop(0.12, '#241512');
+    grad.addColorStop(0.20, '#ff4500');
+    grad.addColorStop(0.32, '#ff981a');
+    grad.addColorStop(0.50, '#ffd54f');
+    grad.addColorStop(0.68, '#ff981a');
+    grad.addColorStop(0.80, '#ff4500');
+    grad.addColorStop(0.88, '#241512');
+    grad.addColorStop(1.00, '#1a1110');
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    // 表面漂浮的深色冷卻硬殼塊（程式雜訊塊，隨 UV 捲動移動）
+    const rng = makeRng(42);
+    for (let i = 0; i < 24; i++) {
+      const x = rng.range(28, 86), y = rng.range(0, 120), w = rng.range(8, 18), h = rng.range(6, 14);
+      g.fillStyle = rng() < 0.5 ? '#2b1c18' : '#3d2721';
+      g.fillRect(x, y, w, h);
+      if (y + h > 128) g.fillRect(x, y - 128, w, h);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return (Terrain.lavaTexCache = t);
+  }
+  private static glowSpriteTex(): THREE.CanvasTexture {
+    if (Terrain.glowSpriteTexCache) return Terrain.glowSpriteTexCache;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,180,90,1)'); gr.addColorStop(0.45, 'rgba(255,95,25,0.45)'); gr.addColorStop(1, 'rgba(255,60,10,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return (Terrain.glowSpriteTexCache = new THREE.CanvasTexture(c));
   }
   private static glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   /** 地面高度（世界座標） */
@@ -744,7 +824,7 @@ export class Terrain {
   /** 每個塔位石台頂面的高度 */
   slotTop: number[] = [];
 
-  /** 剩幾顆橘子就顯示幾顆；被撞時搖晃；捲動水道紋理、火山口冒泡與瀑布／火山口粒子 */
+  /** 剩幾顆橘子就顯示幾顆；被撞時搖晃；捲動水道紋理、火山口冒泡與瀑布頂端／底部粒子 */
   update(oranges: number, dt: number, fx?: Fx) {
     this.oranges.forEach((m, i) => { m.visible = i < oranges; });
     this.treeShake = Math.max(0, this.treeShake - dt * 3);
@@ -757,20 +837,32 @@ export class Terrain {
       this.craterPool.scale.setScalar(1 + pulse * 0.06);
     }
     if (this.hasWaterfall && dt > 0) {
-      Terrain.flowTex().offset.y -= dt * (this.waterfallBiome === 'frost' ? 0.4 : 0.95);
+      const speed = this.waterfallBiome === 'frost' ? 0.38 : 0.88;
+      Terrain.flowTex().offset.y -= dt * speed;
+      Terrain.lavaTex().offset.y -= dt * speed;
       if (fx && this.flowActive) {
-        if (Math.random() < dt * 16) {
-          const w = this.waterfallTip;
-          const c = this.waterfallBiome === 'lava' || this.waterfallBiome === 'ash'
-            ? (Math.random() < 0.5 ? COL.magmaGlow : COL.pharaohGold)
-            : this.waterfallBiome === 'fen' ? COL.mudL : this.waterfallBiome === 'dusk' ? COL.waterW : COL.frostIce;
+        const hot = this.waterfallBiome === 'lava' || this.waterfallBiome === 'ash';
+        // 瀑布頂端翻滾水花或火星
+        if (Math.random() < dt * 14) {
+          const t = this.waterfallTop;
+          const c = hot ? (Math.random() < 0.5 ? COL.magmaGlow : COL.pharaohGold) : this.waterfallBiome === 'fen' ? COL.mudL : COL.waterW;
           fx.spawn({
-            x: w.x + (Math.random() - 0.5) * 0.28, y: w.y + Math.random() * 0.25, z: w.z + (Math.random() - 0.5) * 0.28,
-            vx: (Math.random() - 0.5) * 0.9, vy: 0.6 + Math.random() * 1.1, vz: (Math.random() - 0.5) * 0.9,
-            c, size: 0.055, life: 0.45, g: -3.5
+            x: t.x + (Math.random() - 0.5) * 0.25, y: t.y, z: t.z + (Math.random() - 0.5) * 0.25,
+            vx: (Math.random() - 0.5) * 0.8, vy: 0.7 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 0.8,
+            c, size: 0.05, life: 0.42, g: -3.2
           });
         }
-        if ((this.sourceBiome === 'lava' || this.sourceBiome === 'ash') && Math.random() < dt * 14) {
+        // 瀑布底部霧氣／光暈粒子
+        if (Math.random() < dt * 12) {
+          const w = this.waterfallTip;
+          const c = hot ? (Math.random() < 0.5 ? COL.magmaGlow : H(0x7a5c54)) : this.waterfallBiome === 'fen' ? COL.mudL : COL.waterW;
+          fx.spawn({
+            x: w.x + (Math.random() - 0.5) * 0.35, y: w.y + (Math.random() - 0.5) * 0.4, z: w.z + (Math.random() - 0.5) * 0.35,
+            vx: (Math.random() - 0.5) * 0.5, vy: 0.4 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.5,
+            c, size: 0.11, grow: 1.5, life: 0.75, g: 0.15
+          });
+        }
+        if (hot && Math.random() < dt * 14) {
           const s = this.sourceTip;
           const spark = this.sourceBiome === 'lava' && Math.random() < 0.45;
           fx.spawn({
