@@ -60,8 +60,8 @@ const ROAD_NMID_MAX = 14;
 const ROAD_SEG_MIN = 4.2;
 const ROAD_SEG_MAX = 9.5;
 /** 小路不貼近自己的安全距離（CW 單位）與轉彎角度上限（弧度） */
-const ROAD_WAY_CLEAR = 2.6;
-const ROAD_SEG_CLEAR = 2.5;
+const ROAD_WAY_CLEAR = 2.4;
+const ROAD_SEG_CLEAR = 2.4;
 const ROAD_SELF_CLEAR = 2.4;
 const ROAD_SELF_GAP = 12.0;
 const ROAD_MAX_TURN_RAD = 2.6;
@@ -268,7 +268,7 @@ function tryRoad(rng: RngHelper): CwRoad | null {
   ];
   for (const tgt of anchors) {
     let ok = false;
-    for (let t = 0; t < 14 && !ok; t++) {
+    for (let t = 0; t < 10 && !ok; t++) {
       const p = [
         tgt[0] + rng.range(-1.1, 1.1),
         tgt[1] + rng.range(-0.8, 0.8),
@@ -323,9 +323,8 @@ function tryRoad(rng: RngHelper): CwRoad | null {
   return { poly, L, zc, kx };
 }
 
-function tryStream(rng: RngHelper, road: CwRoad): CwStream | null {
+function tryStream(rng: RngHelper, road: CwRoad, blocks: PolyBlock[]): CwStream | null {
   const { poly, L, kx } = road;
-  const blocks = buildBlocks(poly, 16);
   for (let t = 0; t < 60; t++) {
     const sx = rng.range(-10, 12), sz = rng.range(-12.5, 2);
     if (Math.abs(sx - kx) < 7 && sz < -7) continue;
@@ -511,9 +510,10 @@ export function generateLayout(
   for (let attempt = 0; attempt < 2500; attempt++) {
     const road = tryRoad(rng);
     if (!road) { if (best && attempt - firstOkAttempt > 10) break; continue; }
-    const stream = tryStream(rng, road);
+    const blocks = buildBlocks(road.poly, 16);
+    const stream = tryStream(rng, road, blocks);
     if (!stream) { if (best && attempt - firstOkAttempt > 10) break; continue; }
-    const pads = choosePads(road, stream, p.slotCount, buildBlocks(road.poly, 16));
+    const pads = choosePads(road, stream, p.slotCount, blocks);
     if (!pads) { if (best && attempt - firstOkAttempt > 10) break; continue; }
     if (firstOkAttempt < 0) firstOkAttempt = attempt;
     validCount++;
