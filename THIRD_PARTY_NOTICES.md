@@ -2,6 +2,7 @@
 
 ## Cinderwatch
 本專案的 3D 畫面架構（數字前綴模組、零件角色、程序幾何「Soup」、後製抖色／移軸、自動降解析度）參考並改寫自 Cinderwatch。
+`src/logic/layout.ts` 的地圖生成（小路、河流、塔位挑選）移植改寫自 Cinderwatch `src/30-layout.js`。
 
 https://github.com/kevintngo/cinderwatch
 

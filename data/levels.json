@@ -16,6 +16,7 @@
   "meleeBase": 1.5,
   "meleePerLevel": 0.2,
   "bossFirstCast": 0.4,
+  "mirrorChance": 0.5,
   "bosses": [
     "okapika",
     "frostking",

@@ -195,7 +195,7 @@ export class Sim {
     const L = this.d.levels;
     if (!L?.generated) return this.d.map;
     const names: string[] = L.names;
-    return generateLayout(this.seed, level, names[level % names.length], this.d.map.treeHp);
+    return generateLayout(this.seed, level, names[level % names.length], this.d.map.treeHp, undefined, L.mirrorChance ?? 0.5);
   }
 
   private loadMap(map: MapDef) {

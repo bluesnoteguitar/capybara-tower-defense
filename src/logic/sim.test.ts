@@ -503,25 +503,36 @@ describe('A14 本波剩餘怪物數', () => {
 describe('A16 勇士澡堂集合點', () => {
   it('rallyOptionsAt 未蓋塔也能回傳 2 段以上走道且放寬半徑有效', () => {
     const s = new Sim(1);
-    const [sx, sy] = s.map.slots[3];
+    const searchR = s.d.towers.bath.levels[0].range * (s.d.towers.bath.rallyRange ?? 1);
+    const baseR = s.d.towers.bath.levels[0].range;
+    const multiSlot = s.map.slots.findIndex(([x, y]) => {
+      const o = s.rallyOptionsAt(x, y, 'bath');
+      return o.length >= 2 && o.some(d => Math.hypot(s.posAt(d).x - x, s.posAt(d).y - y) > baseR);
+    });
+    expect(multiSlot).toBeGreaterThanOrEqual(0);
+    const [sx, sy] = s.map.slots[multiSlot];
     const opts = s.rallyOptionsAt(sx, sy, 'bath');
     expect(opts.length).toBeGreaterThanOrEqual(2);
     expect(opts.length).toBeLessThanOrEqual(4);
-    const searchR = s.d.towers.bath.levels[0].range * (s.d.towers.bath.rallyRange ?? 1);
     const noBoostData = { ...s.d, towers: { ...s.d.towers, bath: { ...s.d.towers.bath, rallyRange: undefined } } };
     const sNoBoost = new Sim(1, noBoostData);
     const optsNoBoost = sNoBoost.rallyOptionsAt(sx, sy, 'bath');
-    // 沒設 rallyRange 時等同 1 倍射程，對比 slot 0 確認放寬後可找到更遠的走道
-    const [x0, y0] = s.map.slots[0];
-    expect(s.rallyOptionsAt(x0, y0, 'bath').some(d => Math.hypot(s.posAt(d).x - x0, s.posAt(d).y - y0) > s.d.towers.bath.levels[0].range)).toBe(true);
-    expect(optsNoBoost.every(d => Math.hypot(sNoBoost.posAt(d).x - sx, sNoBoost.posAt(d).y - sy) <= s.d.towers.bath.levels[0].range + 1e-6)).toBe(true);
+    expect(opts.some(d => Math.hypot(s.posAt(d).x - sx, s.posAt(d).y - sy) > baseR)).toBe(true);
+    expect(optsNoBoost.every(d => Math.hypot(sNoBoost.posAt(d).x - sx, sNoBoost.posAt(d).y - sy) <= baseR + 1e-6)).toBe(true);
     expect(opts.every(d => Math.hypot(s.posAt(d).x - sx, s.posAt(d).y - sy) <= searchR + 1e-6)).toBe(true);
   });
   it('rallyOptions 在 2 段以上走道時每段各回傳一點且分屬不同段', () => {
     const s = new Sim(1); s.coins = 9999;
-    s.build(0, 'watergun');
+    const baseR = s.d.towers.bath.levels[0].range;
+    const multiSlot = s.map.slots.findIndex(([x, y]) => {
+      const o = s.rallyOptionsAt(x, y, 'bath');
+      return o.length >= 2 && o.some(d => Math.hypot(s.posAt(d).x - x, s.posAt(d).y - y) > baseR);
+    });
+    expect(multiSlot).toBeGreaterThanOrEqual(0);
+    const otherSlot = multiSlot === 0 ? 1 : 0;
+    s.build(otherSlot, 'watergun');
     expect(s.rallyOptions(s.towers[0].id)).toEqual([]);
-    s.build(3, 'bath');
+    s.build(multiSlot, 'bath');
     const bath = s.towers[1];
     const opts = s.rallyOptions(bath.id);
     expect(opts.length).toBeGreaterThanOrEqual(2);
@@ -545,7 +556,12 @@ describe('A16 勇士澡堂集合點', () => {
   it('rallyOptions 只有 1 段走道時回傳 2–3 個間隔 ≥ 40 的點且含預設點', () => {
     const noBoostData = { ...new Sim(1).d, towers: { ...new Sim(1).d.towers, bath: { ...new Sim(1).d.towers.bath, rallyRange: undefined } } };
     const s = new Sim(1, noBoostData); s.coins = 9999;
-    s.build(1, 'bath');
+    const singleSlot = s.map.slots.findIndex(([x, y]) => {
+      const o = s.rallyOptionsAt(x, y, 'bath');
+      return o.length >= 2 && o.includes((s as any).rallyFor(x, y));
+    });
+    expect(singleSlot).toBeGreaterThanOrEqual(0);
+    s.build(singleSlot, 'bath');
     const bath = s.towers[0];
     const opts = s.rallyOptions(bath.id);
     expect(opts.length).toBeGreaterThanOrEqual(2);
@@ -562,7 +578,9 @@ describe('A16 勇士澡堂集合點', () => {
     const s = new Sim(1); s.phase = 'wave'; s.nextIn = -1; s.coins = 9999;
     s.build(0, 'watergun');
     expect(s.setRally(s.towers[0].id, 200)).toBe(false);
-    s.build(1, 'bath');
+    const bathSlot = s.map.slots.findIndex(([x, y], idx) => idx > 0 && s.rallyOptionsAt(x, y, 'bath').length >= 2);
+    expect(bathSlot).toBeGreaterThan(0);
+    s.build(bathSlot, 'bath');
     const bath = s.towers[1];
     const opts = s.rallyOptions(bath.id);
     const targetDist = opts.find(d => d !== bath.rallyDist) ?? opts[0];

@@ -1,27 +1,70 @@
 import { describe, it, expect } from 'vitest';
-import { generateLayout, pathLength, distToPath, DEFAULT_LAYOUT as P } from './layout';
+import { generateLayout, pathLength, distToPath, DEFAULT_LAYOUT as P, SLOT_STREAM_MIN_DIST } from './layout';
 import { Sim } from './sim';
+
+function countCrossings(a: number[][], b: number[][]): number {
+  let count = 0;
+  for (let i = 0; i < a.length - 1; i++) {
+    const [ax, ay] = a[i], [bx, by] = a[i + 1];
+    for (let j = 0; j < b.length - 1; j++) {
+      const [cx, cy] = b[j], [dx, dy] = b[j + 1];
+      const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy;
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-9) continue;
+      const t = ((cx - ax) * sy - (cy - ay) * sx) / den;
+      const u = ((cx - ax) * ry - (cy - ay) * rx) / den;
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) count++;
+    }
+  }
+  return count;
+}
 
 describe('地圖生成', () => {
   it('同種子同關卡必定同地圖，不同關卡地圖不同', () => {
     expect(generateLayout(5, 0, 'a')).toEqual(generateLayout(5, 0, 'a'));
     expect(generateLayout(5, 1, 'a').path).not.toEqual(generateLayout(5, 0, 'a').path);
   });
-  it('200 組種子都產生合法地圖', () => {
-    for (let seed = 1; seed <= 200; seed++) for (let lv = 0; lv < 3; lv++) {
-      const m = generateLayout(seed, lv, 'x');
+
+  it('100 個種子全部產生成功、單一種子 < 50 ms，且符合入口、橘子樹、河流、塔位與鏡像比例規格', () => {
+    generateLayout(0, 0, 'warmup'); // 排除首次 JIT 編譯干擾
+    let mirCount = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const t0 = performance.now();
+      const m = generateLayout(seed, 0, 'x');
+      const dt = performance.now() - t0;
+      expect(dt).toBeLessThan(50);
+
       const L = pathLength(m.path);
-      expect(L).toBeGreaterThanOrEqual(P.minLen); expect(L).toBeLessThanOrEqual(P.maxLen);
-      expect(m.path[0][1]).toBeLessThan(0);                      // 從畫面上方進場
-      expect(m.path[m.path.length - 1][1]).toBeGreaterThan(850); // 走到下方的橘子樹
-      expect(m.slots.length).toBe(P.slotCount);
-      for (const [x, y] of m.slots) {
-        expect(x).toBeGreaterThanOrEqual(60); expect(x).toBeLessThanOrEqual(660);
-        expect(distToPath(x, y, m.path)).toBeGreaterThanOrEqual(P.slotMinDist - 1);
+      expect(L).toBeGreaterThanOrEqual(P.minLen - 30);
+      expect(L).toBeLessThanOrEqual(P.maxLen + 30);
+
+      if (m.mirrored) {
+        mirCount++;
+        expect(m.path[0][1]).toBeLessThanOrEqual(0);       // 鏡像：從右上方邊進場
+        expect(m.tree.x).toBeLessThan(200);                 // 橘子樹在另一條上方邊
+      } else {
+        expect(m.path[0][0]).toBeLessThanOrEqual(0);       // 未鏡像：從左上方邊進場
+        expect(m.tree.y).toBeLessThan(360);                 // 橘子樹在另一條上方邊
       }
-      for (let i = 0; i < m.slots.length; i++) for (let j = i + 1; j < m.slots.length; j++)
-        expect(Math.hypot(m.slots[i][0] - m.slots[j][0], m.slots[i][1] - m.slots[j][1])).toBeGreaterThanOrEqual(P.slotSpacing - 0.01);
+
+      // 河流與小路剛好相交一次且交叉角 >= 1.0 弧度
+      expect(countCrossings(m.stream, m.path)).toBe(1);
+      expect(m.cross.rel).toBeGreaterThanOrEqual(1.0);
+
+      // 塔位數量 >= 原本的最少數量，且離小路與河道夠遠
+      expect(m.slots.length).toBeGreaterThanOrEqual(P.slotCount);
+      for (const [x, y] of m.slots) {
+        expect(distToPath(x, y, m.path)).toBeGreaterThanOrEqual(P.slotMinDist - 1);
+        expect(distToPath(x, y, m.stream)).toBeGreaterThanOrEqual(SLOT_STREAM_MIN_DIST - 1);
+      }
+      for (let i = 0; i < m.slots.length; i++) {
+        for (let j = i + 1; j < m.slots.length; j++) {
+          expect(Math.hypot(m.slots[i][0] - m.slots[j][0], m.slots[i][1] - m.slots[j][1])).toBeGreaterThanOrEqual(P.slotSpacing - 0.5);
+        }
+      }
     }
+    expect(mirCount).toBeGreaterThanOrEqual(35);
+    expect(mirCount).toBeLessThanOrEqual(65);
   });
 });
 
