@@ -250,11 +250,16 @@
 - `Capy` 新增 `playIntro(type)` 與 `introT`，在 `update(dt)` 用 ease 計算 5 隻 Boss 招牌動作（0–0.5s 轉向鏡頭、0.5–1.8s 預備→重點震動＋名稱彈跳＋回彈、1.8–2.0s 回備戰姿勢），跳過時立即中止。
 - 5 隻 Boss 專屬特效：歐卡皮卡泥霧鼻息、雪原巨卡皮冰冠閃光＋飄雪白霧、卡皮女王轉圈披風＋粉紅星光、熔岩巨像裂縫火星＋`uExpo` 暖閃、沙丘法老頓杖沙圈＋金色光柱。
 
-### A20 暗地圖火炬增設＋雙足怪腿部比例修正＋Boss 特寫細節　分支 `antigravity/night-torches-biped-fix`
+### A20 暗地圖火炬增設＋雙足怪腿部比例修正＋Boss 特寫細節　分支 `antigravity/night-torches-biped-fix`　✅ 已合併（PR #68）
 **白名單：** `src/render/30-terrain.ts`、`src/render/90-main.ts`、`src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/72-ui.ts`、`index.html`、`docs/M2-plan.md`
 - 暗地圖（`ash`、`lava`）火炬增至 10–11 支（沿小路兩側與塔位附近均勻分布，位置由地圖種子決定），維持 6 盞 `PointLight` 每 0.5 秒平滑指派給最近 6 支火炬（0.3s 漸變），其餘火炬繪製火焰 glow 與共用 `InstancedMesh` 地上暖色光圈。
-- 修正 6 隻 `biped` 雙足怪（暴躁、泥彈、啦啦隊、雪原巨卡皮、女王、法老）髖關節與軀幹接合（上端嵌入軀幹約 20%、腿長佔身高 25–30%、腳掌貼地、重心置中、髖關節擺動步幅）。
+- 修正 6 隻 `biped` 雙足怪（暴躁、泥彈、啦啦隊、雪原巨卡皮、女王、法老）髖關節與軀幹接合（露出腿長佔身高 25–30%、上端嵌入軀幹約 19%、腳掌貼地、重心置中、髖關節擺動步幅）。
 - Boss 特寫期間隱藏 Boss 血條並排隊 toast；左上地圖標籤改為單行不換行。
+
+### A21 公開發布準備　分支 `antigravity/public-release`
+**白名單：** `README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`media/`、`index.html`（只改 `<head>`）、`src/render/90-main.ts`（只加螢幕常亮）、`package.json`、`docs/M2-plan.md`
+- 新增 MIT `LICENSE`、補齊 `THIRD_PARTY_NOTICES.md`（Cinderwatch + three.js）、更新 `package.json` 與 `index.html` `<head>`（viewport-fit、SVG favicon、OG/Twitter 預覽）、`90-main.ts` 加入 `navigator.wakeLock`。
+- 產生 `media/` 宣傳圖（`screenshot.jpg`、`biomes.jpg`、`bosses.jpg`、`bestiary.jpg`、`branches.jpg`，各 ≤ 400 KB）與 `gameplay-20s.mp4`（≤ 6 MB），並重寫完整 `README.md`。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

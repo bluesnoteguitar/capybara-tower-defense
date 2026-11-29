@@ -252,6 +252,16 @@ export function startGame() {
   const ptrs = new Map<number, { x: number; y: number; x0: number; y0: number }>();
   let gesture: 'tap' | 'pan' | 'pinch' | null = null, pinchD = 1, lastTap = 0;
   const el = renderer.domElement;
+  let wakeLock: { release(): Promise<void> } | null = null;
+  const keepAwake = () => {
+    if (document.visibilityState !== 'visible') return;
+    (navigator as any).wakeLock?.request?.('screen').then((w: any) => { wakeLock = w; }).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { wakeLock?.release?.().catch(() => {}); wakeLock = null; }
+    else keepAwake();
+  });
+  keepAwake();
   // 手機瀏覽器要在「放開手指」（pointerup／touchend／click）時才允許開聲音；解鎖成功前每次互動都再試
   const tryUnlock = () => {
     if (audio.unlock()) for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.removeEventListener(ev, tryUnlock);
