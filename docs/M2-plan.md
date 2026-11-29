@@ -224,10 +224,15 @@
 - `74-portrait.ts`：介紹頁 `<canvas>` 寬撐滿內容區（`≤ 400px`）× 高 `240px`；改以模型中心為旋轉軸心並依外接球半徑與透視視角自動算鏡頭距離，保證 360° 四周留 ≥ 8% 邊距不裁切（含 96px 列表頭像）。
 - `73-loadout.ts`、`71-icons.ts`：介紹頁加左右 chevron 切換鍵（含鍵盤 `←`／`→`）與 `N / 18` 頁碼；切換時重用同一個 renderer 並釋放舊模型。
 
-### A18a 怪物體型與習性差異化（13 隻小怪）　分支 `antigravity/mob-bodyplans`
+### A18a 怪物體型與習性差異化（13 隻小怪）　分支 `antigravity/mob-bodyplans`（✅ 已合併）
 **白名單：** `src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/00-util.ts`、`src/render/74-portrait.ts`、`docs/M2-plan.md`
 - `50-rig.ts`：新增 6 種骨架 `bodyPlan`（`quad`、`biped`、`hopper`、`flyer`、`slider`、`burrower`），13 隻小怪各有輪廓零件與步態動畫（雙足站立、滑行蛇行、跳躍蓄力、鑽地藏腿、背 3 隻探頭小卡皮等）。
 - `61-actors.ts`：同步 `engaged`、`hopPhase`、`burrowed`、`frenzy`、飛行地面影與泡泡／蒸氣／打鼓節奏粒子；`74-portrait.ts` 隱藏地面影以確保取景準確。
+
+### A18b 5 隻 Boss 體型習性＋A18a 審查修正　分支 `antigravity/boss-bodyplans`
+**白名單：** `src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/00-util.ts`、`src/render/74-portrait.ts`、`docs/M2-plan.md`
+- 5 隻 Boss：`okapika`（`quad` 背上石刺、衝刺蓄力刨地）、`frostking`（`biped` 雪毛冰冠、跺地前高舉雙手）、`queen`（`biped` 披風＋權杖、召喚舉杖）、`magma`（`quad` 岩殼發光裂縫隨血量變亮變急）、`pharaoh`（`biped` 頭巾＋法杖召喚發光與沙圈）。
+- 修正 A18a 審查：拉開 5 隻四足剪影（`clean` 瘦長高腿、`half` 頭頂泥毛、`pup` 迷你大頭、`mother` 背 3 小頭高出背線、`onsen` 最圓大＋高毛巾＋高蒸氣柱）、`bird` 翅膀寬達身長 2 倍、圖鑑 96px 頭像改固定 3/4 側面外接框填滿約 80%。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

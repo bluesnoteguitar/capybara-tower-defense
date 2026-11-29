@@ -97,7 +97,33 @@ function setupScene() {
   return { scene, cam };
 }
 
-/** 列表用 96px 3/4 側面靜態頭像（套用外接球取景，不切頭） */
+/** 列表用 96px 固定 3/4 側面取景：依該角度外接框投影填滿約 80% */
+function frameBoxTight(cam: THREE.PerspectiveCamera, root: THREE.Object3D, fill = 0.8) {
+  root.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(root);
+  const corners = [
+    new THREE.Vector3(b.min.x, b.min.y, b.min.z), new THREE.Vector3(b.min.x, b.min.y, b.max.z),
+    new THREE.Vector3(b.min.x, b.max.y, b.min.z), new THREE.Vector3(b.min.x, b.max.y, b.max.z),
+    new THREE.Vector3(b.max.x, b.min.y, b.min.z), new THREE.Vector3(b.max.x, b.min.y, b.max.z),
+    new THREE.Vector3(b.max.x, b.max.y, b.min.z), new THREE.Vector3(b.max.x, b.max.y, b.max.z),
+  ];
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+  cam.aspect = 1;
+  cam.position.copy(CAM_DIR).multiplyScalar(5);
+  cam.lookAt(0, 0, 0);
+  cam.updateMatrixWorld(true);
+  let need = 1;
+  for (const c of corners) {
+    c.applyMatrix4(cam.matrixWorldInverse);
+    const d = Math.max(Math.abs(c.x), Math.abs(c.y)) / (tanHalf * fill) + (c.z + 5);
+    if (d > need) need = d;
+  }
+  cam.position.copy(CAM_DIR).multiplyScalar(need);
+  cam.lookAt(0, 0, 0);
+  cam.updateProjectionMatrix();
+}
+
+/** 列表用 96px 3/4 側面靜態頭像（固定角度外接框填滿約 80%） */
 export function getPortrait(type: string, silhouette: boolean): string {
   const k = `${type}:${silhouette ? 1 : 0}`;
   let url = listCache.get(k);
@@ -108,9 +134,9 @@ export function getPortrait(type: string, silhouette: boolean): string {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const { scene, cam } = setupScene();
     const model = buildModel(type, silhouette);
-    frameCamera(cam, model.radius, 1);
     model.root.rotation.y = 0.15;
     scene.add(model.root);
+    frameBoxTight(cam, model.root, 0.8);
     renderer.render(scene, cam);
     url = renderer.domElement.toDataURL('image/png');
     disposeModel(model, scene);
