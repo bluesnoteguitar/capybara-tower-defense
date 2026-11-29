@@ -1,6 +1,6 @@
 // 61 角色層：把 Sim 的敵人、投射物、事件畫成 3D（只讀 Sim，不改數值）
 import * as THREE from 'three';
-import type { Sim, SimEvent } from '../logic/sim';
+import type { Sim, SimEvent, EnemyType } from '../logic/sim';
 import { COL, RGB, TAU, makeRng, clamp, mixC } from './00-util';
 import { mesh, makeMat, Soup } from './10-gfx';
 import { Fx } from './40-fx';
