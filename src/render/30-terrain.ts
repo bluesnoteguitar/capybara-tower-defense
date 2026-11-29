@@ -359,109 +359,26 @@ export class Terrain {
       }
     }
     const treeW = toWorld(map.tree.x, map.tree.y);
-    // ── 源頭（遠離鏡頭半邊）→ 橫越小路（建橋）→ 靠鏡頭兩側邊緣瀑布（由預設鏡頭 yaw 計算） ──
-    const DEFAULT_YAW = (45 * Math.PI) / 180;
-    const camDirX = Math.sin(DEFAULT_YAW), camDirZ = Math.cos(DEFAULT_YAW);
-    const frontSignX = camDirX >= 0 ? 1 : -1, frontSignZ = camDirZ >= 0 ? 1 : -1;
-    const isFarHalf = (x: number, z: number) => x * camDirX + z * camDirZ < -0.25;
+    // ── 讀取規則層（layout.ts）產生的河道與交叉橋樑資料 ──
     let flowExit: { x: number; z: number } | null = null;
     let flowPts: { x: number; z: number }[] = [];
     let bridgeInfo: { x: number; z: number; tx: number; tz: number; y: number } | null = null;
-    const pathClear = (x: number, z: number, minPath = 0.72, minSlot = 0.7) => {
-      if (distToPath(x, z, pts) < minPath) return false;
-      if (this.slots.some(s => Math.hypot(s.x - x, s.z - z) < minSlot)) return false;
-      if (Math.hypot(x - treeW.x, z - treeW.z) < 0.95) return false;
-      return true;
-    };
-    const slotTreeClear = (x: number, z: number, minSlot = 0.56) => {
-      if (this.slots.some(s => Math.hypot(s.x - x, s.z - z) < minSlot)) return false;
-      if (Math.hypot(x - treeW.x, z - treeW.z) < 0.95) return false;
-      return true;
-    };
-    const frontEdgeDist = (ox: number, oz: number, dx: number, dz: number) => {
-      const tx = dx * frontSignX > 1e-4 ? (frontSignX * hw - ox) / dx : 1e9;
-      const tz = dz * frontSignZ > 1e-4 ? (frontSignZ * hh - oz) / dz : 1e9;
-      return Math.min(tx, tz);
-    };
-    // 優先找一個從遠側源頭出發、蜿蜒 1–2 個彎、橫越小路一次並從靠鏡頭兩條邊之一流出的河道
-    const iMin = Math.max(3, Math.floor(pts.length * 0.15)), iMax = Math.min(pts.length - 4, Math.floor(pts.length * 0.85));
-    const candIdx: number[] = [];
-    for (let i = iMin; i <= iMax; i++) candIdx.push(i);
-    for (let i = candIdx.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [candIdx[i], candIdx[j]] = [candIdx[j], candIdx[i]]; }
-    const bends = rng() < 0.5 ? 1 : 2;
-    const bendAmp = rng.range(0.18, 0.34) * (rng() < 0.5 ? 1 : -1);
-    for (const farLim of [-0.25, 0.35]) {
-      for (const ci of candIdx) {
-        if (flowPts.length) break;
-        const bp = pts[ci], bp0 = pts[ci - 1], bp1 = pts[ci + 1];
-        const rtx = bp1.x - bp0.x, rtz = bp1.z - bp0.z, rtl = Math.hypot(rtx, rtz) || 1;
-        const tx = rtx / rtl, tz = rtz / rtl;
-        if (!slotTreeClear(bp.x, bp.z, 0.68)) continue;
-        for (const sgn of [1, -1]) {
-          if (flowPts.length) break;
-          const baseA = Math.atan2(-tz * sgn, tx * sgn);
-          for (const da of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75]) {
-            if (flowPts.length) break;
-            const nx = Math.sin(baseA + da), nz = Math.cos(baseA + da);
-            if (nx * camDirX + nz * camDirZ < 0.05) continue; // 必須往鏡頭方向（畫面上→下）流
-            for (const upDist of [1.45, 1.1, 1.9, 2.5, 3.1]) {
-              const sx = bp.x - nx * upDist, sz = bp.z - nz * upDist;
-              if (Math.abs(sx) > hw - 0.5 || Math.abs(sz) > hh - 0.5) continue;
-              if (sx * camDirX + sz * camDirZ >= farLim || !pathClear(sx, sz, 0.65, 0.62)) continue;
-              const tEdge = frontEdgeDist(bp.x, bp.z, nx, nz);
-              if (tEdge < 0.6 || tEdge > 8.5) continue;
-              const ex = clamp(bp.x + nx * tEdge, -hw, hw), ez = clamp(bp.z + nz * tEdge, -hh, hh);
-              const fBridge = upDist / (upDist + tEdge);
-              let ok = true;
-              const cand: { x: number; z: number }[] = [];
-              const steps = 12;
-              for (let k = 0; k <= steps; k++) {
-                const f = k / steps;
-                const bx0 = sx + (ex - sx) * f, bz0 = sz + (ez - sz) * f;
-                const bridgeEnv = Math.sin(Math.min(1, Math.abs(f - fBridge) * 4) * Math.PI * 0.5);
-                const w = Math.sin(f * Math.PI * bends) * bendAmp * bridgeEnv;
-                const px = clamp(bx0 - nz * w, -hw, hw), pz = clamp(bz0 + nx * w, -hh, hh);
-                if (!slotTreeClear(px, pz, 0.52)) { ok = false; break; }
-                if (Math.hypot(px - bp.x, pz - bp.z) > 0.56 && distToPath(px, pz, pts) < 0.44) { ok = false; break; }
-                cand.push({ x: px, z: pz });
-              }
-              if (ok) {
-                flowPts = cand; flowExit = { x: ex, z: ez };
-                bridgeInfo = { x: bp.x, z: bp.z, tx, tz, y: groundH(bp.x, bp.z) };
-                break;
-              }
-            }
-          }
-        }
+    if (Array.isArray(map.stream) && map.stream.length >= 2) {
+      flowPts = (map.stream as number[][]).map(([x, y]) => {
+        const w = toWorld(x, y);
+        return { x: w.x, z: w.z };
+      });
+      flowExit = flowPts[flowPts.length - 1];
+      if (map.cross) {
+        const cw = toWorld(map.cross.x, map.cross.y);
+        bridgeInfo = {
+          x: cw.x,
+          z: cw.z,
+          tx: Math.cos(map.cross.angle),
+          tz: Math.sin(map.cross.angle),
+          y: groundH(cw.x, cw.z),
+        };
       }
-      if (flowPts.length) break;
-    }
-    // 後備：若找不到單次跨路位置，退回不橫越小路的斜向河道（仍從遠側半邊流向靠鏡頭兩條邊之一）
-    if (!flowPts.length) {
-      for (let t = 0; t < 80 && !flowPts.length; t++) {
-        const sx = rng.range(-hw + 0.6, hw * 0.2), sz = rng.range(-hh + 0.6, hh * 0.2);
-        if (!isFarHalf(sx, sz) || !pathClear(sx, sz, 0.65, 0.65)) continue;
-        const toX = rng() < 0.5;
-        const ex = toX ? frontSignX * hw : rng.range(-hw * 0.2, hw - 0.6);
-        const ez = toX ? rng.range(-hh * 0.2, hh - 0.6) : frontSignZ * hh;
-        const dl = Math.hypot(ex - sx, ez - sz) || 1, nx = (ex - sx) / dl, nz = (ez - sz) / dl;
-        let ok = true;
-        const cand: { x: number; z: number }[] = [];
-        for (let k = 0; k <= 10; k++) {
-          const f = k / 10, w = Math.sin(f * Math.PI * bends) * 0.22;
-          const px = clamp(sx + (ex - sx) * f - nz * w, -hw, hw), pz = clamp(sz + (ez - sz) * f + nx * w, -hh, hh);
-          if (!pathClear(px, pz, 0.52, 0.54)) { ok = false; break; }
-          cand.push({ x: px, z: pz });
-        }
-        if (ok) { flowPts = cand; flowExit = { x: ex, z: ez }; }
-      }
-    }
-    // 最終保底：沿遠側邊角流向靠鏡頭側緣，確保任何種子皆不空缺或報錯
-    if (!flowPts.length) {
-      const sx = -frontSignX * (hw - 0.8), sz = -frontSignZ * (hh - 0.8);
-      const ex = frontSignX * hw, ez = frontSignZ * (hh * 0.3);
-      for (let k = 0; k <= 8; k++) { const f = k / 8; flowPts.push({ x: sx + (ex - sx) * f, z: sz + (ez - sz) * f }); }
-      flowExit = { x: ex, z: ez };
     }
 
     // ── 五張地圖專屬源頭（取代起點池子） ──
@@ -551,6 +468,10 @@ export class Terrain {
     }
 
     // ── 地圖邊緣低多邊形山巒／峭壁（依地圖種子決定，高度由外往內遞減，不遮塔位與小路） ──
+    const pathClear = (x: number, z: number, minPath = 0.72, minSlot = 0.7) =>
+      distToPath(x, z, pts) >= minPath &&
+      !this.slots.some(s => Math.hypot(s.x - x, s.z - z) < minSlot) &&
+      Math.hypot(x - treeW.x, z - treeW.z) >= 0.95;
     const addMtn = (x: number, z: number, tall: number, rad: number) => {
       if (!pathClear(x, z, 0.85, 0.78)) return;
       if (flowExit && Math.hypot(x - flowExit.x, z - flowExit.z) < 0.85) return;
