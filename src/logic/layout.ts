@@ -51,23 +51,38 @@ export const CW_SCALE = (W / 2) / BH; // 20 px per Cinderwatch unit
 const ROAD_HALF = 1.25;
 const PATH_STEP = 0.3;
 
-/** 小路長度目標（CW 單位）：換算 CW_SCALE=20 後約 2300–2950 px，貼合既有平衡節奏 */
-const ROAD_MIN_LEN = 110;
-const ROAD_MAX_LEN = 147.5;
-/** 折線中繼點數與單段長度：增加段數與步長，讓小路在同一板塊上繞出目標長度 */
-const ROAD_NMID_MIN = 10;
-const ROAD_NMID_MAX = 14;
-const ROAD_SEG_MIN = 4.2;
-const ROAD_SEG_MAX = 9.5;
-/** 小路不貼近自己的安全距離（CW 單位）與轉彎角度上限（弧度） */
-const ROAD_WAY_CLEAR = 2.4;
-const ROAD_SEG_CLEAR = 2.4;
-const ROAD_SELF_CLEAR = 2.4;
-const ROAD_SELF_GAP = 12.0;
-const ROAD_MAX_TURN_RAD = 2.6;
-/** 預留板塊邊緣給山巒與鏡像交換 (x,z)->(z,x) */
-const ROAD_MAX_Z = 16.5;
-const ROAD_MAX_SUM = 28.5;
+/** 小路長度目標（CW 單位，Cinderwatch 原版 58–92，含邊界橘子樹延伸後約 1390–2070 px） */
+const ROAD_MIN_LEN = 58;
+const ROAD_MAX_LEN = 92;
+/** 折線中繼點數與單段長度（Cinderwatch 原版 4–7 段、5.5–11.5 單位） */
+const ROAD_NMID_MIN = 4;
+const ROAD_NMID_MAX = 7;
+const ROAD_SEG_MIN = 5.5;
+const ROAD_SEG_MAX = 11.5;
+/** 小路不貼近自己的安全距離（CW 單位，Cinderwatch 原版）與轉彎角度上限（弧度） */
+const ROAD_WAY_CLEAR = 6.2;
+const ROAD_SEG_CLEAR = 5.6;
+const ROAD_SELF_CLEAR = 6.0;
+const ROAD_SELF_GAP = 10.0;
+const ROAD_MAX_TURN_RAD = 0.62;
+/** 大 U 最深點必須到達板塊深度的 70%（720×960 下 0.7×960=672px -> (672-480)/20 = 9.6） */
+const ROAD_MIN_DEEP_Z = 9.6;
+const ROAD_MAX_Z = 14.2;
+const ROAD_MAX_SUM = 24.0;
+
+/** 塔位分散距離與數量（比 A24 的 3.7 加大 ~35% 至 5.0 = 100px；數量 8–10 個） */
+const PAD_ROAD_OFF = ROAD_HALF + 2.0;
+const PAD_MIN_SPACING = 5.0;
+const PAD_MIN_COUNT = 8;
+const PAD_MAX_COUNT = 10;
+
+/** 大 U 評分權重 */
+const SCORE_LEN_W = 0.45;
+const SCORE_DEPTH_W = 2.6;
+const SCORE_TURN_W = 2.4;
+const SCORE_PAD_W = 2.0;
+const SCORE_SMALL_BEND_PENALTY = 3.5;
+const SCORE_CLOSE_PENALTY = 4.0;
 
 export const STREAM_ROAD_MIN_DIST = 3.3 * CW_SCALE;
 export const SLOT_STREAM_MIN_DIST = 2.9 * CW_SCALE;
@@ -75,10 +90,10 @@ export const SLOT_STREAM_MIN_DIST = 2.9 * CW_SCALE;
 export const DEFAULT_LAYOUT: LayoutParams = {
   minLen: ROAD_MIN_LEN * CW_SCALE,
   maxLen: ROAD_MAX_LEN * CW_SCALE,
-  slotCount: 10,
-  slotMinDist: (ROAD_HALF + 1.55 - 0.25) * CW_SCALE,
+  slotCount: PAD_MIN_COUNT,
+  slotMinDist: (PAD_ROAD_OFF - 0.25) * CW_SCALE,
   slotMaxDist: 4.5 * CW_SCALE,
-  slotSpacing: 3.7 * CW_SCALE,
+  slotSpacing: PAD_MIN_SPACING * CW_SCALE,
 };
 
 const sat = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -228,6 +243,8 @@ interface CwRoad {
   L: number;
   zc: number;
   kx: number;
+  maxZ: number;
+  minSelfDist: number;
 }
 
 interface CwCross {
@@ -246,7 +263,7 @@ interface CwStream {
 }
 
 function tryRoad(rng: RngHelper): CwRoad | null {
-  const zc = rng.range(-6.5, 1.0), kx = rng.range(0.5, 10.5);
+  const zc = rng.range(-6.5, 9), kx = rng.range(0.5, 10.5);
   const way: number[][] = [[-17.6, zc], [-12.0, zc]];
   const endA = [kx, -6.2], endB = [kx, -11.4];
   let cur = way[1], dir = 0;
@@ -257,25 +274,14 @@ function tryRoad(rng: RngHelper): CwRoad | null {
     }
     return true;
   };
-  // 依序朝板塊內不自交的蛇行區域推進（帶隨機角度擾動），讓小路繞出 115–147.5 長度並保持終點右側暢通
-  const anchors: [number, number][] = [
-    [rng.range(4.5, 8.8), rng.range(-1.5, 1.0)],
-    [rng.range(-10.5, -6.5), rng.range(3.2, 5.4)],
-    [rng.range(3.5, 8.2), rng.range(7.4, 9.8)],
-    [rng.range(-10.5, -6.5), rng.range(11.8, 14.5)],
-    [rng.range(3.5, 8.5), rng.range(13.5, 16.0)],
-    [rng.range(11.8, 14.4), rng.range(2.5, 7.0)],
-  ];
-  for (const tgt of anchors) {
+  for (let k = 0; k < nMid; k++) {
     let ok = false;
-    for (let t = 0; t < 10 && !ok; t++) {
-      const p = [
-        tgt[0] + rng.range(-1.1, 1.1),
-        tgt[1] + rng.range(-0.8, 0.8),
-      ];
-      if (p[0] < -11.5 || p[0] > 14.8 || p[1] < -6.5 || p[1] > ROAD_MAX_Z) continue;
+    for (let t = 0; t < 30 && !ok; t++) {
+      const a = dir + rng.range(-2.3, 2.3), len = rng.range(ROAD_SEG_MIN, ROAD_SEG_MAX);
+      const p = [cur[0] + Math.cos(a) * len, cur[1] + Math.sin(a) * len];
+      if (p[0] < -10.5 || p[0] > 14.2 || p[1] < -6.5 || p[1] > ROAD_MAX_Z) continue;
       if (p[0] + p[1] > ROAD_MAX_SUM) continue;
-      if (Math.abs(p[0] - kx) < 5.5 && p[1] < -5.2) continue;
+      if (Math.abs(p[0] - kx) < 6.5 && p[1] < -4) continue;
       if (!clearOf(p, way.length - 2)) continue;
       let bad = false;
       for (let i = 0; i < way.length - 2 && !bad; i++) {
@@ -286,6 +292,7 @@ function tryRoad(rng: RngHelper): CwRoad | null {
       }
       if (bad) continue;
       way.push(p);
+      dir = Math.atan2(p[1] - cur[1], p[0] - cur[0]);
       cur = p;
       ok = true;
     }
@@ -295,15 +302,17 @@ function tryRoad(rng: RngHelper): CwRoad | null {
   let rawLen = 0;
   for (let i = 0; i < way.length - 1; i++) rawLen += Math.hypot(way[i + 1][0] - way[i][0], way[i + 1][1] - way[i][1]);
   if (rawLen < ROAD_MIN_LEN - 2 || rawLen > ROAD_MAX_LEN + 18) return null;
-  let poly = relax(catmull(way, PATH_STEP), 4);
+  const poly = relax(catmull(way, PATH_STEP), 8);
   poly[poly.length - 1] = [kx, -11.4];
   const n = poly.length, L = (n - 1) * PATH_STEP;
   if (L < ROAD_MIN_LEN || L > ROAD_MAX_LEN) return null;
   const gap = Math.round(ROAD_SELF_GAP / PATH_STEP);
   const selfClearSq = ROAD_SELF_CLEAR * ROAD_SELF_CLEAR;
+  let maxZ = -99;
   for (let i = 0; i < n; i++) {
     const [x, z] = poly[i], s = i * PATH_STEP;
-    if (x > 15.3 || z > ROAD_MAX_Z + 1.1 || z < -11.6 || x + z > ROAD_MAX_SUM + 2.0) return null;
+    if (z > maxZ) maxZ = z;
+    if (x > 15.3 || z > 15.3 || z < -11.6 || x + z > 26) return null;
     if (s > 7 && x < -12.2) return null;
     if (s < L - 5.5 && Math.abs(x - kx) < 5.6 && z < -8.6) return null;
     if (s > 7 && s < L - 6 && z < -9.2) return null;
@@ -313,14 +322,18 @@ function tryRoad(rng: RngHelper): CwRoad | null {
       if (Math.abs(angDiff(a, b)) > ROAD_MAX_TURN_RAD) return null;
     }
   }
+  if (maxZ < ROAD_MIN_DEEP_Z) return null;
+  let minSelfDistSq = 1e9;
   for (let i = 0; i < n; i += 2) {
     const [x, z] = poly[i];
     for (let j = i + gap; j < n; j += 2) {
       const dx = poly[j][0] - x, dz = poly[j][1] - z;
-      if (dx * dx + dz * dz < selfClearSq) return null;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < selfClearSq) return null;
+      if (d2 < minSelfDistSq) minSelfDistSq = d2;
     }
   }
-  return { poly, L, zc, kx };
+  return { poly, L, zc, kx, maxZ, minSelfDist: Math.sqrt(minSelfDistSq) };
 }
 
 function tryStream(rng: RngHelper, road: CwRoad, blocks: PolyBlock[]): CwStream | null {
@@ -392,17 +405,17 @@ interface CwPad { x: number; z: number; s: number; side: number; cov: number }
 function choosePads(road: CwRoad, stream: CwStream, minSlots: number, blocks: PolyBlock[]): CwPad[] | null {
   const { poly, L, kx } = road;
   const cand: CwPad[] = [];
-  const off = ROAD_HALF + 1.55;
+  const off = PAD_ROAD_OFF;
   const minRoadDist = off - 0.25;
   const minRoadDistSq = minRoadDist * minRoadDist;
-  for (let s = 7.5; s < L - 3.5; s += 1.5) {
+  for (let s = 7.5; s < L - 3.5; s += 1.2) {
     const i = Math.round(s / PATH_STEP);
     const a = poly[Math.max(0, i - 2)], b = poly[Math.min(poly.length - 1, i + 2)];
     const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
     const nx = -tz / tl, nz = tx / tl;
     for (const side of [-1, 1]) {
       const x = poly[i][0] + nx * off * side, z = poly[i][1] + nz * off * side;
-      if (Math.abs(x) > BH - 2.4 || z > ROAD_MAX_Z + 1.5 || z < -(BH - 2.4) || x < -11.2) continue;
+      if (Math.abs(x) > BH - 2.4 || Math.abs(z) > BH - 2.4 || x < -11.2) continue;
       if (Math.abs(x - kx) < 6.4 && z < -9.6) continue;
       if (z < -12.6 || x + z < -21) continue;
       if (polyCloserThanBlocks(poly, blocks, x, z, minRoadDist, minRoadDistSq)) continue;
@@ -412,21 +425,24 @@ function choosePads(road: CwRoad, stream: CwStream, minSlots: number, blocks: Po
       cand.push({ x, z, s, side, cov });
     }
   }
-  if (cand.length < minSlots) return null;
+  const targetMin = Math.max(PAD_MIN_COUNT, Math.min(minSlots, PAD_MAX_COUNT));
+  if (cand.length < targetMin) return null;
   cand.sort((p, q) => q.cov - p.cov);
   const pads: CwPad[] = [];
   const far = (c: CwPad, dmin: number) => pads.every(p => dist2(p.x, p.z, c.x, c.z) > dmin * dmin);
-  for (let pass = 0; pass < 2; pass++) {
+  // 第一輪與第二輪分別強制挑出 U 字內側與外側（side = 1 與 -1），確保內外皆有塔位
+  for (const wantSide of [1, -1]) {
     for (let third = 0; third < 3; third++) {
-      const c = cand.find(k => Math.min(2, Math.floor((k.s / L) * 3)) === third && far(k, 3.7));
+      const c = cand.find(k => k.side === wantSide && Math.min(2, Math.floor((k.s / L) * 3)) === third && far(k, PAD_MIN_SPACING));
       if (c) pads.push(c);
     }
   }
   for (const c of cand) {
-    if (pads.length >= Math.max(11, minSlots)) break;
-    if (far(c, 3.7)) pads.push(c);
+    if (pads.length >= PAD_MAX_COUNT) break;
+    if (far(c, PAD_MIN_SPACING)) pads.push(c);
   }
-  if (pads.length < minSlots) return null;
+  if (pads.length < targetMin) return null;
+  if (!pads.some(k => k.side === 1) || !pads.some(k => k.side === -1)) return null;
   pads.sort((p, q) => p.s - q.s);
   return pads;
 }
@@ -523,21 +539,27 @@ export function generateLayout(
       minz = Math.min(minz, pt[1]); maxz = Math.max(maxz, pt[1]);
     }
     let turn = 0;
+    let smallBends = 0;
     const pp = road.poly;
     for (let i = 6; i < pp.length - 6; i += 3) {
       const a0 = Math.atan2(pp[i][1] - pp[i - 3][1], pp[i][0] - pp[i - 3][0]);
       const a1 = Math.atan2(pp[i + 3][1] - pp[i][1], pp[i + 3][0] - pp[i][0]);
-      turn += Math.abs(angDiff(a0, a1));
+      const da = Math.abs(angDiff(a0, a1));
+      turn += da;
+      if (da > 0.22 && da < 0.48) smallBends++;
     }
+    const closePenalty = road.minSelfDist < 7.2 ? (7.2 - road.minSelfDist) * SCORE_CLOSE_PENALTY : 0;
+    const bendPenalty = Math.max(0, smallBends - 3) * SCORE_SMALL_BEND_PENALTY;
     const score =
-      Math.min(road.L, ROAD_MAX_LEN * 0.92) * 0.55 +
-      turn * 3.2 +
-      pads.length * 2 +
-      (maxx - Math.max(minx, -12)) * 0.3 +
-      (maxz - minz) * 0.3 +
-      rng() * 5;
+      Math.min(road.L, 84) * SCORE_LEN_W +
+      road.maxZ * SCORE_DEPTH_W +
+      Math.min(turn, 6.5) * SCORE_TURN_W +
+      pads.length * SCORE_PAD_W -
+      bendPenalty -
+      closePenalty +
+      rng() * 3;
     if (!best || score > best.score) best = { road, stream, pads, score };
-    if ((validCount >= 1 || attempt > 700) && best) break;
+    if ((validCount >= 10 || attempt > 700) && best) break;
   }
 
   if (!best) return legacyGenerateLayout(seed, level, name, treeHp, p, mirrored);

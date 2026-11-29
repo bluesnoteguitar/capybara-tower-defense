@@ -502,34 +502,53 @@ describe('A14 本波剩餘怪物數', () => {
 });
 
 describe('A16 勇士澡堂集合點', () => {
+  const findMultiLaneSeed = (logStats = false) => {
+    let first: { seed: number; slot: number } | null = null;
+    let countTwoLane = 0;
+    let countBoosted = 0;
+    for (let seed = 1; seed <= 50; seed++) {
+      const s = new Sim(seed);
+      const baseR = s.d.towers.bath.levels[0].range;
+      const twoLaneSlot = s.map.slots.findIndex(([x, y]) => {
+        const o = s.rallyOptionsAt(x, y, 'bath');
+        return o.length >= 2 && !o.includes((s as any).rallyFor(x, y));
+      });
+      if (twoLaneSlot >= 0) countTwoLane++;
+      const boostedSlot = s.map.slots.findIndex(([x, y]) => {
+        const o = s.rallyOptionsAt(x, y, 'bath');
+        return o.length >= 2 && o.some(d => Math.hypot(s.posAt(d).x - x, s.posAt(d).y - y) > baseR);
+      });
+      if (boostedSlot >= 0) {
+        countBoosted++;
+        if (!first) first = { seed, slot: boostedSlot };
+      }
+    }
+    if (logStats) {
+      console.log(`[A16 統計] 50 個種子中：${countTwoLane}/50 個存在跨兩段走道的塔位（其中 ${countBoosted}/50 個滿足放寬半徑後可達更遠段）`);
+    }
+    if (!first) throw new Error('seed 1..50 找不到存在「rallyOptions 回傳 ≥ 2 段走道且放寬半徑後可達更遠段」的塔位');
+    return first;
+  };
+
   it('rallyOptionsAt 未蓋塔也能回傳 2 段以上走道且放寬半徑有效', () => {
-    const s = new Sim(1);
+    const { seed, slot: multiSlot } = findMultiLaneSeed(true);
+    const s = new Sim(seed);
     const searchR = s.d.towers.bath.levels[0].range * (s.d.towers.bath.rallyRange ?? 1);
     const baseR = s.d.towers.bath.levels[0].range;
-    const multiSlot = s.map.slots.findIndex(([x, y]) => {
-      const o = s.rallyOptionsAt(x, y, 'bath');
-      return o.length >= 2 && o.some(d => Math.hypot(s.posAt(d).x - x, s.posAt(d).y - y) > baseR);
-    });
-    expect(multiSlot).toBeGreaterThanOrEqual(0);
     const [sx, sy] = s.map.slots[multiSlot];
     const opts = s.rallyOptionsAt(sx, sy, 'bath');
     expect(opts.length).toBeGreaterThanOrEqual(2);
     expect(opts.length).toBeLessThanOrEqual(4);
     const noBoostData = { ...s.d, towers: { ...s.d.towers, bath: { ...s.d.towers.bath, rallyRange: undefined } } };
-    const sNoBoost = new Sim(1, noBoostData);
+    const sNoBoost = new Sim(seed, noBoostData);
     const optsNoBoost = sNoBoost.rallyOptionsAt(sx, sy, 'bath');
     expect(opts.some(d => Math.hypot(s.posAt(d).x - sx, s.posAt(d).y - sy) > baseR)).toBe(true);
     expect(optsNoBoost.every(d => Math.hypot(sNoBoost.posAt(d).x - sx, sNoBoost.posAt(d).y - sy) <= baseR + 1e-6)).toBe(true);
     expect(opts.every(d => Math.hypot(s.posAt(d).x - sx, s.posAt(d).y - sy) <= searchR + 1e-6)).toBe(true);
   });
   it('rallyOptions 在 2 段以上走道時每段各回傳一點且分屬不同段', () => {
-    const s = new Sim(1); s.coins = 9999;
-    const baseR = s.d.towers.bath.levels[0].range;
-    const multiSlot = s.map.slots.findIndex(([x, y]) => {
-      const o = s.rallyOptionsAt(x, y, 'bath');
-      return o.length >= 2 && o.some(d => Math.hypot(s.posAt(d).x - x, s.posAt(d).y - y) > baseR);
-    });
-    expect(multiSlot).toBeGreaterThanOrEqual(0);
+    const { seed, slot: multiSlot } = findMultiLaneSeed(false);
+    const s = new Sim(seed); s.coins = 9999;
     const otherSlot = multiSlot === 0 ? 1 : 0;
     s.build(otherSlot, 'watergun');
     expect(s.rallyOptions(s.towers[0].id)).toEqual([]);
