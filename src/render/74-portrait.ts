@@ -36,6 +36,7 @@ function buildModel(type: string, silhouette: boolean) {
   }
   c.showOrange = !BOSSES.has(type);
   c.update(0.016);
+  c.shadow.visible = false;
 
   const extraMats = new Set<THREE.Material>([c.mat]);
   let silMat: THREE.MeshBasicMaterial | null = null;

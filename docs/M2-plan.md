@@ -219,10 +219,15 @@
 - 介紹頁 240×240 頭像改為 `<canvas>`＋常駐 `WebGLRenderer`（`dpr ≤ 2`），`rAF` 以 `0.6 rad/s` 絲滑旋轉與極輕微浮動，支援左右拖曳慣性與放開 1.5 秒後平滑回自動旋轉。
 - 離開介紹頁／分頁／關卡開戰時停 `rAF` 並釋放變種幾何與材質；支援 `document.hidden` 與 `prefers-reduced-motion`；移除 `getTurntable` 與 `turnTimer`。
 
-### A17c 圖鑑取景修正與上一隻／下一隻切換　分支 `antigravity/bestiary-frame-nav`
+### A17c 圖鑑取景修正與上一隻／下一隻切換　分支 `antigravity/bestiary-frame-nav`（✅ 已合併）
 **白名單：** `src/render/74-portrait.ts`、`src/render/73-loadout.ts`、`src/render/71-icons.ts`、`index.html`、`docs/M2-plan.md`
 - `74-portrait.ts`：介紹頁 `<canvas>` 寬撐滿內容區（`≤ 400px`）× 高 `240px`；改以模型中心為旋轉軸心並依外接球半徑與透視視角自動算鏡頭距離，保證 360° 四周留 ≥ 8% 邊距不裁切（含 96px 列表頭像）。
 - `73-loadout.ts`、`71-icons.ts`：介紹頁加左右 chevron 切換鍵（含鍵盤 `←`／`→`）與 `N / 18` 頁碼；切換時重用同一個 renderer 並釋放舊模型。
+
+### A18a 怪物體型與習性差異化（13 隻小怪）　分支 `antigravity/mob-bodyplans`
+**白名單：** `src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/00-util.ts`、`src/render/74-portrait.ts`、`docs/M2-plan.md`
+- `50-rig.ts`：新增 6 種骨架 `bodyPlan`（`quad`、`biped`、`hopper`、`flyer`、`slider`、`burrower`），13 隻小怪各有輪廓零件與步態動畫（雙足站立、滑行蛇行、跳躍蓄力、鑽地藏腿、背 3 隻探頭小卡皮等）。
+- `61-actors.ts`：同步 `engaged`、`hopPhase`、`burrowed`、`frenzy`、飛行地面影與泡泡／蒸氣／打鼓節奏粒子；`74-portrait.ts` 隱藏地面影以確保取景準確。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

@@ -161,20 +161,29 @@ export class Actors {
         c.root.rotation.y += d * (1 - Math.exp(-12 * dt));
       }
       c.speed = clamp(sp / 1.2, 0, 1.2);
-      let y = this.terrain.heightAt(p.x, p.z) + (e.dashState === 'dash' ? Math.abs(Math.sin(performance.now() / 60)) * 0.08 : 0);
-      if (e.fly) y += 1.5 + Math.sin(sim.time * 5 + e.id) * 0.12;          // 飛在空中
-      else if (e.eth) y -= 0.42;                                            // 鑽進泥裡
+      c.engaged = e.foe != null;
+      c.hopPhase = e.hop;
+      if (c.burrowed && !e.eth) c.squashV += 9;
+      c.burrowed = e.eth;
+      c.frenzy = e.type === 'angry' ? 1 - clamp(e.hp / e.maxHp, 0, 1) : 0;
+      const groundY = this.terrain.heightAt(p.x, p.z);
+      let y = groundY + (e.dashState === 'dash' ? Math.abs(Math.sin(performance.now() / 60)) * 0.08 : 0);
+      if (e.fly) { y += 1.5 + Math.sin(sim.time * 5 + e.id) * 0.12; c.shadow.position.y = (groundY + 0.03 - y) / c.root.scale.y; } // 飛在空中、地面留影
+      else if (e.eth) y -= 0.46;                                            // 鑽進泥裡只露背脊
       else if (sim.d.enemies[e.type].hop && e.hop > 0.22 && e.hop < 0.62) y += Math.sin((e.hop - 0.22) / 0.4 * Math.PI) * 0.45; // 跳躍弧線
-      if (e.eth && this.rng() < dt * 14) this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: 0.15, z: p.z + this.rng.range(-0.2, 0.2), vy: this.rng.range(0.6, 1.4), c: mixC(COL.mud, COL.mudL, this.rng()), size: 0.05, life: 0.6, bounce: true });
+      if (e.eth && this.rng() < dt * 14) this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: groundY + 0.12, z: p.z + this.rng.range(-0.2, 0.2), vy: this.rng.range(0.6, 1.4), c: mixC(COL.mud, COL.mudL, this.rng()), size: 0.05, life: 0.6, bounce: true });
       c.root.position.set(p.x, y, p.z);
       view.x = p.x; view.z = p.z;
       c.setDirt((LOOK[e.type]?.dirt ?? 1) * clamp(e.hp / e.maxHp, 0, 1));
       c.update(dt);
       if (e.slowTime > 0 && this.rng() < dt * 6) this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: 0.7, z: p.z + this.rng.range(-0.2, 0.2), vy: 0.4, c: COL.waterW, size: 0.04, life: 0.6, g: 0 });
-      if (e.type === 'angry' && this.rng() < dt * 7) {
-        this.fx.spawn({ x: p.x + this.rng.range(-0.12, 0.12), y: y + 0.85, z: p.z + this.rng.range(-0.12, 0.12), vy: 0.7, c: [1, 0.82, 0.78], size: 0.06, life: 0.55, g: 0 });
+      if (e.type === 'angry' && this.rng() < dt * (4 + c.frenzy * 14)) {
+        this.fx.spawn({ x: p.x + this.rng.range(-0.12, 0.12), y: y + 0.95, z: p.z + this.rng.range(-0.12, 0.12), vy: 0.7, c: [1, 0.82, 0.78], size: 0.06, life: 0.55, g: 0 });
       }
-      if (e.type === 'drummer' && this.rng() < dt * 5) {
+      if (e.type === 'bomber' && this.rng() < dt * 4) {
+        this.fx.spawn({ x: p.x + this.rng.range(-0.1, 0.1), y: y + 1.15, z: p.z + this.rng.range(-0.1, 0.1), vy: 0.5, c: COL.mudL, size: 0.05, life: 0.5, g: 0 });
+      }
+      if (e.type === 'drummer' && Math.sin(sim.time * 12) > 0.92 && this.rng() < 0.45) {
         const a = this.rng() * TAU;
         this.fx.spawn({ x: p.x + Math.cos(a) * 0.45, y: y + 0.9, z: p.z + Math.sin(a) * 0.45, vy: 0.65, c: this.rng() < 0.5 ? COL.drumY : COL.flowerP, size: 0.065, life: 0.7, g: 0 });
       }
