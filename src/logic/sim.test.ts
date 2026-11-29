@@ -524,9 +524,10 @@ describe('A16 勇士澡堂集合點', () => {
   it('rallyOptions 在 2 段以上走道時每段各回傳一點且分屬不同段', () => {
     const s = new Sim(1); s.coins = 9999;
     const baseR = s.d.towers.bath.levels[0].range;
-    const multiSlot = s.map.slots.findIndex(([x, y]) =>
-      s.rallyOptionsAt(x, y, 'bath').some(d => Math.hypot(s.posAt(d).x - x, s.posAt(d).y - y) > baseR)
-    );
+    const multiSlot = s.map.slots.findIndex(([x, y]) => {
+      const o = s.rallyOptionsAt(x, y, 'bath');
+      return o.length >= 2 && o.some(d => Math.hypot(s.posAt(d).x - x, s.posAt(d).y - y) > baseR);
+    });
     expect(multiSlot).toBeGreaterThanOrEqual(0);
     const otherSlot = multiSlot === 0 ? 1 : 0;
     s.build(otherSlot, 'watergun');
@@ -555,7 +556,12 @@ describe('A16 勇士澡堂集合點', () => {
   it('rallyOptions 只有 1 段走道時回傳 2–3 個間隔 ≥ 40 的點且含預設點', () => {
     const noBoostData = { ...new Sim(1).d, towers: { ...new Sim(1).d.towers, bath: { ...new Sim(1).d.towers.bath, rallyRange: undefined } } };
     const s = new Sim(1, noBoostData); s.coins = 9999;
-    s.build(1, 'bath');
+    const singleSlot = s.map.slots.findIndex(([x, y]) => {
+      const o = s.rallyOptionsAt(x, y, 'bath');
+      return o.length >= 2 && o.includes((s as any).rallyFor(x, y));
+    });
+    expect(singleSlot).toBeGreaterThanOrEqual(0);
+    s.build(singleSlot, 'bath');
     const bath = s.towers[0];
     const opts = s.rallyOptions(bath.id);
     expect(opts.length).toBeGreaterThanOrEqual(2);
@@ -572,7 +578,12 @@ describe('A16 勇士澡堂集合點', () => {
     const s = new Sim(1); s.phase = 'wave'; s.nextIn = -1; s.coins = 9999;
     s.build(0, 'watergun');
     expect(s.setRally(s.towers[0].id, 200)).toBe(false);
-    s.build(1, 'bath');
+    const singleSlot = s.map.slots.findIndex(([x, y]) => {
+      const o = s.rallyOptionsAt(x, y, 'bath');
+      return o.length >= 2 && o.includes((s as any).rallyFor(x, y));
+    });
+    expect(singleSlot).toBeGreaterThanOrEqual(0);
+    s.build(singleSlot, 'bath');
     const bath = s.towers[1];
     const opts = s.rallyOptions(bath.id);
     const targetDist = opts.find(d => d !== bath.rallyDist) ?? opts[0];
