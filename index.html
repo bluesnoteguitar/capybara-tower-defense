@@ -47,8 +47,13 @@ canvas{display:block;image-rendering:pixelated}
 .hl{pointer-events:auto}
 .hl b{font-size:28px;line-height:1.1;display:block}.hl b small{font-size:17px;font-weight:600;color:var(--label-2)}
 .hl span{font-size:15px;color:var(--label-2);display:inline-flex;align-items:center;gap:4px}
-#hud .rem{display:block;font-size:15px;color:var(--label-1);font-variant-numeric:tabular-nums}
 #hud .press{display:block;font-size:13px;color:var(--label-2)}
+#rem{position:fixed;left:50%;top:max(14px,calc(env(safe-area-inset-top) + 10px));transform:translateX(-50%);font-size:22px;font-weight:700;line-height:1.25;color:var(--label-1);text-shadow:var(--field-shadow);pointer-events:none;z-index:3;font-variant-numeric:tabular-nums;white-space:nowrap}
+#rem[hidden]{display:none}
+#bossIntro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--s4);text-align:center;pointer-events:none;z-index:4;text-shadow:var(--field-shadow);animation:popIn 260ms var(--spring)}
+#bossIntro[hidden]{display:none}
+#bossIntro h2{margin:0 0 6px;font-size:34px;font-weight:700;line-height:1.2;color:var(--tint);text-shadow:var(--tint-glow);display:inline-flex;align-items:center;gap:8px}
+#bossIntro p{margin:0;font-size:17px;color:var(--label-1);max-width:86vw}
 .hr{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .hr .coin{font-size:28px;line-height:1.1;color:var(--label-1);display:inline-flex;align-items:center;gap:5px}
 .hr .hp{font-size:17px;font-weight:600;color:var(--label-1);display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
@@ -155,6 +160,8 @@ button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 <body>
 <div id="stage"></div>
 <div id="hud"></div>
+<div id="rem" hidden></div>
+<div id="bossIntro" hidden></div>
 <div id="menu" hidden></div>
 <div id="dock"></div>
 <p id="hint">點石台蓋塔・拖曳移動・雙指縮放・點兩下回全圖・右上方可暫停</p>

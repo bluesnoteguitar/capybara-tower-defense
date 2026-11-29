@@ -110,6 +110,8 @@ export type SimEvent =
   | { t: 'split'; x: number; y: number }
   | { t: 'stomp'; id: number; x: number; y: number; r: number; towers: number[] }
   | { t: 'summon'; id: number; x: number; y: number; type: EnemyType }
+  | { t: 'bossIntro'; id: number; type: EnemyType }
+  | { t: 'bossRoar'; id: number }
   | { t: 'bossEnd'; record: BossRecord }
   | { t: 'pulse'; id: number; x: number; y: number; r: number }
   | { t: 'beam'; id: number; x0: number; y0: number; x1: number; y1: number }
@@ -451,17 +453,22 @@ export class Sim {
     const pos = this.posAt(dist);
     if (!this.seen.has(type)) { this.seen.add(type); this.events.push({ t: 'newFoe', type }); }
     const bossDef = !!def.boss;
+    const firstCast = this.d.levels.bossFirstCast ?? 0.4;
     const [a, b] = def.dash?.every ?? [0, 0];
     const hp = def.hp * hpMul;
     this.enemies.push({
       id: this.nextId++, type, hp, maxHp: hp, dist, x: pos.x, y: pos.y,
-      slow: 0, slowTime: 0, boss: !!def.boss, dashState: 'walk',
-      dashTimer: def.dash ? a + this.rng() * (b - a) : 0, dashDamageAcc: 0,
+      slow: 0, slowTime: 0, boss: bossDef, dashState: 'walk',
+      dashTimer: def.dash ? (bossDef ? firstCast : a + this.rng() * (b - a)) : 0, dashDamageAcc: 0,
       foe: null, engaged: 0, atkCd: def.atkT ?? 1, hpMul,
       hop: this.rng(), eth: false, ghostT: def.ghost ? this.rng() * (def.ghost[0] + def.ghost[1]) : 0, lastHit: -9, haste: 0,
-      fly: !!def.fly, skillT: (def.stomp?.every ?? def.summon?.every ?? 0) * 0.6, alive: true,
+      fly: !!def.fly, skillT: bossDef && (def.stomp || def.summon || !def.dash) ? firstCast : 0, alive: true,
     });
-    if (bossDef) { const e = this.enemies[this.enemies.length - 1]; this.bossNow = { id: e.id, type, t0: this.time, maxPath: 0, maxHp: e.maxHp }; }
+    if (bossDef) {
+      const e = this.enemies[this.enemies.length - 1];
+      this.bossNow = { id: e.id, type, t0: this.time, maxPath: 0, maxHp: e.maxHp };
+      this.events.push({ t: 'bossIntro', id: e.id, type });
+    }
   }
 
   /** trueDamage：無視抗性（穿甲水刀） */
@@ -683,6 +690,10 @@ export class Sim {
         if (e.eth && e.foe != null) e.foe = null;
       }
       if (def.stomp || def.summon) this.bossSkill(e, def, dt);
+      else if (e.boss && !def.dash && e.skillT > 0) {
+        e.skillT -= dt;
+        if (e.skillT <= 0) { e.skillT = 0; this.events.push({ t: 'bossRoar', id: e.id }); }
+      }
       if (def.regen && this.time - e.lastHit > 1.2) e.hp = Math.min(e.maxHp, e.hp + def.regen * e.maxHp * dt);
       if (def.dash) {
         e.dashTimer -= dt;

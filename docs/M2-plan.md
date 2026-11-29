@@ -234,10 +234,16 @@
 - 5 隻 Boss：`okapika`（`quad` 背上石刺、衝刺蓄力刨地）、`frostking`（`biped` 雪毛冰冠、跺地前高舉雙手）、`queen`（`biped` 披風＋權杖、召喚舉杖）、`magma`（`quad` 岩殼發光裂縫隨血量變亮變急）、`pharaoh`（`biped` 頭巾＋法杖召喚發光與沙圈）。
 - 修正 A18a 審查：拉開 5 隻四足剪影、強化泥巴鳥翅膀。
 
-### A18c 剪影比例與 96px 圖鑑佔比精修　分支 `antigravity/silhouette-polish`
+### A18c 剪影比例與 96px 圖鑑佔比精修　分支 `antigravity/silhouette-polish`（✅ 已合併）
 **白名單：** `src/render/50-rig.ts`、`src/render/74-portrait.ts`、`src/render/73-loadout.ts`、`docs/M2-plan.md`
 - `74-portrait.ts`：`frameBoxTight` 改為投影實際可見頂點並對齊 2D 外接框中心，使 96px 列表頭像最長邊佔滿 80%（±5%）。
 - `50-rig.ts`：依數字拉開四足 5 隻比例（`clean` 1.0／腿 1.4×、`pup` 0.55／頭 45%、`half` 0.9／頭毛 ≥ 40%、`full` 1.0／高 −20%、`mother` 1.2×1.4、`onsen` 1.35／毛巾 ≥ 60%），`bird` 翼展 ≥ 2.2 倍身長＋加厚深色雙翅。
+
+### A19 陰暗地圖怪物照明＋剩餘怪物數置中＋Boss 出場特寫　分支 `antigravity/night-light-boss-intro`
+**白名單：** `src/logic/sim.ts`、`src/logic/sim.test.ts`、`data/levels.json`、`src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/72-ui.ts`、`src/render/90-main.ts`、`index.html`、`docs/M2-plan.md`
+- 陰暗地圖（`ash`、`lava`）：怪物暖色輪廓光、`InstancedMesh` 腳底光暈、發光零件與 Boss 專屬 `PointLight`。
+- 剩餘怪物數移至正中上方（22px、去背、與 toast 不重疊）。
+- `bossFirstCast: 0.4`、`bossIntro`／`bossRoar` 事件與 2 秒特寫鏡頭（第 2 次起可點畫面跳過），特寫完立即施放第一次特技。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

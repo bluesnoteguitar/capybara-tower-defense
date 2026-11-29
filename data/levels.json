@@ -15,6 +15,7 @@
   "coinsPerLevel": 40,
   "meleeBase": 1.5,
   "meleePerLevel": 0.2,
+  "bossFirstCast": 0.4,
   "bosses": [
     "okapika",
     "frostking",

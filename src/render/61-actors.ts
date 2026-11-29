@@ -4,7 +4,7 @@ import type { Sim, SimEvent } from '../logic/sim';
 import { COL, RGB, TAU, makeRng, clamp, mixC } from './00-util';
 import { mesh, makeMat, Soup } from './10-gfx';
 import { Fx } from './40-fx';
-import { Capy, Scrubber } from './50-rig';
+import { Capy, Scrubber, setMudNight } from './50-rig';
 import { TowerView, TowerKind } from './60-towers';
 import { Terrain, toWorld, PX } from './30-terrain';
 import * as audio from '../audio/80-audio';
@@ -98,6 +98,9 @@ export class Actors {
   private magmaEnraged = new Set<number>();
   /** 這一局的所有 3D 物件都放這裡，重開局時整組移除 */
   group = new THREE.Group();
+  night = false;
+  private glowMesh: THREE.InstancedMesh;
+  private bossLight: THREE.PointLight;
 
   constructor(scene: THREE.Scene, private fx: Fx, public terrain: Terrain) {
     scene.add(this.group);
@@ -128,13 +131,36 @@ export class Actors {
     const cg = (() => { const s = new Soup(); s.sph(0.12, 0, 0, 0, COL.water, { w: 8, h: 6 }); s.cone(0.09, 0.15, 0, 0.13, 0, COL.water, { n: 8 }); s.sph(0.03, 0.045, 0.045, 0.09, COL.waterW, { w: 4, h: 3 }); return s.build(); })();
     const cm = makeMat({ rough: 0.3 });
     for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(cg, cm); m.visible = false; add(m); this.coins.push({ m, t: 0 }); }
+
+    // 陰暗地圖：怪物腳下共用的 additive 光暈貼片（InstancedMesh）與 Boss 專屬 PointLight
+    const gc = document.createElement('canvas'); gc.width = gc.height = 64;
+    const gg = gc.getContext('2d')!, gr = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,195,120,0.9)'); gr.addColorStop(0.5, 'rgba(255,150,70,0.32)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+    gg.fillStyle = gr; gg.fillRect(0, 0, 64, 64);
+    const gm = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
+    const gGeo = new THREE.CircleGeometry(1, 14); gGeo.rotateX(-Math.PI / 2);
+    this.glowMesh = new THREE.InstancedMesh(gGeo, gm, 160);
+    this.glowMesh.frustumCulled = false; this.glowMesh.visible = false; this.glowMesh.count = 0;
+    add(this.glowMesh);
+    this.bossLight = new THREE.PointLight(0xffb870, 2.2, 4.8, 1.4);
+    this.bossLight.visible = false;
+    add(this.bossLight);
+  }
+
+  setNight(on: boolean) {
+    this.night = on;
+    setMudNight(on);
+    this.glowMesh.visible = on;
+    for (const v of this.views.values()) v.c.setNight(on);
+    for (const b of this.bosses.values()) b.setNight(on);
+    if (!on) this.bossLight.visible = false;
   }
 
   private acquire(type: string) {
     const b = this.bosses.get(type);
-    if (b) { b.root.visible = true; b.root.scale.setScalar(LOOK[type].scale); return b; }
+    if (b) { b.setNight(this.night); b.root.visible = true; b.root.scale.setScalar(LOOK[type].scale); return b; }
     const c = this.pool.pop() ?? (() => { const n = new Capy(this.seed++, 1); this.group.add(n.root); return n; })();
-    c.setVariant(type);
+    c.setVariant(type); c.setNight(this.night);
     c.root.visible = true; c.root.scale.setScalar(LOOK[type]?.scale ?? 0.7); c.happy = 0;
     return c;
   }
@@ -149,6 +175,8 @@ export class Actors {
 
     // 敵人
     const alive = new Set<number>();
+    let gn = 0;
+    let bossLightOn = false;
     for (const e of sim.enemies) {
       alive.add(e.id);
       let view = this.views.get(e.id);
@@ -173,6 +201,16 @@ export class Actors {
       else if (sim.d.enemies[e.type].hop && e.hop > 0.22 && e.hop < 0.62) y += Math.sin((e.hop - 0.22) / 0.4 * Math.PI) * 0.45; // 跳躍弧線
       if (e.eth && this.rng() < dt * 14) this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: groundY + 0.12, z: p.z + this.rng.range(-0.2, 0.2), vy: this.rng.range(0.6, 1.4), c: mixC(COL.mud, COL.mudL, this.rng()), size: 0.05, life: 0.6, bounce: true });
       c.root.position.set(p.x, y, p.z);
+      if (this.night && gn < 160) {
+        const gr = (sim.d.enemies[e.type].radius / PX) * 1.5;
+        this.m4.makeScale(gr, 1, gr);
+        this.m4.setPosition(p.x, groundY + 0.025, p.z);
+        this.glowMesh.setMatrixAt(gn++, this.m4);
+      }
+      if (e.boss && this.night) {
+        bossLightOn = true;
+        this.bossLight.position.set(p.x, y + 1.4, p.z);
+      }
       view.x = p.x; view.z = p.z;
       c.setDirt((LOOK[e.type]?.dirt ?? 1) * clamp(e.hp / e.maxHp, 0, 1));
       c.update(dt);
@@ -244,6 +282,9 @@ export class Actors {
         }
       }
     }
+    this.glowMesh.count = gn;
+    if (this.night && gn > 0) this.glowMesh.instanceMatrix.needsUpdate = true;
+    this.bossLight.visible = bossLightOn;
     for (const [id, view] of this.views) {
       if (alive.has(id)) continue;
       this.views.delete(id);
@@ -487,6 +528,16 @@ export class Actors {
       this.towers.get(e.id)?.pulse();
       this.onFloat(p.clone().setY(1.4), `+${e.amount}💧${e.heal ? ` +${e.heal}🍊` : ''}`, 'coin');
       for (let k = 0; k < 12; k++) this.fx.spawn({ x: p.x, y: 0.6, z: p.z, vx: rng.range(-0.6, 0.6), vy: rng.range(1.5, 2.6), vz: rng.range(-0.6, 0.6), c: COL.waterL, size: 0.06, life: 0.7, g: -6 });
+    } else if (e.t === 'bossRoar') {
+      const v = this.views.get(e.id);
+      if (v) {
+        v.c.hit();
+        audio.play('rush', clamp(v.x / 6, -0.8, 0.8), 1);
+        for (let k = 0; k < 20; k++) {
+          const a = (k / 20) * TAU;
+          this.fx.spawn({ x: v.x, y: 0.7, z: v.z, vx: Math.cos(a) * 2.0, vy: rng.range(0.9, 2.0), vz: Math.sin(a) * 2.0, c: k % 2 ? COL.magmaGlow : COL.pharaohGold, size: 0.075, life: 0.6, g: -2 });
+        }
+      }
     } else if (e.t === 'chain') {
       // 肥皂泡連鎖：會閃的泡泡光帶＋被打中的卡皮身上冒泡泡
       const tv = this.towers.get(e.id); tv?.pulse();
