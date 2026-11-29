@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      balance:
+        description: '要跑平衡模擬（勝率）嗎？'
+        type: boolean
+        default: false
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -15,7 +20,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run balance -- 100
+      # 平衡模擬只在手動觸發並勾選時跑（製作人決定平常不驗證勝率）
+      - if: ${{ github.event_name == 'workflow_dispatch' && inputs.balance }}
+        run: npm run balance -- 300
       - run: npm run build
       - uses: actions/upload-artifact@v7
         with:
