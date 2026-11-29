@@ -97,29 +97,40 @@ function setupScene() {
   return { scene, cam };
 }
 
-/** 列表用 96px 固定 3/4 側面取景：依該角度外接框投影填滿約 80% */
+/** 列表用 96px 固定 3/4 側面取景：投影實際可見頂點，使 2D 外接框最長邊佔畫面 80% */
 function frameBoxTight(cam: THREE.PerspectiveCamera, root: THREE.Object3D, fill = 0.8) {
   root.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(root);
-  const corners = [
-    new THREE.Vector3(b.min.x, b.min.y, b.min.z), new THREE.Vector3(b.min.x, b.min.y, b.max.z),
-    new THREE.Vector3(b.min.x, b.max.y, b.min.z), new THREE.Vector3(b.min.x, b.max.y, b.max.z),
-    new THREE.Vector3(b.max.x, b.min.y, b.min.z), new THREE.Vector3(b.max.x, b.min.y, b.max.z),
-    new THREE.Vector3(b.max.x, b.max.y, b.min.z), new THREE.Vector3(b.max.x, b.max.y, b.max.z),
-  ];
-  const tanHalf = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+  const D0 = 10;
   cam.aspect = 1;
-  cam.position.copy(CAM_DIR).multiplyScalar(5);
+  cam.position.copy(CAM_DIR).multiplyScalar(D0);
   cam.lookAt(0, 0, 0);
   cam.updateMatrixWorld(true);
-  let need = 1;
-  for (const c of corners) {
-    c.applyMatrix4(cam.matrixWorldInverse);
-    const d = Math.max(Math.abs(c.x), Math.abs(c.y)) / (tanHalf * fill) + (c.z + 5);
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const pts: [number, number, number][] = [];
+  const v = new THREE.Vector3();
+  root.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible) return;
+    const pos = m.geometry.attributes.position;
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+      if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+      pts.push([v.x, v.y, v.z + D0]);
+    }
+  });
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+  let need = 0.5;
+  for (const [px, py, dz] of pts) {
+    const d = Math.max(Math.abs(px - cx), Math.abs(py - cy)) / (tanHalf * fill) + dz;
     if (d > need) need = d;
   }
-  cam.position.copy(CAM_DIR).multiplyScalar(need);
-  cam.lookAt(0, 0, 0);
+  const shift = new THREE.Vector3(cx, cy, 0).applyMatrix4(cam.matrixWorld).sub(cam.position);
+  cam.position.copy(CAM_DIR).multiplyScalar(need).add(shift);
+  cam.lookAt(shift);
   cam.updateProjectionMatrix();
 }
 
@@ -136,7 +147,7 @@ export function getPortrait(type: string, silhouette: boolean): string {
     const model = buildModel(type, silhouette);
     model.root.rotation.y = 0.15;
     scene.add(model.root);
-    frameBoxTight(cam, model.root, 0.8);
+    frameBoxTight(cam, model.root, 0.94);
     renderer.render(scene, cam);
     url = renderer.domElement.toDataURL('image/png');
     disposeModel(model, scene);

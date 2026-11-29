@@ -229,10 +229,15 @@
 - `50-rig.ts`：新增 6 種骨架 `bodyPlan`（`quad`、`biped`、`hopper`、`flyer`、`slider`、`burrower`），13 隻小怪各有輪廓零件與步態動畫（雙足站立、滑行蛇行、跳躍蓄力、鑽地藏腿、背 3 隻探頭小卡皮等）。
 - `61-actors.ts`：同步 `engaged`、`hopPhase`、`burrowed`、`frenzy`、飛行地面影與泡泡／蒸氣／打鼓節奏粒子；`74-portrait.ts` 隱藏地面影以確保取景準確。
 
-### A18b 5 隻 Boss 體型習性＋A18a 審查修正　分支 `antigravity/boss-bodyplans`
+### A18b 5 隻 Boss 體型習性＋A18a 審查修正　分支 `antigravity/boss-bodyplans`（✅ 已合併）
 **白名單：** `src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/00-util.ts`、`src/render/74-portrait.ts`、`docs/M2-plan.md`
 - 5 隻 Boss：`okapika`（`quad` 背上石刺、衝刺蓄力刨地）、`frostking`（`biped` 雪毛冰冠、跺地前高舉雙手）、`queen`（`biped` 披風＋權杖、召喚舉杖）、`magma`（`quad` 岩殼發光裂縫隨血量變亮變急）、`pharaoh`（`biped` 頭巾＋法杖召喚發光與沙圈）。
-- 修正 A18a 審查：拉開 5 隻四足剪影（`clean` 瘦長高腿、`half` 頭頂泥毛、`pup` 迷你大頭、`mother` 背 3 小頭高出背線、`onsen` 最圓大＋高毛巾＋高蒸氣柱）、`bird` 翅膀寬達身長 2 倍、圖鑑 96px 頭像改固定 3/4 側面外接框填滿約 80%。
+- 修正 A18a 審查：拉開 5 隻四足剪影、強化泥巴鳥翅膀。
+
+### A18c 剪影比例與 96px 圖鑑佔比精修　分支 `antigravity/silhouette-polish`
+**白名單：** `src/render/50-rig.ts`、`src/render/74-portrait.ts`、`src/render/73-loadout.ts`、`docs/M2-plan.md`
+- `74-portrait.ts`：`frameBoxTight` 改為投影實際可見頂點並對齊 2D 外接框中心，使 96px 列表頭像最長邊佔滿 80%（±5%）。
+- `50-rig.ts`：依數字拉開四足 5 隻比例（`clean` 1.0／腿 1.4×、`pup` 0.55／頭 45%、`half` 0.9／頭毛 ≥ 40%、`full` 1.0／高 −20%、`mother` 1.2×1.4、`onsen` 1.35／毛巾 ≥ 60%），`bird` 翼展 ≥ 2.2 倍身長＋加厚深色雙翅。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 
