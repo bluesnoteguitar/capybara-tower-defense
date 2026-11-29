@@ -556,6 +556,20 @@ export function generateLayout(
   else path[0][0] = Math.min(path[0][0], -20);
 
   const treePx = toPx(road.kx, -11.4);
+  // 將小路終點與橘子樹延伸到上方對應的板塊邊界（離邊緣 1 格 = 20px <= 1.5 格），樹背後即是懸崖
+  const TREE_EDGE_OFFSET = 1.0 * CW_SCALE;
+  if (mirrored) {
+    treePx[0] = TREE_EDGE_OFFSET;
+  } else {
+    treePx[1] = TREE_EDGE_OFFSET;
+  }
+  // 補上平滑延伸點，確保終點等於橘子樹位置
+  const lastP = path[path.length - 1];
+  const extSteps = Math.max(1, Math.round(Math.hypot(treePx[0] - lastP[0], treePx[1] - lastP[1]) / (PATH_STEP * CW_SCALE)));
+  for (let s = 1; s <= extSteps; s++) {
+    const f = s / extSteps;
+    path.push([lastP[0] + (treePx[0] - lastP[0]) * f, lastP[1] + (treePx[1] - lastP[1]) * f]);
+  }
   const tree = { x: treePx[0], y: treePx[1] };
 
   const slots = pads.map(pad => toPx(pad.x, pad.z));

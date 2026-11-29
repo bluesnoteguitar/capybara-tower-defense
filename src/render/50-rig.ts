@@ -757,11 +757,11 @@ export class Scrubber extends Capy {
     this.root.add(this.shield);
 
     const bg = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.7, 0.1),
+      new THREE.PlaneGeometry(0.7, 0.18),
       new THREE.MeshBasicMaterial({ color: 0x1a1a1a, side: THREE.DoubleSide }),
     );
     this.hpFill = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.66, 0.06),
+      new THREE.PlaneGeometry(0.66, 0.12),
       new THREE.MeshBasicMaterial({ color: 0x56d364, side: THREE.DoubleSide }),
     );
     this.hpFill.position.z = 0.005;

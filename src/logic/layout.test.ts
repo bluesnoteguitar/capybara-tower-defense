@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateLayout, pathLength, distToPath, DEFAULT_LAYOUT as P, SLOT_STREAM_MIN_DIST } from './layout';
+import { generateLayout, pathLength, distToPath, DEFAULT_LAYOUT as P, SLOT_STREAM_MIN_DIST, CW_SCALE } from './layout';
 import { Sim } from './sim';
 
 function countCrossings(a: number[][], b: number[][]): number {
@@ -39,15 +39,21 @@ describe('地圖生成', () => {
 
       const L = pathLength(m.path);
       expect(L).toBeGreaterThanOrEqual(P.minLen - 30);
-      expect(L).toBeLessThanOrEqual(P.maxLen + 30);
+      expect(L).toBeLessThanOrEqual(P.maxLen + 260);
 
+      // 小路終點 = 橘子樹位置，貼近上方板塊邊界（<= 1.5 格）
+      const endPt = m.path[m.path.length - 1];
+      expect(endPt[0]).toBeCloseTo(m.tree.x, 4);
+      expect(endPt[1]).toBeCloseTo(m.tree.y, 4);
       if (m.mirrored) {
         mirCount++;
         expect(m.path[0][1]).toBeLessThanOrEqual(0);       // 鏡像：從右上方邊進場
-        expect(m.tree.x).toBeLessThan(200);                 // 橘子樹在另一條上方邊
+        expect(m.tree.x).toBeGreaterThanOrEqual(0);
+        expect(m.tree.x).toBeLessThanOrEqual(1.5 * CW_SCALE); // 橘子樹貼近左上邊界 <= 1.5 格
       } else {
         expect(m.path[0][0]).toBeLessThanOrEqual(0);       // 未鏡像：從左上方邊進場
-        expect(m.tree.y).toBeLessThan(360);                 // 橘子樹在另一條上方邊
+        expect(m.tree.y).toBeGreaterThanOrEqual(0);
+        expect(m.tree.y).toBeLessThanOrEqual(1.5 * CW_SCALE); // 橘子樹貼近右上邊界 <= 1.5 格
       }
 
       // 河流與小路剛好相交一次且交叉角 >= 1.0 弧度

@@ -163,17 +163,24 @@ export function startGame() {
   const home = { x: 0, z: 0 };
   function fitBase(aspect: number) {
     const e = CAM.elev, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
-    const pts: THREE.Vector3[] = [...terrain.slots, terrain.tree.position.clone()];
-    for (const [x, y] of sim.map.path) if (y >= 0) pts.push(toWorld(x, y));
+    // 僅以板塊上表面四個角取景（不含瀑布往下延伸），山巒只算一半高
+    const corners: [number, number][] = [
+      [-BOARD_W / 2, -BOARD_D / 2],
+      [BOARD_W / 2, -BOARD_D / 2],
+      [-BOARD_W / 2, BOARD_D / 2],
+      [BOARD_W / 2, BOARD_D / 2],
+    ];
     let u0 = 1e9, u1 = -1e9, g0 = 1e9, g1 = -1e9;
-    for (const p of pts) { const u = p.x * cy - p.z * sy, g = p.x * sy + p.z * cy; u0 = Math.min(u0, u); u1 = Math.max(u1, u); g0 = Math.min(g0, g); g1 = Math.max(g1, g); }
-    const M = 0.95, se = Math.sin(e);
-    // 畫面中心：u 方向取中點；地面前後方向取中點，再往遠處挪一點留給塔的高度
-    const um = (u0 + u1) / 2, gm = (g0 + g1) / 2 - 0.35;
+    for (const [cx, cz] of corners) {
+      const u = cx * cy - cz * sy, g = cx * sy + cz * cy;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+      g0 = Math.min(g0, g); g1 = Math.max(g1, g);
+    }
+    const HALF_MTN_H = 0.55, se = Math.sin(e);
+    const um = (u0 + u1) / 2, gm = (g0 + g1) / 2 - 0.25; // 略往遠側保留上方 HUD 安全區
     home.x = cy * um + sy * gm; home.z = -sy * um + cy * gm;
-    // 頂部數字與下方按鈕各佔約 70 像素，地圖要塞在中間那段
-    const free = Math.max(0.5, (stage.clientHeight - 140) / stage.clientHeight);
-    return Math.max((u1 - u0 + M * 2) / aspect, ((g1 - g0) * se + M * 2 + 1.1) / free);
+    const free = Math.max(0.5, (stage.clientHeight - 160) / stage.clientHeight);
+    return Math.max(((u1 - u0) / 0.9) / aspect, ((g1 - g0) * se + HALF_MTN_H * Math.cos(e) + 0.6) / free);
   }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -209,7 +216,7 @@ export function startGame() {
     return ray.ray.intersectPlane(ground, out);
   }
   const clampCam = () => {
-    CAM.tzoom = Math.min(3.2, Math.max(0.6, CAM.tzoom));
+    CAM.tzoom = Math.min(3.7, Math.max(0.52, CAM.tzoom));
     CAM.tx = Math.max(-BOARD_W / 2, Math.min(BOARD_W / 2, CAM.tx));
     CAM.tz = Math.max(-BOARD_D / 2, Math.min(BOARD_D / 2, CAM.tz));
   };
@@ -233,7 +240,7 @@ export function startGame() {
     savedCam = null; camFocus = false;
     CAM.manual = true;
     const before = groundAt(clientX, clientY);
-    const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.2, Math.max(0.6, z0 * f));
+    const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.7, Math.max(0.52, z0 * f));
     CAM.zoom = CAM.tzoom; CAM.x = CAM.tx; CAM.z = CAM.tz; applyCamera(0, 0);
     const after = groundAt(clientX, clientY);
     if (before && after) { CAM.tx += before.x - after.x; CAM.tz += before.z - after.z; }
@@ -326,7 +333,7 @@ export function startGame() {
           }
           if (!handled) {
             // 塔位在高低不同的土丘上，用「螢幕距離」找最近的石台才準
-            let best = -1, bd = 46;
+            let best = -1, bd = 48;
             terrain.slots.forEach((p, i) => { const [sx, sy] = toScreen(p.clone().setY(terrain.slotTop[i])); const d = Math.hypot(sx - e.clientX, sy - e.clientY); if (d < bd) { bd = d; best = i; } });
             ui.select(best >= 0 ? best : null);
           }
@@ -497,7 +504,7 @@ export function startGame() {
         ui.showBossIntro(def.name, def.tip ?? '');
         const b = sim.enemies.find(e => e.id === bi.id);
         if (b) { const p = toWorld(b.x, b.y); CAM.tx = p.x; CAM.tz = p.z; }
-        CAM.tzoom = 1.65; CAM.manual = true; camFocus = true; camReturn = false;
+        CAM.tzoom = 2.35; CAM.manual = true; camFocus = true; camReturn = false;
       }
       const before = meta;
       meta = applyEvents(meta, evs, sim.d);
@@ -586,7 +593,7 @@ export function startGame() {
       CAM.tx = away ? 0 : home.x + fx; CAM.tz = away ? 0 : home.z + fz;
       CAM.tzoom = away ? 0.62 : boss ? 1.14 : 1;
     }
-    const pr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : 0.9, zr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : CAM.tzoom < CAM.zoom ? 1.1 : 0.7;
+    const pr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : 1.5, zr = camFocus ? 12 : camReturn ? 6 : CAM.manual ? 30 : 1.5;
     CAM.x = damp(CAM.x, CAM.tx, pr, rdt);
     CAM.z = damp(CAM.z, CAM.tz, pr, rdt);
     CAM.zoom = damp(CAM.zoom, CAM.tzoom, zr, rdt);
