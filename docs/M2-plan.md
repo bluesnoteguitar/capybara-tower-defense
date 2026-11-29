@@ -239,11 +239,16 @@
 - `74-portrait.ts`：`frameBoxTight` 改為投影實際可見頂點並對齊 2D 外接框中心，使 96px 列表頭像最長邊佔滿 80%（±5%）。
 - `50-rig.ts`：依數字拉開四足 5 隻比例（`clean` 1.0／腿 1.4×、`pup` 0.55／頭 45%、`half` 0.9／頭毛 ≥ 40%、`full` 1.0／高 −20%、`mother` 1.2×1.4、`onsen` 1.35／毛巾 ≥ 60%），`bird` 翼展 ≥ 2.2 倍身長＋加厚深色雙翅。
 
-### A19 陰暗地圖怪物照明＋剩餘怪物數置中＋Boss 出場特寫　分支 `antigravity/night-light-boss-intro`
+### A19 陰暗地圖怪物照明＋剩餘怪物數置中＋Boss 出場特寫　分支 `antigravity/night-light-boss-intro`　✅ 已合併（PR #63）
 **白名單：** `src/logic/sim.ts`、`src/logic/sim.test.ts`、`data/levels.json`、`src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/72-ui.ts`、`src/render/90-main.ts`、`index.html`、`docs/M2-plan.md`
 - 陰暗地圖（`ash`、`lava`）：怪物暖色輪廓光、`InstancedMesh` 腳底光暈、發光零件與 Boss 專屬 `PointLight`。
 - 剩餘怪物數移至正中上方（22px、去背、與 toast 不重疊）。
 - `bossFirstCast: 0.4`、`bossIntro`／`bossRoar` 事件與 2 秒特寫鏡頭（第 2 次起可點畫面跳過），特寫完立即施放第一次特技。
+
+### A19b Boss 出場特寫招牌動作　分支 `antigravity/boss-intro-pose`
+**白名單：** `src/render/50-rig.ts`、`src/render/61-actors.ts`、`src/render/90-main.ts`、`src/render/72-ui.ts`、`index.html`、`docs/M2-plan.md`
+- `Capy` 新增 `playIntro(type)` 與 `introT`，在 `update(dt)` 用 ease 計算 5 隻 Boss 招牌動作（0–0.5s 轉向鏡頭、0.5–1.8s 預備→重點震動＋名稱彈跳＋回彈、1.8–2.0s 回備戰姿勢），跳過時立即中止。
+- 5 隻 Boss 專屬特效：歐卡皮卡泥霧鼻息、雪原巨卡皮冰冠閃光＋飄雪白霧、卡皮女王轉圈披風＋粉紅星光、熔岩巨像裂縫火星＋`uExpo` 暖閃、沙丘法老頓杖沙圈＋金色光柱。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 

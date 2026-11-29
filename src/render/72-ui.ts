@@ -136,10 +136,16 @@ export class UI {
   forceCloseMenu() { this.closeMenu(); this.paused = false; this.quitConfirm = false; this.key = ''; this.hudKey = ''; }
 
   showBossIntro(name: string, tip: string) {
+    this.bossIntroEl.classList.remove('bounce');
     this.bossIntroEl.innerHTML = `<h2>${icon('crown', 26)} ${esc(name)}</h2><p>${esc(tip)}</p>`;
     this.bossIntroEl.hidden = false;
   }
-  hideBossIntro() { this.bossIntroEl.hidden = true; }
+  pulseBossIntro() {
+    this.bossIntroEl.classList.remove('bounce');
+    void this.bossIntroEl.offsetWidth;
+    this.bossIntroEl.classList.add('bounce');
+  }
+  hideBossIntro() { this.bossIntroEl.hidden = true; this.bossIntroEl.classList.remove('bounce'); }
 
   togglePause() { this.paused = !this.paused; this.autoPaused = false; this.quitConfirm = false; this.key = ''; this.hudKey = ''; }
 

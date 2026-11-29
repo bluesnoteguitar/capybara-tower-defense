@@ -184,9 +184,13 @@ export function startGame() {
   let camFocus = false;
   let camReturn = false;
   let bossIntro: { id: number; type: EnemyType; t: number; saved: { x: number; z: number; zoom: number; manual: boolean }; canSkip: boolean } | null = null;
+  let introFlash = 0;
   const seenBossesInRun = new Set<string>();
   const endBossIntro = () => {
     if (!bossIntro) return;
+    actors.stopBossIntro(bossIntro.id);
+    introFlash = 0;
+    post.mat.uniforms.uExpo.value = terrain.biome.expo;
     CAM.tx = bossIntro.saved.x; CAM.tz = bossIntro.saved.z; CAM.tzoom = bossIntro.saved.zoom; CAM.manual = bossIntro.saved.manual;
     bossIntro = null; camReturn = true;
     ui.hideBossIntro();
@@ -327,7 +331,7 @@ export function startGame() {
     applyBiome();
     actors = new Actors(scene, fx, terrain); actors.setNight(!terrain.biome.day); wireActors();
     weather.setBiome(terrain.biome.weather);
-    seenBossesInRun.clear(); bossIntro = null; ui.hideBossIntro();
+    seenBossesInRun.clear(); bossIntro = null; introFlash = 0; ui.hideBossIntro();
     CAM.base = fitBase(CAM.aspect); resetCam();
     ui.selected = null;
     ui.paused = false;
@@ -384,9 +388,11 @@ export function startGame() {
       for (let j = 0; j < 2; j++) fx.spawn({ x, y, z, vx: (Math.random() - 0.5) * 0.8, vy: 0.8 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.8, c: [0.85, 0.92, 1], size: 0.025, life: 0.25, g: -9 });
     }
     const evs = sim.drainEvents();
+    let newBossIntro: { id: number; type: EnemyType } | null = null;
     if (evs.length) {
       const bi = evs.find(e => e.t === 'bossIntro') as { t: 'bossIntro'; id: number; type: EnemyType } | undefined;
       if (bi) {
+        newBossIntro = bi;
         ui.forceCloseMenu();
         const saved = { x: CAM.tx, z: CAM.tz, zoom: CAM.tzoom, manual: CAM.manual };
         bossIntro = { id: bi.id, type: bi.type, t: 0, saved, canSkip: seenBossesInRun.has(bi.type) };
@@ -408,18 +414,28 @@ export function startGame() {
     metaSaveT -= dtMs / 1000;
     if (metaDirty && metaSaveT <= 0) { store.set('capy-meta', JSON.stringify(meta)); metaDirty = false; metaSaveT = 2; }
     actors.sync(sim, evs, dt);
+    if (newBossIntro) actors.startBossIntro(newBossIntro.id, newBossIntro.type);
     if (sim.phase === 'crumble') { const n = terrain.crumble(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + n * 0.12); }
     else if (sim.phase === 'rise') { const n = terrain.rise(sim.phaseT, fx); if (n) actors.shake = Math.min(1, actors.shake + 0.5); }
     else if (sim.phase === 'build' && terrain.pieces[0].mesh.position.y !== 0) terrain.settle();
-    fx.update(dt);
-    terrain.update(Math.ceil(sim.oranges / sim.maxHp * 13), dt); // 樹上 13 顆模型依比例顯示
 
     const rdt = (dtMs / 1000) || 0.016;
+    fx.update(bossIntro ? rdt : dt);
+    terrain.update(Math.ceil(sim.oranges / sim.maxHp * 13), dt); // 樹上 13 顆模型依比例顯示
     if (bossIntro) {
+      const prevT = bossIntro.t;
       bossIntro.t += rdt;
+      actors.updateBossIntro(bossIntro.id, rdt, bossIntro.t, prevT, CAM.yaw, type => {
+        ui.pulseBossIntro();
+        if (type === 'magma') introFlash = 0.2;
+      });
       const b = sim.enemies.find(e => e.id === bossIntro!.id);
       if (b) { const p = toWorld(b.x, b.y); CAM.tx = p.x; CAM.tz = p.z; }
       if (bossIntro.t >= 2.0) endBossIntro();
+    }
+    if (introFlash > 0) {
+      introFlash = Math.max(0, introFlash - rdt);
+      post.mat.uniforms.uExpo.value = terrain.biome.expo + 0.55 * (introFlash / 0.2);
     }
     const sel = ui.selected;
     const rallyT = ui.rallyTowerId != null ? sim.towers.find(q => q.id === ui.rallyTowerId) ?? null : null;
