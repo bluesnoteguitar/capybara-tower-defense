@@ -142,8 +142,7 @@ export class Actors {
     this.glowMesh = new THREE.InstancedMesh(gGeo, gm, 160);
     this.glowMesh.frustumCulled = false; this.glowMesh.visible = false; this.glowMesh.count = 0;
     add(this.glowMesh);
-    this.bossLight = new THREE.PointLight(0xffb870, 2.2, 4.8, 1.4);
-    this.bossLight.visible = false;
+    this.bossLight = new THREE.PointLight(0xffb870, 0, 4.8, 1.4); // 常駐、用亮度開關，避免燈數改變導致全場重編 shader
     add(this.bossLight);
   }
 
@@ -153,7 +152,7 @@ export class Actors {
     this.glowMesh.visible = on;
     for (const v of this.views.values()) v.c.setNight(on);
     for (const b of this.bosses.values()) b.setNight(on);
-    if (!on) this.bossLight.visible = false;
+    if (!on) this.bossLight.intensity = 0;
   }
 
   private acquire(type: string) {
@@ -284,7 +283,7 @@ export class Actors {
     }
     this.glowMesh.count = gn;
     if (this.night && gn > 0) this.glowMesh.instanceMatrix.needsUpdate = true;
-    this.bossLight.visible = bossLightOn;
+    this.bossLight.intensity = bossLightOn ? 2.2 : 0;
     for (const [id, view] of this.views) {
       if (alive.has(id)) continue;
       this.views.delete(id);
