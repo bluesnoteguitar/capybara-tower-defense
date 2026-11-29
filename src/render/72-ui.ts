@@ -187,7 +187,8 @@ export class UI {
     if (hk !== this.hudKey) {
       this.hudKey = hk;
       const bossMark = s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? `・${icon('crown', 14)} Boss` : '';
-      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>第 ${s.level + 1} 張地圖・${esc(s.levelName)}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
+      const mapText = (s.levelName.length > 3 || s.level >= 9 || bossMark) ? `地圖 ${s.level + 1}・${esc(s.levelName)}` : `第 ${s.level + 1} 張地圖・${esc(s.levelName)}`;
+      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>${mapText}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
         <div class="hr"><b class="coin">${icon('drop', 20)}${s.coins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
         <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${icon(this.paused ? 'play' : 'pause', 18)}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic${muted ? ' on' : ''}" data-a="mute" aria-label="${muted ? '開啟音效' : '靜音'}">${icon(muted ? 'soundOff' : 'soundOn', 18)}</button><button class="ic" data-a="view" aria-label="回到全圖">${icon('fit', 18)}</button></div></div>`;
       if (rem >= 0) { this.remEl.textContent = `剩 ${rem} 隻`; this.remEl.hidden = false; }
@@ -351,12 +352,18 @@ export class UI {
 
   private toasts: { text: string; ms: number }[] = [];
   private toastBusy = false;
+  private toastHold = false;
+  setToastHold(on: boolean) {
+    this.toastHold = on;
+    if (!on && !this.toastBusy && this.toasts.length) this.nextToast();
+  }
   toast(text: string, ms = 2600) {
     if (this.toasts.some(t => t.text === text)) return;
     this.toasts.push({ text, ms });
-    if (!this.toastBusy) this.nextToast();
+    if (!this.toastBusy && !this.toastHold) this.nextToast();
   }
   private nextToast() {
+    if (this.toastHold) { this.toastBusy = false; return; }
     const t = this.toasts.shift();
     if (!t) { this.toastBusy = false; return; }
     this.toastBusy = true;
