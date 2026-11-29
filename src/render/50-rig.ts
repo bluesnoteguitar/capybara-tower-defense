@@ -93,6 +93,8 @@ export class Capy {
   frenzy = 0;
   bossState: 'idle' | 'warn' | 'dash' | 'cast' = 'idle';
   magmaHeat = 0;
+  introT = -1;
+  private introType = '';
   private bodyScale: [number, number, number] = [1, 1, 1];
   private headBaseScale = 1.12;
   private baseTint: RGB = [1, 1, 1];
@@ -454,6 +456,25 @@ export class Capy {
 
   hit() { this.squashV -= 6; }
 
+  /** 播放 Boss 出場特寫招牌動作（2 秒節奏，由畫面層真實時間驅動） */
+  playIntro(type: string) { this.introType = type; this.introT = 0; }
+
+  /** 立刻中止特寫動作並回到正常備戰姿勢 */
+  stopIntro() {
+    this.introT = -1;
+    this.introType = '';
+    this.accTorso.rotation.set(0, 0, 0);
+    this.accTorso.scale.setScalar(1);
+    this.accTorso.position.set(0, 0, 0);
+    this.accHead.rotation.set(0, 0, 0);
+    this.torso.position.x = 0;
+    if (this.magmaMat) this.magmaMat.emissiveIntensity = 0.7 + this.magmaHeat * 2.4;
+    if (this.staffMat) this.staffMat.emissiveIntensity = 0.7;
+    if (this.variant === 'frostking' && this.extraMat[0] instanceof THREE.MeshStandardMaterial) {
+      this.extraMat[0].emissiveIntensity = 0.55;
+    }
+  }
+
   update(dt: number) {
     const tNow = performance.now() / 1000 + this.phaseSeed;
     const rateMul = this.variant === 'magma' ? 1 + this.magmaHeat * 1.35 : 1;
@@ -544,6 +565,144 @@ export class Capy {
       if (this.variant === 'half' && (tNow % 3.2) < 0.35) tiltZ += Math.sin(tNow * 32) * 0.22;
       if (this.variant === 'mother' && this.peekPups.length) {
         this.peekPups.forEach((p, i) => { p.position.y = Math.max(0, Math.sin(tNow * 2.5 + i * 2.1)) * 0.06; });
+      }
+    }
+
+    if (this.introT >= 0) {
+      this.introT += dt;
+      const t = this.introT;
+      if (t >= 2.0) {
+        this.stopIntro();
+      } else {
+        const c01 = (v: number) => Math.max(0, Math.min(1, v));
+        const eOut = (u: number) => 1 - (1 - c01(u)) ** 3;
+        const eIO = (u: number) => { const x = c01(u); return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2; };
+        const eBack = (u: number) => { const x = c01(u) - 1; return 1 + 2.70158 * x * x * x + 1.70158 * x * x; };
+        const ret = t > 1.8 ? 1 - eIO((t - 1.8) / 0.2) : 1; // 1.8–2.0s 平滑回到備戰姿勢
+        this.accTorso.rotation.set(0, 0, 0);
+        this.accTorso.scale.setScalar(1);
+        this.accTorso.position.set(0, 0, 0);
+
+        if (this.introType === 'okapika') {
+          // 歐卡皮卡：0.5–0.95s 甩頭＋前腳刨地兩下 → 0.95–1.25s 低頭蓄力 → 1.25s 噴鼻息＋石刺豎起
+          if (t >= 0.5 && t < 0.95) {
+            const p = (t - 0.5) / 0.45;
+            const paw = Math.sin(eIO(p) * Math.PI * 4);
+            this.legs[0].rotation.x = Math.max(0, paw) * 0.95;
+            this.legs[1].rotation.x = Math.max(0, -paw) * 0.95;
+            lookY = Math.sin(p * Math.PI * 3) * 0.48;
+            tiltZ = Math.sin(p * Math.PI * 3) * 0.26;
+          } else if (t >= 0.95 && t < 1.25) {
+            const u = eIO((t - 0.95) / 0.3);
+            this.torso.rotation.x = 0.24 * u;
+            nodX = 0.28 * u;
+            sq -= 0.14 * u;
+          } else if (t >= 1.25) {
+            const u = eBack((t - 1.25) / 0.35);
+            const k = ret;
+            this.torso.rotation.x = -0.18 * u * k;
+            nodX = -0.34 * u * k;
+            sq += 0.16 * Math.sin(c01((t - 1.25) / 0.35) * Math.PI) * k;
+            this.accTorso.scale.set(1, 1 + 0.36 * u * k, 1 + 0.08 * u * k);
+            this.accTorso.position.y = -0.22 * u * k;
+          }
+        } else if (this.introType === 'frostking') {
+          // 雪原巨卡皮：0.5–1.05s 雙手搥胸三下 → 1.05–1.25s 蓄力 → 1.25s 仰頭吐白霧＋冰冠閃藍光
+          if (t >= 0.5 && t < 1.05) {
+            const beat = ((t - 0.5) / 0.55) * 3;
+            const f = beat % 1;
+            const hit = Math.sin(eOut(f) * Math.PI);
+            const side = Math.floor(beat) % 2 === 0;
+            this.armL.rotation.set(-1.35 - (side ? hit * 0.75 : 0.15), 0, -0.35 + (side ? hit * 0.45 : 0));
+            this.armR.rotation.set(-1.35 - (!side ? hit * 0.75 : 0.15), 0, 0.35 - (!side ? hit * 0.45 : 0));
+            this.torso.rotation.z = (side ? 1 : -1) * hit * 0.12;
+            sq -= hit * 0.06;
+          } else if (t >= 1.05 && t < 1.25) {
+            const u = eIO((t - 1.05) / 0.2);
+            this.armL.rotation.set(-1.1 * (1 - u) - 0.6 * u, 0, -0.45 * u);
+            this.armR.rotation.set(-1.1 * (1 - u) - 0.6 * u, 0, 0.45 * u);
+            nodX += 0.24 * u;
+            sq -= 0.14 * u;
+          } else if (t >= 1.25) {
+            const u = eBack((t - 1.25) / 0.32);
+            const k = ret;
+            this.armL.rotation.set(-0.5 - 2.25 * u * k, 0, -0.45 * u * k);
+            this.armR.rotation.set(-0.5 - 2.25 * u * k, 0, 0.45 * u * k);
+            nodX -= 0.45 * u * k;
+            sq += 0.14 * Math.sin(c01((t - 1.25) / 0.35) * Math.PI) * k;
+            if (this.extraMat[0] instanceof THREE.MeshStandardMaterial) {
+              const flash = Math.max(0, 1 - (t - 1.25) / 0.55);
+              this.extraMat[0].emissiveIntensity = 0.55 + 3.4 * flash * k;
+            }
+          }
+        } else if (this.introType === 'queen') {
+          // 卡皮女王：0.5–1.1s 甩開披風原地轉一圈 → 1.1–1.25s 蓄勢 → 1.25s 權杖指向鏡頭
+          if (t >= 0.5 && t < 1.1) {
+            const u = eIO((t - 0.5) / 0.6);
+            const flare = Math.sin(u * Math.PI);
+            this.torso.rotation.y = u * TAU;
+            this.accTorso.rotation.x = -0.3 * flare;
+            this.accTorso.scale.set(1 + 0.18 * flare, 1, 1 + 0.14 * flare);
+            this.armL.rotation.set(-1.1, 0, -0.45 * flare);
+            this.armR.rotation.set(-1.5, 0, 0.45 * flare);
+          } else if (t >= 1.1 && t < 1.25) {
+            const u = eIO((t - 1.1) / 0.15);
+            this.armR.rotation.set(-1.5 - 0.75 * u, 0, 0.2 * u);
+            sq -= 0.08 * u;
+          } else if (t >= 1.25) {
+            const u = eBack((t - 1.25) / 0.3);
+            const k = ret;
+            this.armL.rotation.set(-0.5 - 0.45 * u * k, 0, -0.22 * u * k);
+            this.armR.rotation.set(-0.5 - 1.05 * u * k, 0, -0.16 * u * k);
+            nodX -= 0.14 * u * k;
+            sq += 0.1 * Math.sin(c01((t - 1.25) / 0.32) * Math.PI) * k;
+          }
+        } else if (this.introType === 'magma') {
+          // 熔岩巨像：0.5–1.25s 低頭蓄力＋裂縫由暗轉亮 → 1.25s 張口怒吼
+          if (t >= 0.5 && t < 1.25) {
+            const u = eIO((t - 0.5) / 0.75);
+            this.torso.rotation.x = 0.22 * u;
+            nodX = 0.34 * u;
+            sq -= 0.16 * u;
+            if (this.magmaMat) this.magmaMat.emissiveIntensity = 0.25 + 1.9 * u;
+          } else if (t >= 1.25) {
+            const u = eBack((t - 1.25) / 0.3);
+            const k = ret;
+            this.torso.rotation.x = -0.22 * u * k;
+            nodX = -0.44 * u * k;
+            sq += 0.18 * Math.sin(c01((t - 1.25) / 0.35) * Math.PI) * k;
+            if (this.magmaMat) {
+              const burst = Math.max(0, 1 - (t - 1.25) / 0.55);
+              this.magmaMat.emissiveIntensity = 0.9 + 3.2 * burst * k;
+            }
+          }
+        } else if (this.introType === 'pharaoh') {
+          // 沙丘法老：0.5–0.92s 舉杖往地上一頓 → 0.92–1.25s 蓄力抬升 → 1.25s 雙手高舉＋法杖閃耀
+          if (t >= 0.5 && t < 0.72) {
+            const u = eOut((t - 0.5) / 0.22);
+            this.armR.rotation.set(-0.5 - 1.85 * u, 0, 0.15);
+          } else if (t >= 0.72 && t < 0.92) {
+            const u = eOut((t - 0.72) / 0.2);
+            this.armR.rotation.set(-2.35 + 1.85 * u, 0, 0.15);
+            sq -= 0.18 * Math.sin(u * Math.PI);
+          } else if (t >= 0.92 && t < 1.25) {
+            const u = eIO((t - 0.92) / 0.33);
+            this.armL.rotation.set(-0.5 - 1.6 * u, 0, -0.2 * u);
+            this.armR.rotation.set(-0.5 - 1.6 * u, 0, 0.2 * u);
+            nodX -= 0.12 * u;
+          } else if (t >= 1.25) {
+            const u = eBack((t - 1.25) / 0.32);
+            const k = ret;
+            this.armL.rotation.set(-0.5 - 2.35 * u * k, 0, -0.26 * u * k);
+            this.armR.rotation.set(-0.5 - 2.35 * u * k, 0, 0.26 * u * k);
+            nodX -= 0.28 * u * k;
+            sq += 0.12 * Math.sin(c01((t - 1.25) / 0.35) * Math.PI) * k;
+            if (this.staffMat) {
+              const flash = Math.max(0, 1 - (t - 1.25) / 0.55);
+              this.staffMat.emissiveIntensity = 0.7 + 3.0 * flash * k;
+            }
+          }
+        }
       }
     }
 

@@ -168,6 +168,108 @@ export class Actors {
     c.root.visible = false; this.pool.push(c);
   }
 
+  /** 啟動 Boss 出場特寫招牌動作 */
+  startBossIntro(id: number, type: EnemyType) {
+    const v = this.views.get(id);
+    if (v) v.c.playIntro(type);
+  }
+
+  /** 立刻中止 Boss 出場特寫動作並回到正常姿勢 */
+  stopBossIntro(id: number) {
+    const v = this.views.get(id);
+    if (v) v.c.stopIntro();
+  }
+
+  /** 特寫 2 秒期間以真實時間更新 Boss 轉身、動作與專屬特效 */
+  updateBossIntro(id: number, rdt: number, t: number, prevT: number, camYaw: number, onImpact: (type: EnemyType) => void) {
+    this.shake = Math.max(0, this.shake - rdt * 2.5);
+    const v = this.views.get(id);
+    if (!v) return;
+    const c = v.c;
+    const p = c.root.position;
+    const gy = this.terrain.heightAt(p.x, p.z);
+    if (t < 1.8) {
+      let d = camYaw - c.root.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      c.root.rotation.y += d * (1 - Math.exp(-9 * rdt));
+    }
+    c.speed = 0;
+    c.update(rdt);
+
+    const type = v.type as EnemyType;
+    const impact = prevT < 1.25 && t >= 1.25;
+    if (impact) {
+      this.shake = Math.max(this.shake, 0.36);
+      onImpact(type);
+    }
+
+    if (type === 'okapika') {
+      if (t >= 0.5 && t < 1.15 && this.rng() < rdt * 24) {
+        const a = this.rng() * TAU;
+        this.fx.spawn({ x: p.x + Math.cos(a) * 0.45, y: gy + 0.85, z: p.z + Math.sin(a) * 0.45, vx: Math.cos(a) * 1.4, vy: this.rng.range(0.8, 1.8), vz: Math.sin(a) * 1.4, c: mixC(COL.mud, COL.mudD, this.rng()), size: 0.075, life: 0.5, bounce: true });
+      }
+      if (impact) {
+        for (const side of [-0.42, 0.42]) {
+          const dir = camYaw + side;
+          for (let k = 0; k < 10; k++) {
+            const sp = this.rng.range(1.4, 2.8);
+            const da = dir + this.rng.range(-0.18, 0.18);
+            this.fx.spawn({ x: p.x + Math.sin(da) * 0.6, y: gy + 0.9, z: p.z + Math.cos(da) * 0.6, vx: Math.sin(da) * sp, vy: this.rng.range(0.2, 0.7), vz: Math.cos(da) * sp, c: mixC(COL.mudL, COL.mud, this.rng()), size: 0.12, grow: 1.5, life: 0.6, g: 0.35, drag: 2.2 });
+          }
+        }
+      }
+    } else if (type === 'frostking') {
+      if (t >= 0.55 && t < 1.85 && this.rng() < rdt * 26) {
+        this.fx.spawn({ x: p.x + this.rng.range(-1.4, 1.4), y: gy + this.rng.range(1.8, 2.8), z: p.z + this.rng.range(-1.4, 1.4), vx: this.rng.range(-0.3, 0.3), vy: -0.7, vz: this.rng.range(-0.3, 0.3), c: this.rng() < 0.5 ? COL.white : COL.frostIce, size: 0.06, life: 1.1, g: -0.2 });
+      }
+      if (impact) {
+        for (let k = 0; k < 18; k++) {
+          const a = camYaw + this.rng.range(-0.55, 0.55), sp = this.rng.range(1.2, 2.8);
+          this.fx.spawn({ x: p.x + Math.sin(camYaw) * 0.4, y: gy + 1.55, z: p.z + Math.cos(camYaw) * 0.4, vx: Math.sin(a) * sp, vy: this.rng.range(0.6, 1.8), vz: Math.cos(a) * sp, c: k % 3 === 0 ? COL.frostIce : COL.white, size: 0.14, grow: 1.6, life: 0.75, g: 0.25, drag: 2.0 });
+        }
+      }
+    } else if (type === 'queen') {
+      if (t >= 0.5 && t < 1.12 && this.rng() < rdt * 28) {
+        const a = this.rng() * TAU;
+        this.fx.spawn({ x: p.x + Math.cos(a) * 0.75, y: gy + this.rng.range(0.5, 1.2), z: p.z + Math.sin(a) * 0.75, vx: -Math.sin(a) * 1.2, vy: 0.5, vz: Math.cos(a) * 1.2, c: this.rng() < 0.5 ? COL.queenPink : COL.queenSilk, size: 0.07, life: 0.5, g: 0 });
+      }
+      if (impact) {
+        const tx = p.x + Math.sin(camYaw) * 0.85, tz = p.z + Math.cos(camYaw) * 0.85;
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * TAU, sp = this.rng.range(1.2, 2.9);
+          this.fx.spawn({ x: tx, y: gy + 1.35, z: tz, vx: Math.cos(a) * sp, vy: this.rng.range(-0.6, 2.2), vz: Math.sin(a) * sp, c: k % 3 === 0 ? COL.flowerY : k % 2 ? COL.queenPink : COL.queenSilk, size: 0.09, life: 0.7, g: -1.4 });
+        }
+      }
+    } else if (type === 'magma') {
+      if (t >= 0.5 && t < 1.25 && this.rng() < rdt * 20) {
+        this.fx.spawn({ x: p.x + this.rng.range(-0.5, 0.5), y: gy + 0.85, z: p.z + this.rng.range(-0.5, 0.5), vx: this.rng.range(-0.4, 0.4), vy: this.rng.range(1.0, 2.0), vz: this.rng.range(-0.4, 0.4), c: this.rng() < 0.5 ? COL.magmaGlow : COL.pharaohGold, size: 0.06, life: 0.5, g: -1 });
+      }
+      if (impact) {
+        for (let k = 0; k < 28; k++) {
+          const a = (k / 28) * TAU, sp = this.rng.range(1.4, 3.2);
+          this.fx.spawn({ x: p.x, y: gy + 0.9, z: p.z, vx: Math.cos(a) * sp, vy: this.rng.range(1.8, 4.0), vz: Math.sin(a) * sp, c: k % 2 ? COL.magmaGlow : COL.pharaohGold, size: 0.09, life: 0.75, g: -3.5 });
+        }
+      }
+    } else if (type === 'pharaoh') {
+      if (prevT < 0.85 && t >= 0.85) {
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * TAU;
+          this.fx.spawn({ x: p.x + Math.cos(a) * 0.55, y: gy + 0.12, z: p.z + Math.sin(a) * 0.55, vx: Math.cos(a) * 1.6, vy: 0.6, vz: Math.sin(a) * 1.6, c: k % 2 ? COL.pharaohGold : COL.path, size: 0.08, life: 0.5, g: -2 });
+        }
+      }
+      if (t >= 1.0 && t < 1.8 && this.rng() < rdt * 30) {
+        const a = this.rng() * TAU;
+        this.fx.spawn({ x: p.x + Math.cos(a) * 1.05, y: gy + 0.1, z: p.z + Math.sin(a) * 1.05, vx: -Math.sin(a) * 1.1, vy: 1.2, vz: Math.cos(a) * 1.1, c: this.rng() < 0.5 ? COL.pharaohGold : COL.path, size: 0.075, life: 0.65, g: 0 });
+      }
+      if (impact) {
+        for (let k = 0; k < 26; k++) {
+          const a = (k / 26) * TAU, r = this.rng.range(0.15, 0.55);
+          this.fx.spawn({ x: p.x + Math.cos(a) * r, y: gy + 0.2, z: p.z + Math.sin(a) * r, vy: this.rng.range(4.2, 6.8), c: k % 3 === 0 ? COL.flowerY : COL.pharaohGold, size: 0.11, life: 0.75, g: 0 });
+        }
+      }
+    }
+  }
+
   sync(sim: Sim, events: SimEvent[], dt: number) {
     const cleaned = new Set<number>();
     for (const e of events) this.onEvent(sim, e, cleaned);
