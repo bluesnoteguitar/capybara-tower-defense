@@ -268,7 +268,7 @@ function tryRoad(rng: RngHelper): CwRoad | null {
   ];
   for (const tgt of anchors) {
     let ok = false;
-    for (let t = 0; t < 20 && !ok; t++) {
+    for (let t = 0; t < 14 && !ok; t++) {
       const p = [
         tgt[0] + rng.range(-1.1, 1.1),
         tgt[1] + rng.range(-0.8, 0.8),
@@ -296,7 +296,6 @@ function tryRoad(rng: RngHelper): CwRoad | null {
   for (let i = 0; i < way.length - 1; i++) rawLen += Math.hypot(way[i + 1][0] - way[i][0], way[i + 1][1] - way[i][1]);
   if (rawLen < ROAD_MIN_LEN - 2 || rawLen > ROAD_MAX_LEN + 18) return null;
   let poly = relax(catmull(way, PATH_STEP), 6);
-  poly = resample(poly, PATH_STEP);
   poly[poly.length - 1] = [kx, -11.4];
   const n = poly.length, L = (n - 1) * PATH_STEP;
   if (L < ROAD_MIN_LEN || L > ROAD_MAX_LEN) return null;
@@ -342,8 +341,8 @@ function tryStream(rng: RngHelper, road: CwRoad): CwStream | null {
       const u = k / 16, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
       raw.push([a * sx + b * mx + c * ex, a * sz + b * mz + c * ez]);
     }
-    const sp = resample(raw, 0.75);
-    if (sp.length < 12) continue;
+    const sp = resample(raw, 1.0);
+    if (sp.length < 10) continue;
     let cross: CwCross | null = null, count = 0, bad = false;
     for (let i = 0; i < sp.length - 1 && !bad; i++) {
       const a0 = sp[i][0], a1 = sp[i][1], b0 = sp[i + 1][0], b1 = sp[i + 1][1];
