@@ -1,5 +1,8 @@
 {
-  "name": "capy-td",
+  "name": "capybara-tower-defense",
+  "description": "卡皮巴拉守橘塔防 — Three.js 3D 手機直式網頁塔防（單一 HTML 打包）",
+  "homepage": "https://bluesnoteguitar.github.io/capybara-tower-defense/",
+  "license": "MIT",
   "private": true,
   "version": "0.1.0",
   "type": "module",
