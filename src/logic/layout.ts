@@ -295,7 +295,7 @@ function tryRoad(rng: RngHelper): CwRoad | null {
   let rawLen = 0;
   for (let i = 0; i < way.length - 1; i++) rawLen += Math.hypot(way[i + 1][0] - way[i][0], way[i + 1][1] - way[i][1]);
   if (rawLen < ROAD_MIN_LEN - 2 || rawLen > ROAD_MAX_LEN + 18) return null;
-  let poly = relax(catmull(way, PATH_STEP), 6);
+  let poly = relax(catmull(way, PATH_STEP), 4);
   poly[poly.length - 1] = [kx, -11.4];
   const n = poly.length, L = (n - 1) * PATH_STEP;
   if (L < ROAD_MIN_LEN || L > ROAD_MAX_LEN) return null;
@@ -329,7 +329,7 @@ function tryStream(rng: RngHelper, road: CwRoad, blocks: PolyBlock[]): CwStream 
     const sx = rng.range(-10, 12), sz = rng.range(-12.5, 2);
     if (Math.abs(sx - kx) < 7 && sz < -7) continue;
     if (polyCloserThanBlocks(poly, blocks, sx, sz, 3.6, 3.6 * 3.6)) continue;
-    const front = rng.chance(0.25);
+    const front = t < 20 ? rng.chance(0.25) : false;
     // 出口從下方兩條邊之一流出，盡量落在該邊中點附近
     const ex = front ? rng.range(-7.5, 7.5) : BH + 0.6;
     const ez = front ? BH + 0.6 : rng.range(-6.5, 7.5);
@@ -509,12 +509,12 @@ export function generateLayout(
   let firstOkAttempt = -1;
   for (let attempt = 0; attempt < 2500; attempt++) {
     const road = tryRoad(rng);
-    if (!road) { if (best && attempt - firstOkAttempt > 10) break; continue; }
+    if (!road) { if (best && attempt - firstOkAttempt > 4) break; continue; }
     const blocks = buildBlocks(road.poly, 16);
     const stream = tryStream(rng, road, blocks);
-    if (!stream) { if (best && attempt - firstOkAttempt > 10) break; continue; }
+    if (!stream) { if (best && attempt - firstOkAttempt > 4) break; continue; }
     const pads = choosePads(road, stream, p.slotCount, blocks);
-    if (!pads) { if (best && attempt - firstOkAttempt > 10) break; continue; }
+    if (!pads) { if (best && attempt - firstOkAttempt > 4) break; continue; }
     if (firstOkAttempt < 0) firstOkAttempt = attempt;
     validCount++;
     let minx = 99, maxx = -99, minz = 99, maxz = -99;

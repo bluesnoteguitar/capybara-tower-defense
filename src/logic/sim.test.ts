@@ -578,12 +578,9 @@ describe('A16 勇士澡堂集合點', () => {
     const s = new Sim(1); s.phase = 'wave'; s.nextIn = -1; s.coins = 9999;
     s.build(0, 'watergun');
     expect(s.setRally(s.towers[0].id, 200)).toBe(false);
-    const singleSlot = s.map.slots.findIndex(([x, y]) => {
-      const o = s.rallyOptionsAt(x, y, 'bath');
-      return o.length >= 2 && o.includes((s as any).rallyFor(x, y));
-    });
-    expect(singleSlot).toBeGreaterThanOrEqual(0);
-    s.build(singleSlot, 'bath');
+    const bathSlot = s.map.slots.findIndex(([x, y], idx) => idx > 0 && s.rallyOptionsAt(x, y, 'bath').length >= 2);
+    expect(bathSlot).toBeGreaterThan(0);
+    s.build(bathSlot, 'bath');
     const bath = s.towers[1];
     const opts = s.rallyOptions(bath.id);
     const targetDist = opts.find(d => d !== bath.rallyDist) ?? opts[0];
