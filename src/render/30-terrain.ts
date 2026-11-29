@@ -224,6 +224,7 @@ export class Terrain {
           : rng.range(-hw + 0.4, hw - 0.4);
         const z = rng.range(-hh + 0.4, hh - 0.4);
         if (!free(x, z, r)) continue;
+        if (r >= 0.25 && (distToPath(x, z, pts) < 0.78 + r || this.slots.some(s => Math.hypot(s.x - x, s.z - z) < 0.8 + r))) continue;
         if (placedProps.some(p => Math.hypot(p.x - x, p.z - z) < p.r + r + 0.25)) continue;
         placedProps.push({ x, z, r });
         return put(x, z);
@@ -538,6 +539,103 @@ export class Terrain {
       this.fires.push(new THREE.Vector3(x, 0.85 + q.h, z));
       placed++;
     }
+    // ── 橘子樹邊界守護據點：半圓矮石牆／木柵欄（開口朝小路，懸崖側不加牆） ──
+    {
+      const prevPt = pts[Math.max(0, pts.length - 2)] ?? treeW;
+      const inA = Math.atan2(prevPt.z - treeW.z, prevPt.x - treeW.x);
+      const useStone = B.key === 'ash' || B.key === 'lava';
+      const posts = 8;
+      for (let k = 0; k < posts; k++) {
+        // 涵蓋左右兩翼：相對於小路來向 +-35° ~ +-110°，留出小路開口與背後懸崖
+        const side = k < posts / 2 ? 1 : -1;
+        const idxInSide = k % (posts / 2);
+        const da = side * (0.62 + (idxInSide / (posts / 2 - 1)) * 1.25);
+        const a = inA + da;
+        const r = 0.58;
+        const wx = treeW.x + Math.cos(a) * r, wz = treeW.z + Math.sin(a) * r;
+        if (Math.abs(wx) > hw - 0.12 || Math.abs(wz) > hh - 0.12) continue;
+        const q = put(wx, wz);
+        if (useStone) {
+          q.S.box(0.24, 0.28, 0.14, q.x, 0.14 + q.h, q.z, B.stone, { r: [0, -a + Math.PI / 2, 0], jit: 0.05 });
+          q.S.box(0.26, 0.06, 0.16, q.x, 0.29 + q.h, q.z, B.rock, { r: [0, -a + Math.PI / 2, 0], jit: 0.03 });
+        } else {
+          q.S.cyl(0.045, 0.055, 0.34, q.x, 0.17 + q.h, q.z, COL.woodD, { n: 5 });
+          if (idxInSide < posts / 2 - 1) {
+            const nextDa = side * (0.62 + ((idxInSide + 1) / (posts / 2 - 1)) * 1.25);
+            const na = inA + nextDa;
+            const mx = (wx + treeW.x + Math.cos(na) * r) * 0.5, mz = (wz + treeW.z + Math.sin(na) * r) * 0.5;
+            const mq = put(mx, mz);
+            mq.S.box(0.24, 0.045, 0.04, mq.x, 0.22 + mq.h, mq.z, COL.wood, { r: [0, -((a + na) * 0.5) + Math.PI / 2, 0] });
+          }
+        }
+      }
+    }
+
+    // ── 沿路引導裝飾（每段放小石頭/矮樹叢/木樁/路燈；轉彎外側放大石塊；避開塔位、河道與橋） ──
+    {
+      const flowVecs = flowPts.map(p => new THREE.Vector3(p.x, 0, p.z));
+      const streamClear = (x: number, z: number, minD = 0.44) =>
+        flowVecs.length < 2 || distToPath(x, z, flowVecs) > minD;
+      const roadPropClear = (x: number, z: number) =>
+        Math.abs(x) < hw - 0.25 && Math.abs(z) < hh - 0.25 &&
+        this.slots.every(s => Math.hypot(s.x - x, s.z - z) > 0.62) &&
+        Math.hypot(x - treeW.x, z - treeW.z) > 0.85 &&
+        streamClear(x, z, 0.44) &&
+        (!bridgeInfo || Math.hypot(x - bridgeInfo.x, z - bridgeInfo.z) > 0.72);
+
+      let acc = 0;
+      for (let i = 1; i < pts.length - 2; i++) {
+        const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+        if (p1.x < -hw + 0.2 || p1.z < -hh + 0.2) continue;
+        const dx1 = p1.x - p0.x, dz1 = p1.z - p0.z;
+        const l1 = Math.hypot(dx1, dz1) || 1;
+        acc += l1;
+        const dx2 = p2.x - p1.x, dz2 = p2.z - p1.z;
+        const l2 = Math.hypot(dx2, dz2) || 1;
+        const cross = (dx1 * dz2 - dz1 * dx2) / (l1 * l2);
+        const nx = -dz1 / l1, nz = dx1 / l1;
+
+        // 轉彎外側放較大引導石塊
+        if (Math.abs(cross) > 0.26 && acc > 0.45) {
+          const outSide = cross > 0 ? 1 : -1;
+          const off = rng.range(0.42, 0.56);
+          const ox = p1.x + nx * off * outSide, oz = p1.z + nz * off * outSide;
+          if (roadPropClear(ox, oz) && distToPath(ox, oz, pts) > 0.34) {
+            const q = put(ox, oz), r = rng.range(0.14, 0.2);
+            q.S.sph(r, q.x, r * 0.42 + q.h, q.z, mixC(B.stone, B.rock, 0.35), { s: [1.3, 0.65, 1.1], w: 6, h: 4, jit: 0.12 });
+            if (rng() < 0.55) q.S.sph(r * 0.62, q.x + 0.12, r * 0.28 + q.h, q.z - 0.08, B.rock, { s: [1.2, 0.6, 1], w: 5, h: 3, jit: 0.1 });
+            acc = 0;
+            continue;
+          }
+        }
+
+        if (acc < 0.72) continue;
+        acc = 0;
+        const side = rng() < 0.5 ? -1 : 1;
+        const off = rng.range(0.38, 0.58);
+        const px = p1.x + nx * off * side, pz = p1.z + nz * off * side;
+        if (!roadPropClear(px, pz) || distToPath(px, pz, pts) < 0.32) continue;
+        const q = put(px, pz);
+        const kind = rng();
+        if (kind < 0.38) {
+          // 小石頭組合
+          const r = rng.range(0.07, 0.12);
+          q.S.sph(r, q.x, r * 0.45 + q.h, q.z, B.stone, { s: [1.25, 0.65, 1], w: 5, h: 3, jit: 0.12 });
+        } else if (kind < 0.72) {
+          // 矮樹叢／風格植物
+          const col = rng() < 0.5 ? B.bushA : B.bushB;
+          q.S.sph(rng.range(0.11, 0.17), q.x, 0.09 + q.h, q.z, col, { s: [1.15, 0.75, 1.15], w: 6, h: 4, jit: 0.08 });
+        } else if (kind < 0.88) {
+          // 木樁／石柱
+          q.S.cyl(0.032, 0.04, 0.24, q.x, 0.12 + q.h, q.z, B.key === 'ash' || B.key === 'lava' ? B.rock : COL.woodD, { n: 5 });
+        } else {
+          // 路燈小樁
+          q.S.cyl(0.025, 0.035, 0.32, q.x, 0.16 + q.h, q.z, COL.woodD, { n: 5 });
+          q.G.box(0.07, 0.08, 0.07, q.x, 0.34 + q.h, q.z, B.key === 'frost' ? H(0x88dcff) : H(0xffb858));
+        }
+      }
+    }
+
     soups.forEach((S, k) => {
       const m = new THREE.Mesh(S.build(), mat); m.castShadow = true; m.receiveShadow = true;
       const [cx, cz] = center(k); m.position.set(cx, 0, cz); this.root.add(m);
@@ -639,7 +737,7 @@ export class Terrain {
 
     // 橘子樹：13 顆橘子＝生命值（結構物：重組時從天上落下）
     const t = toWorld(map.tree.x, map.tree.y);
-    this.tree.position.set(t.x, groundH(t.x, t.z + 0.15), t.z + 0.15);
+    this.tree.position.set(t.x, groundH(t.x, t.z), t.z);
     const trunk = new THREE.Mesh((() => { const S = new Soup();
       S.cyl(0.13, 0.19, 0.9, 0, 0.45, 0, COL.woodD, { n: 7 });
       for (let k = 0; k < 6; k++) S.sph(rng.range(0.38, 0.5), rng.range(-0.35, 0.35), rng.range(1.05, 1.4), rng.range(-0.3, 0.3), k % 2 ? COL.leaf : COL.leafL, { w: 8, h: 6, jit: 0.08 });

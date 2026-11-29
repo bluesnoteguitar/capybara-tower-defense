@@ -10,6 +10,7 @@ import { Terrain, toWorld, PX } from './30-terrain';
 import * as audio from '../audio/80-audio';
 
 /** 敵人種類 → 外觀髒度上限與體型 */
+const ACTOR_SCALE = 0.7;
 const LOOK: Record<string, { dirt: number; scale: number }> = {
   clean: { dirt: 0.25, scale: 0.78 }, half: { dirt: 0.62, scale: 0.86 }, full: { dirt: 1, scale: 0.96 }, okapika: { dirt: 1, scale: 1.75 },
   // 地區專屬 Boss（造型細修交 A10）
@@ -111,7 +112,7 @@ export class Actors {
     const CROWN: Record<string, RGB | null> = { okapika: COL.flowerY, frostking: null, queen: COL.flowerY, magma: null, pharaoh: null };
     let seedB = 4242;
     for (const [type, gold] of Object.entries(CROWN)) {
-      const c = new Capy(seedB++, 1, LOOK[type].scale);
+      const c = new Capy(seedB++, 1, LOOK[type].scale * ACTOR_SCALE);
       c.setVariant(type);
       if (gold) c.head.add(mesh(s => {
         s.cyl(0.17, 0.19, 0.09, 0, 0.34, 0.14, gold, { n: 8 });
@@ -157,10 +158,10 @@ export class Actors {
 
   private acquire(type: string) {
     const b = this.bosses.get(type);
-    if (b) { b.setNight(this.night); b.root.visible = true; b.root.scale.setScalar(LOOK[type].scale); return b; }
+    if (b) { b.setNight(this.night); b.root.visible = true; b.root.scale.setScalar(LOOK[type].scale * ACTOR_SCALE); return b; }
     const c = this.pool.pop() ?? (() => { const n = new Capy(this.seed++, 1); this.group.add(n.root); return n; })();
     c.setVariant(type); c.setNight(this.night);
-    c.root.visible = true; c.root.scale.setScalar(LOOK[type]?.scale ?? 0.7); c.happy = 0;
+    c.root.visible = true; c.root.scale.setScalar((LOOK[type]?.scale ?? 0.7) * ACTOR_SCALE); c.happy = 0;
     return c;
   }
   private release(c: Capy) {
@@ -301,19 +302,19 @@ export class Actors {
       const groundY = this.terrain.bridgeHeightAt(p.x, p.z);
       let y = groundY + (e.dashState === 'dash' ? Math.abs(Math.sin(performance.now() / 60)) * 0.08 : 0);
       if (e.fly) { y += 1.5 + Math.sin(sim.time * 5 + e.id) * 0.12; c.shadow.position.y = (groundY + 0.03 - y) / c.root.scale.y; } // 飛在空中、地面留影
-      else if (e.eth) y -= 0.46;                                            // 鑽進泥裡只露背脊
+      else if (e.eth) y -= 0.46 * ACTOR_SCALE;                                            // 鑽進泥裡只露背脊
       else if (sim.d.enemies[e.type].hop && e.hop > 0.22 && e.hop < 0.62) y += Math.sin((e.hop - 0.22) / 0.4 * Math.PI) * 0.45; // 跳躍弧線
       if (e.eth && this.rng() < dt * 14) this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: groundY + 0.12, z: p.z + this.rng.range(-0.2, 0.2), vy: this.rng.range(0.6, 1.4), c: mixC(COL.mud, COL.mudL, this.rng()), size: 0.05, life: 0.6, bounce: true });
       c.root.position.set(p.x, y, p.z);
       if (this.night && gn < 160) {
-        const gr = (sim.d.enemies[e.type].radius / PX) * 1.5;
+        const gr = (sim.d.enemies[e.type].radius / PX) * 1.5 * ACTOR_SCALE;
         this.m4.makeScale(gr, 1, gr);
         this.m4.setPosition(p.x, groundY + 0.025, p.z);
         this.glowMesh.setMatrixAt(gn++, this.m4);
       }
       if (e.boss && this.night) {
         bossLightOn = true;
-        this.bossLight.position.set(p.x, y + 1.4, p.z);
+        this.bossLight.position.set(p.x, y + 1.4 * ACTOR_SCALE, p.z);
       }
       view.x = p.x; view.z = p.z;
       c.setDirt((LOOK[e.type]?.dirt ?? 1) * clamp(e.hp / e.maxHp, 0, 1));
@@ -340,6 +341,7 @@ export class Actors {
       }
       if (e.boss) {
         this.bossRing.visible = e.dashState === 'warn';
+        this.bossRing.scale.setScalar(ACTOR_SCALE);
         this.bossRing.position.set(p.x, 0.03, p.z);
         (this.bossRing.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(performance.now() / 50) * 0.3;
         if (e.type === 'okapika') {
@@ -410,7 +412,7 @@ export class Actors {
       g.c.root.position.x += g.dx * dt; g.c.root.position.z += g.dz * dt; g.c.root.position.y = g.y;
       g.c.root.rotation.y = Math.atan2(g.dx, g.dz) + Math.sin(g.t * 14) * 0.15;
       g.c.speed = 1; g.c.update(dt);
-      const base = this.isBoss(g.c) ? 1.75 : g.c.root.scale.x;
+      const base = this.isBoss(g.c) ? 1.75 * ACTOR_SCALE : g.c.root.scale.x;
       if (g.t > 1.2) g.c.root.scale.setScalar(Math.max(0, base * (1 - (g.t - 1.2) / 0.3 * 0.34)));
     }
     for (let i = this.ghosts.length - 1; i >= 0; i--) if (this.ghosts[i].t > 1.5) { this.release(this.ghosts[i].c); this.ghosts.splice(i, 1); }
@@ -490,7 +492,7 @@ export class Actors {
       if (tg && m.fighting) { const q = toWorld(tg.x, tg.y); face = Math.atan2(q.x - p.x, q.z - p.z); }
       if (face != null) { let d = face - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.rotation.y += d * (1 - Math.exp(-12 * dt)); }
       const parent = sim.towers.find(t => t.id === m.towerId);
-      const sc = parent && parent.type === 'bath' && parent.level === 2 && parent.branch === 1 ? 0.64 : 0.5;
+      const sc = (parent && parent.type === 'bath' && parent.level === 2 && parent.branch === 1 ? 0.64 : 0.5) * ACTOR_SCALE;
       v.root.scale.setScalar(sc);
       r.position.set(p.x, this.terrain.bridgeHeightAt(p.x, p.z), p.z);
       v.setHp(m.hp / m.maxHp);

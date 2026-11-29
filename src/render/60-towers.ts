@@ -103,6 +103,7 @@ export class TowerView {
   private static glass = makeMat({ rough: 0.1 });
 
   constructor(public kind: TowerKind) {
+    this.root.scale.setScalar(0.85);
     this.root.add(this.body);
     if (kind === 'watergun' || kind === 'balloon') { this.operator = new Capy(77, 0, 0.55); this.operator.setDirt(0); }
   }
