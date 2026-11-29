@@ -219,7 +219,14 @@ export function startGame() {
   const ptrs = new Map<number, { x: number; y: number; x0: number; y0: number }>();
   let gesture: 'tap' | 'pan' | 'pinch' | null = null, pinchD = 1, lastTap = 0;
   const el = renderer.domElement;
-  window.addEventListener('pointerdown', () => audio.unlock(), { once: true, passive: true });
+  // 手機瀏覽器要在「放開手指」（pointerup／touchend／click）時才允許開聲音；解鎖成功前每次互動都再試
+  const tryUnlock = () => {
+    if (audio.unlock()) for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.removeEventListener(ev, tryUnlock);
+  };
+  for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, tryUnlock, { passive: true });
+  // 切到背景再回來時，手機會暫停聲音；回來後重新恢復
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) audio.unlock(); });
+  window.addEventListener('pointerup', () => { if (!audio.isReady()) audio.unlock(); }, { passive: true });
   el.addEventListener('pointerdown', e => {
     el.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });

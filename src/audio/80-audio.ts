@@ -612,12 +612,27 @@ export function unlock(): boolean {
       return false;
     }
   }
+  // iOS 17+：設成「播放」類別，側邊靜音鍵不會把遊戲音效關掉
+  try {
+    const nav = navigator as unknown as { audioSession?: { type: string } };
+    if (nav.audioSession && nav.audioSession.type !== 'playback') nav.audioSession.type = 'playback';
+  } catch { /* 不支援就略過 */ }
   if (ctx.state !== 'running' && ctx.resume) {
     ctx.resume().then(syncReady, () => {});
   }
+  // 舊版 iOS：在使用者手勢中播一段無聲緩衝，才會真正解鎖
+  try {
+    const src = ctx.createBufferSource();
+    src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch { /* 略過 */ }
   syncReady();
   return ready;
 }
+
+/** 目前聲音是否已可播放 */
+export function isReady(): boolean { return ready; }
 
 /** 播放指定音效；支援立體聲位置 (-1..1) 與音量倍率 */
 export function play(name: SoundName, pan = 0, gain = 1) {
