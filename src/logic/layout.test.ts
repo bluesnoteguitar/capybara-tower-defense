@@ -60,8 +60,18 @@ describe('地圖生成', () => {
       expect(countCrossings(m.stream, m.path)).toBe(1);
       expect(m.cross.rel).toBeGreaterThanOrEqual(1.0);
 
-      // 塔位數量 >= 原本的最少數量，且離小路與河道夠遠
-      expect(m.slots.length).toBeGreaterThanOrEqual(P.slotCount);
+      // 大 U 路形：最深點至少到達板塊深度的 70%
+      if (m.mirrored) {
+        const maxX = Math.max(...m.path.map(pt => pt[0]));
+        expect(maxX).toBeGreaterThanOrEqual(m.fieldWidth * 0.7);
+      } else {
+        const maxY = Math.max(...m.path.map(pt => pt[1]));
+        expect(maxY).toBeGreaterThanOrEqual(m.fieldHeight * 0.7);
+      }
+
+      // 塔位數量 8–10 個，且離小路與河道夠遠
+      expect(m.slots.length).toBeGreaterThanOrEqual(8);
+      expect(m.slots.length).toBeLessThanOrEqual(10);
       for (const [x, y] of m.slots) {
         expect(distToPath(x, y, m.path)).toBeGreaterThanOrEqual(P.slotMinDist - 1);
         expect(distToPath(x, y, m.stream)).toBeGreaterThanOrEqual(SLOT_STREAM_MIN_DIST - 1);
