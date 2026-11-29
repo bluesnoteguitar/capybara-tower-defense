@@ -359,45 +359,173 @@ export class Terrain {
       }
     }
     const treeW = toWorld(map.tree.x, map.tree.y);
-    // ── 流出邊界的水道／岩漿河＋側面瀑布（Cinderwatch 31-terrain 風格改寫） ──
+    // ── 源頭 → 橫越小路（建橋）→ 流出邊界瀑布（Cinderwatch 31-terrain / 32-props 改寫） ──
     let flowExit: { x: number; z: number } | null = null;
     let flowPts: { x: number; z: number }[] = [];
+    let bridgeInfo: { x: number; z: number; tx: number; tz: number; y: number } | null = null;
     const pathClear = (x: number, z: number, minPath = 0.72, minSlot = 0.7) => {
       if (distToPath(x, z, pts) < minPath) return false;
       if (this.slots.some(s => Math.hypot(s.x - x, s.z - z) < minSlot)) return false;
-      if (Math.hypot(x - treeW.x, z - treeW.z) < 1.0) return false;
+      if (Math.hypot(x - treeW.x, z - treeW.z) < 0.95) return false;
       return true;
     };
-    const sides: ('px' | 'pz' | 'nx' | 'nz')[] = rng() < 0.5 ? ['px', 'pz', 'nx', 'nz'] : ['pz', 'px', 'nz', 'nx'];
-    for (const side of sides) {
+    const slotTreeClear = (x: number, z: number, minSlot = 0.56) => {
+      if (this.slots.some(s => Math.hypot(s.x - x, s.z - z) < minSlot)) return false;
+      if (Math.hypot(x - treeW.x, z - treeW.z) < 0.95) return false;
+      return true;
+    };
+    // 優先找一個橫越小路一次的河道（上游源頭在內側、下游從邊緣瀑布流出）
+    const iMin = Math.max(3, Math.floor(pts.length * 0.15)), iMax = Math.min(pts.length - 4, Math.floor(pts.length * 0.85));
+    const candIdx: number[] = [];
+    for (let i = iMin; i <= iMax; i++) candIdx.push(i);
+    for (let i = candIdx.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [candIdx[i], candIdx[j]] = [candIdx[j], candIdx[i]]; }
+    for (const ci of candIdx) {
       if (flowPts.length) break;
-      for (let t = 0; t < 45; t++) {
-        const u = rng.range(-0.62, 0.62);
-        const sx = side === 'px' ? rng.range(0.5, hw * 0.45) : side === 'nx' ? rng.range(-hw * 0.45, -0.5) : u * hw;
-        const sz = side === 'pz' ? rng.range(0.5, hh * 0.45) : side === 'nz' ? rng.range(-hh * 0.45, -0.5) : u * hh;
-        const ex = side === 'px' ? hw : side === 'nx' ? -hw : sx + rng.range(-0.6, 0.6);
-        const ez = side === 'pz' ? hh : side === 'nz' ? -hh : sz + rng.range(-0.6, 0.6);
-        const cx = clamp(ex, -hw + 0.35, hw - 0.35), cz = clamp(ez, -hh + 0.35, hh - 0.35);
-        const endX = side === 'px' ? hw : side === 'nx' ? -hw : cx;
-        const endZ = side === 'pz' ? hh : side === 'nz' ? -hh : cz;
-        let ok = true;
-        const cand: { x: number; z: number }[] = [];
-        for (let k = 0; k <= 8; k++) {
-          const f = k / 8;
-          const bend = Math.sin(f * Math.PI) * rng.range(-0.18, 0.18);
-          const px = sx + (endX - sx) * f + (side === 'pz' || side === 'nz' ? bend : 0);
-          const pz = sz + (endZ - sz) * f + (side === 'px' || side === 'nx' ? bend : 0);
-          if (!pathClear(px, pz, 0.68, 0.68)) { ok = false; break; }
-          cand.push({ x: px, z: pz });
+      const bp = pts[ci], bp0 = pts[ci - 1], bp1 = pts[ci + 1];
+      const rtx = bp1.x - bp0.x, rtz = bp1.z - bp0.z, rtl = Math.hypot(rtx, rtz) || 1;
+      const tx = rtx / rtl, tz = rtz / rtl;
+      if (!slotTreeClear(bp.x, bp.z, 0.72)) continue;
+      for (const sgn of (rng() < 0.5 ? [1, -1] : [-1, 1])) {
+        if (flowPts.length) break;
+        const baseA = Math.atan2(-tz * sgn, tx * sgn);
+        for (const da of [0, 0.35, -0.35, 0.65, -0.65]) {
+          if (flowPts.length) break;
+          const nx = Math.sin(baseA + da), nz = Math.cos(baseA + da);
+          for (const upDist of [1.25, 1.0, 1.55]) {
+            const sx = bp.x - nx * upDist, sz = bp.z - nz * upDist;
+            if (Math.abs(sx) > hw - 0.55 || Math.abs(sz) > hh - 0.55) continue;
+            if (!pathClear(sx, sz, 0.72, 0.68)) continue;
+            const tEdgeX = nx > 1e-4 ? (hw - bp.x) / nx : nx < -1e-4 ? (-hw - bp.x) / nx : 1e9;
+            const tEdgeZ = nz > 1e-4 ? (hh - bp.z) / nz : nz < -1e-4 ? (-hh - bp.z) / nz : 1e9;
+            const tEdge = Math.min(tEdgeX, tEdgeZ);
+            if (tEdge < 0.75 || tEdge > 6.0) continue;
+            const ex = clamp(bp.x + nx * tEdge, -hw, hw), ez = clamp(bp.z + nz * tEdge, -hh, hh);
+            let ok = true;
+            const cand: { x: number; z: number }[] = [];
+            const steps = 10;
+            for (let k = 0; k <= steps; k++) {
+              const f = k / steps;
+              const px = sx + (ex - sx) * f, pz = sz + (ez - sz) * f;
+              if (!slotTreeClear(px, pz, 0.56)) { ok = false; break; }
+              if (Math.hypot(px - bp.x, pz - bp.z) > 0.58 && distToPath(px, pz, pts) < 0.48) { ok = false; break; }
+              cand.push({ x: px, z: pz });
+            }
+            if (ok) {
+              flowPts = cand; flowExit = { x: ex, z: ez };
+              bridgeInfo = { x: bp.x, z: bp.z, tx, tz, y: groundH(bp.x, bp.z) };
+              break;
+            }
+          }
         }
-        if (ok) { flowPts = cand; flowExit = { x: endX, z: endZ }; break; }
       }
     }
-    if (flowPts.length && flowExit) {
-      const sp = flowPts[0], pq = put(sp.x, sp.z);
-      const poolCol = B.key === 'lava' ? H(0xff6a1a) : B.key === 'ash' ? H(0x8c2414) : B.key === 'frost' ? COL.frostIce : B.key === 'fen' ? H(0x4b6a38) : H(0x3a8ca0);
-      const poolTarget = (B.key === 'lava' || B.key === 'ash') ? pq.G : pq.S;
-      poolTarget.cyl(0.42, 0.46, 0.05, pq.x, 0.02 + pq.h, pq.z, poolCol, { n: 10, jit: 0.05 });
+    // 後備：若極端種子找不到跨路位置，退回不跨路流向邊界
+    if (!flowPts.length) {
+      const sides: ('px' | 'pz' | 'nx' | 'nz')[] = rng() < 0.5 ? ['px', 'pz', 'nx', 'nz'] : ['pz', 'px', 'nz', 'nx'];
+      for (const side of sides) {
+        if (flowPts.length) break;
+        for (let t = 0; t < 40; t++) {
+          const u = rng.range(-0.6, 0.6);
+          const sx = side === 'px' ? rng.range(0.5, hw * 0.45) : side === 'nx' ? rng.range(-hw * 0.45, -0.5) : u * hw;
+          const sz = side === 'pz' ? rng.range(0.5, hh * 0.45) : side === 'nz' ? rng.range(-hh * 0.45, -0.5) : u * hh;
+          const ex = side === 'px' ? hw : side === 'nx' ? -hw : sx;
+          const ez = side === 'pz' ? hh : side === 'nz' ? -hh : sz;
+          let ok = true;
+          const cand: { x: number; z: number }[] = [];
+          for (let k = 0; k <= 8; k++) {
+            const f = k / 8, px = sx + (ex - sx) * f, pz = sz + (ez - sz) * f;
+            if (!pathClear(px, pz, 0.68, 0.68)) { ok = false; break; }
+            cand.push({ x: px, z: pz });
+          }
+          if (ok) { flowPts = cand; flowExit = { x: ex, z: ez }; break; }
+        }
+      }
+    }
+
+    // ── 五張地圖專屬源頭（取代起點池子） ──
+    if (flowPts.length >= 2) {
+      const sp = flowPts[0], np = flowPts[1], pq = put(sp.x, sp.z);
+      const dirA = Math.atan2(np.x - sp.x, np.z - sp.z);
+      this.sourceTip.set(sp.x, pq.h + (B.key === 'lava' ? 1.45 : 0.35), sp.z);
+      this.sourceBiome = B.key;
+      if (B.key === 'lava') {
+        // 小火山口（高約塔的 1.5 倍 ≈ 1.45），朝出口方向留缺口
+        const R = 0.72, topR = 0.34, Hgt = 1.42;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU;
+          let da = a - dirA; da = Math.atan2(Math.sin(da), Math.cos(da));
+          if (Math.abs(da) < 0.48) continue; // 火山口缺口
+          const rx = pq.x + Math.sin(a) * 0.34, rz = pq.z + Math.cos(a) * 0.34;
+          pq.S.cyl(topR * 0.62, R * 0.62, Hgt, rx, Hgt * 0.48 + pq.h, rz, COL.magmaRock, { n: 5, jit: 0.08 });
+          if (i % 2 === 0) pq.G.box(0.06, 0.42, 0.14, rx, Hgt * 0.55 + pq.h, rz, H(0xff5722), { r: [0, a, 0.2] });
+        }
+        pq.S.cyl(0.55, 0.85, 0.42, pq.x, 0.21 + pq.h, pq.z, COL.magmaRock, { n: 8, jit: 0.06 });
+      } else if (B.key === 'ash') {
+        // 冒煙的小裂口（地面裂縫發暗紅光）
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * TAU + 0.4;
+          pq.S.cone(0.18, 0.38, pq.x + Math.sin(a) * 0.32, 0.16 + pq.h, pq.z + Math.cos(a) * 0.32, B.rock, { n: 5, jit: 0.06 });
+        }
+        pq.G.cyl(0.28, 0.34, 0.05, pq.x, 0.02 + pq.h, pq.z, H(0x9a2816), { n: 7 });
+        pq.G.box(0.08, 0.04, 0.55, pq.x, 0.03 + pq.h, pq.z, H(0xff5722), { r: [0, dirA, 0] });
+      } else if (B.key === 'frost') {
+        // 冰洞口的融雪泉
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU;
+          let da = a - dirA; da = Math.atan2(Math.sin(da), Math.cos(da));
+          if (Math.abs(da) < 0.62) continue;
+          pq.S.cone(0.24, 0.68, pq.x + Math.sin(a) * 0.36, 0.32 + pq.h, pq.z + Math.cos(a) * 0.36, B.wall, { n: 5, jit: 0.05 });
+          pq.S.cone(0.14, 0.28, pq.x + Math.sin(a) * 0.36, 0.62 + pq.h, pq.z + Math.cos(a) * 0.36, COL.white, { n: 5 });
+        }
+        pq.S.sph(0.32, pq.x - Math.sin(dirA) * 0.22, 0.58 + pq.h, pq.z - Math.cos(dirA) * 0.22, COL.white, { s: [1.3, 0.55, 1.3], w: 6, h: 4 });
+        pq.S.cyl(0.36, 0.4, 0.05, pq.x, 0.02 + pq.h, pq.z, COL.frostIce, { n: 9 });
+      } else if (B.key === 'fen') {
+        // 長苔蘚的泉眼
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU;
+          pq.S.sph(0.18, pq.x + Math.sin(a) * 0.36, 0.08 + pq.h, pq.z + Math.cos(a) * 0.36, i % 2 ? B.grassD : B.stone, { s: [1.2, 0.65, 1.2], w: 6, h: 4 });
+        }
+        pq.S.cyl(0.36, 0.4, 0.05, pq.x, 0.02 + pq.h, pq.z, H(0x4b6a38), { n: 9 });
+      } else {
+        // 烈日沙漠：綠洲泉池＋周圍 2–3 棵棕櫚樹
+        pq.S.cyl(0.46, 0.5, 0.05, pq.x, 0.02 + pq.h, pq.z, H(0x3a8ca0), { n: 10 });
+        for (let i = 0; i < 3; i++) {
+          const a = dirA + 1.4 + i * 1.65;
+          const tx = pq.x + Math.sin(a) * 0.58, tz = pq.z + Math.cos(a) * 0.58;
+          pq.S.cyl(0.04, 0.065, 0.68, tx, 0.34 + pq.h, tz, COL.woodD, { n: 5, r: [Math.cos(a) * 0.14, 0, -Math.sin(a) * 0.14] });
+          for (let f = 0; f < 4; f++) {
+            const fa = (f / 4) * TAU + i;
+            pq.S.box(0.3, 0.03, 0.09, tx + Math.cos(fa) * 0.16, 0.68 + pq.h, tz + Math.sin(fa) * 0.16, f % 2 ? COL.leafL : COL.leaf, { r: [0, -fa, -0.35] });
+          }
+        }
+      }
+    }
+
+    // ── 橋樑（橫越小路交會處，依生物群落造型，無縫接小路） ──
+    if (bridgeInfo) {
+      const bi = bridgeInfo;
+      this.bridgeData = { x: bi.x, z: bi.z, tx: bi.tx, tz: bi.tz, baseY: bi.y, halfLen: 0.72, halfW: 0.38, rise: 0.14 };
+      const bq = put(bi.x, bi.z), ang = Math.atan2(bi.tx, bi.tz);
+      const putDeck = (S: Soup, lw: number, lh: number, ld: number, u: number, dy: number, v: number, c: RGB, rx = 0) => {
+        const wx = bq.x + bi.tx * u - bi.tz * v, wz = bq.z + bi.tz * u + bi.tx * v;
+        S.box(lw, lh, ld, wx, bq.h + dy, wz, c, { r: [rx, ang, 0] });
+      };
+      const deckCol = B.key === 'lava' ? COL.magmaRock : B.key === 'ash' ? H(0x282321) : B.key === 'frost' ? COL.woodD : B.key === 'fen' ? COL.woodL : B.wall;
+      const railCol = B.key === 'lava' ? B.rock : B.key === 'ash' ? B.rock : B.key === 'frost' ? COL.white : B.key === 'fen' ? B.bushA : B.dirt;
+      for (let k = -3; k <= 3; k++) {
+        const u = k * 0.21;
+        const arch = Math.cos((u / 0.72) * (Math.PI / 2)) * 0.14;
+        const slope = -Math.sin((u / 0.72) * (Math.PI / 2)) * 0.25;
+        putDeck(bq.S, 0.76, 0.08, 0.23, u, arch - 0.02, 0, deckCol, slope);
+        if (B.key === 'lava' && Math.abs(k) <= 1) putDeck(bq.G, 0.68, 0.03, 0.21, u, arch - 0.06, 0, H(0xff5722), slope);
+        for (const s of [-1, 1]) {
+          putDeck(bq.S, 0.08, 0.18, 0.22, u, arch + 0.09, s * 0.36, railCol, slope);
+          if (B.key === 'frost' && Math.abs(k) <= 1) putDeck(bq.S, 0.04, 0.16, 0.04, u, arch - 0.1, s * 0.39, COL.frostIce);
+        }
+      }
+      for (const u of [-0.66, 0.66]) for (const s of [-1, 1]) {
+        putDeck(bq.S, 0.1, 0.3, 0.1, u, 0.12, s * 0.36, COL.woodD);
+      }
     }
 
     // ── 地圖邊緣低多邊形山巒／峭壁（依地圖種子決定，高度由外往內遞減，不遮塔位與小路） ──
@@ -478,6 +606,17 @@ export class Terrain {
 
     // 流出邊界的水道／岩漿＋側面瀑布（附掛在出口地塊上，隨碎裂與重組動畫一起動作）
     if (flowPts.length >= 2 && flowExit) {
+      if (B.key === 'lava') {
+        const sp = flowPts[0], sk = idx(sp.x, sp.z), [scx, scz] = center(sk), sh = groundH(sp.x, sp.z);
+        const cm = new THREE.Mesh(
+          (() => { const s = new Soup(); s.cyl(0.32, 0.28, 0.08, 0, 0, 0, H(0xff8a2a), { n: 8 }); return s.build(); })(),
+          new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
+        );
+        cm.position.set(sp.x - scx, sh + 1.08, sp.z - scz);
+        this.pieces[sk].mesh.add(cm);
+        this.craterPool = cm;
+        this.craterBaseY = sh + 1.08;
+      }
       const ek = idx(flowExit.x, flowExit.z);
       const [ecx, ecz] = center(ek);
       const wHalf = B.key === 'ash' ? 0.14 : B.key === 'lava' ? 0.24 : 0.18;
@@ -488,7 +627,11 @@ export class Terrain {
       const nx = dx / dl, nz = dz / dl;
       const dropX = last.x + nx * 0.08, dropZ = last.z + nz * 0.08;
       const hEdge = groundH(last.x, last.z);
-      const spine: { x: number; y: number; z: number }[] = flowPts.map(p => ({ x: p.x, y: groundH(p.x, p.z) + 0.035, z: p.z }));
+      const spine: { x: number; y: number; z: number }[] = flowPts.map((p, i) => {
+        const underBridge = bridgeInfo && Math.hypot(p.x - bridgeInfo.x, p.z - bridgeInfo.z) < 0.45 ? -0.045 : 0;
+        const craterY = B.key === 'lava' && i === 0 ? 1.02 : B.key === 'lava' && i === 1 ? 0.36 : 0;
+        return { x: p.x, y: groundH(p.x, p.z) + 0.035 + underBridge + craterY, z: p.z };
+      });
       spine.push({ x: dropX, y: hEdge + 0.01, z: dropZ });
       spine.push({ x: dropX + nx * 0.04, y: -0.45, z: dropZ + nz * 0.04 });
       spine.push({ x: dropX + nx * 0.06, y: -1.15, z: dropZ + nz * 0.06 });
@@ -558,6 +701,11 @@ export class Terrain {
   private treeHome: THREE.Vector3;
   private waterfallTip = new THREE.Vector3();
   private waterfallBiome: Biome['key'] = 'ash';
+  private sourceTip = new THREE.Vector3();
+  private sourceBiome: Biome['key'] = 'ash';
+  private craterPool: THREE.Mesh | null = null;
+  private craterBaseY = 0;
+  private bridgeData: { x: number; z: number; tx: number; tz: number; baseY: number; halfLen: number; halfW: number; rise: number } | null = null;
   private hasWaterfall = false;
   private flowActive = true;
   private static flowTexCache: THREE.CanvasTexture | null = null;
@@ -579,28 +727,59 @@ export class Terrain {
   private static glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   /** 地面高度（世界座標） */
   heightAt: (x: number, z: number) => number = () => 0;
+  /** 含橋面的行走高度（怪物與勇士走過橋時貼在橋面上） */
+  bridgeHeightAt(x: number, z: number): number {
+    const gy = this.heightAt(x, z);
+    const b = this.bridgeData;
+    if (!b) return gy;
+    const dx = x - b.x, dz = z - b.z;
+    const u = dx * b.tx + dz * b.tz;
+    const v = Math.abs(-dx * b.tz + dz * b.tx);
+    if (Math.abs(u) <= b.halfLen && v <= b.halfW) {
+      const arch = Math.cos((u / b.halfLen) * (Math.PI / 2)) * b.rise;
+      return Math.max(gy, b.baseY + arch + 0.02);
+    }
+    return gy;
+  }
   /** 每個塔位石台頂面的高度 */
   slotTop: number[] = [];
 
-  /** 剩幾顆橘子就顯示幾顆；被撞時搖晃；捲動水道紋理與瀑布粒子 */
+  /** 剩幾顆橘子就顯示幾顆；被撞時搖晃；捲動水道紋理、火山口冒泡與瀑布／火山口粒子 */
   update(oranges: number, dt: number, fx?: Fx) {
     this.oranges.forEach((m, i) => { m.visible = i < oranges; });
     this.treeShake = Math.max(0, this.treeShake - dt * 3);
     const k = this.treeShake;
     this.tree.rotation.z = Math.sin(performance.now() / 40) * 0.08 * k;
     this.tree.rotation.x = Math.cos(performance.now() / 55) * 0.05 * k;
+    if (this.craterPool) {
+      const pulse = Math.sin(performance.now() / 160);
+      this.craterPool.position.y = this.craterBaseY + pulse * 0.035;
+      this.craterPool.scale.setScalar(1 + pulse * 0.06);
+    }
     if (this.hasWaterfall && dt > 0) {
       Terrain.flowTex().offset.y -= dt * (this.waterfallBiome === 'frost' ? 0.4 : 0.95);
-      if (fx && this.flowActive && Math.random() < dt * 16) {
-        const w = this.waterfallTip;
-        const c = this.waterfallBiome === 'lava' || this.waterfallBiome === 'ash'
-          ? (Math.random() < 0.5 ? COL.magmaGlow : COL.pharaohGold)
-          : this.waterfallBiome === 'fen' ? COL.mudL : this.waterfallBiome === 'dusk' ? COL.waterW : COL.frostIce;
-        fx.spawn({
-          x: w.x + (Math.random() - 0.5) * 0.28, y: w.y + Math.random() * 0.25, z: w.z + (Math.random() - 0.5) * 0.28,
-          vx: (Math.random() - 0.5) * 0.9, vy: 0.6 + Math.random() * 1.1, vz: (Math.random() - 0.5) * 0.9,
-          c, size: 0.055, life: 0.45, g: -3.5
-        });
+      if (fx && this.flowActive) {
+        if (Math.random() < dt * 16) {
+          const w = this.waterfallTip;
+          const c = this.waterfallBiome === 'lava' || this.waterfallBiome === 'ash'
+            ? (Math.random() < 0.5 ? COL.magmaGlow : COL.pharaohGold)
+            : this.waterfallBiome === 'fen' ? COL.mudL : this.waterfallBiome === 'dusk' ? COL.waterW : COL.frostIce;
+          fx.spawn({
+            x: w.x + (Math.random() - 0.5) * 0.28, y: w.y + Math.random() * 0.25, z: w.z + (Math.random() - 0.5) * 0.28,
+            vx: (Math.random() - 0.5) * 0.9, vy: 0.6 + Math.random() * 1.1, vz: (Math.random() - 0.5) * 0.9,
+            c, size: 0.055, life: 0.45, g: -3.5
+          });
+        }
+        if ((this.sourceBiome === 'lava' || this.sourceBiome === 'ash') && Math.random() < dt * 14) {
+          const s = this.sourceTip;
+          const spark = this.sourceBiome === 'lava' && Math.random() < 0.45;
+          fx.spawn({
+            x: s.x + (Math.random() - 0.5) * 0.25, y: s.y, z: s.z + (Math.random() - 0.5) * 0.25,
+            vx: (Math.random() - 0.5) * 0.45, vy: spark ? 1.8 + Math.random() * 1.2 : 0.9 + Math.random() * 0.7, vz: (Math.random() - 0.5) * 0.45,
+            c: spark ? (Math.random() < 0.5 ? COL.magmaGlow : COL.pharaohGold) : H(0x6e6664),
+            size: spark ? 0.055 : 0.11, grow: spark ? 0 : 1.4, life: spark ? 0.65 : 0.9, g: spark ? -2.2 : 0.2
+          });
+        }
       }
     }
   }
