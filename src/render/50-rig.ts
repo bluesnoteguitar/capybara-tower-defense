@@ -77,11 +77,14 @@ export class Capy {
   hopPhase = 0;
   burrowed = false;
   frenzy = 0;
+  bossState: 'idle' | 'warn' | 'dash' | 'cast' = 'idle';
+  magmaHeat = 0;
   private bodyScale: [number, number, number] = [1, 1, 1];
   private headBaseScale = 1.12;
   private baseTint: RGB = [1, 1, 1];
   private dirtTint: RGB = [0.5, 0.42, 0.35];
   private magmaMat: THREE.MeshStandardMaterial | null = null;
+  private staffMat: THREE.MeshStandardMaterial | null = null;
   private accTorso = new THREE.Group();
   private accHead = new THREE.Group();
   private accArmL = new THREE.Group();
@@ -164,6 +167,8 @@ export class Capy {
     this.wingL = null; this.wingR = null;
     this.peekPups = []; this.claws = [];
     this.magmaMat?.dispose(); this.magmaMat = null;
+    this.staffMat?.dispose(); this.staffMat = null;
+    this.bossState = 'idle'; this.magmaHeat = 0;
     this.baseTint = [1, 1, 1];
     this.dirtTint = [0.5, 0.42, 0.35];
     this.bodyScale = [1, 1, 1];
@@ -203,17 +208,15 @@ export class Capy {
 
     if (type === 'clean') {
       this.baseTint = [1.14, 1.08, 1.0];
-      this.bodyScale = [0.85, 0.92, 0.92];
-      // 顯眼可愛立耳（剪影一眼認出乾淨小卡皮）
-      addPart(this.accHead, s => { for (const x of [-0.18, 0.18]) s.sph(1, x, 0.38, 0.04, COL.furL, { s: [0.06, 0.11, 0.04], w: 5, h: 4 }); });
+      // 最瘦長、腿最長（剪影一眼看得出高挑瘦長）
+      this.bodyScale = [0.74, 0.8, 1.16];
+      for (const l of this.legs) { l.scale.set(0.85, 1.48, 0.85); l.position.y = 0.42; }
     } else if (type === 'half') {
       this.bodyScale = [0.95, 0.96, 1.02];
-      // 腿上大量泥點＋背上泥塊
-      addPart(this.accTorso, s => {
-        for (const [x, y, z] of [[-0.25, 0.25, 0.32], [0.25, 0.25, 0.32], [-0.25, 0.25, -0.34], [0.25, 0.25, -0.34]]) {
-          s.sph(0.11, x, y, z, COL.mudD, { w: 6, h: 4 });
-        }
-        s.sph(1, 0, 0.88, -0.1, COL.mud, { s: [0.3, 0.12, 0.34], w: 6, h: 4 });
+      // 頭頂一撮翹起的泥毛（剪影明顯）
+      addPart(this.accHead, s => {
+        s.cone(0.11, 0.3, -0.04, 0.42, 0.16, COL.mudD, { n: 5, r: [-0.25, 0, 0.2] });
+        s.cone(0.08, 0.24, 0.08, 0.39, 0.12, COL.mud, { n: 5, r: [-0.15, 0, -0.28] });
       });
     } else if (type === 'full') {
       this.bodyScale = [1.12, 0.9, 1.05];
@@ -225,26 +228,28 @@ export class Capy {
         }
       });
     } else if (type === 'pup') {
-      this.headBaseScale = 1.52;
-      this.head.scale.setScalar(1.52);
-      this.bodyScale = [0.85, 0.85, 0.78];
-      for (const l of this.legs) l.scale.set(0.9, 0.65, 0.9);
+      // 更誇張的大頭短腿比例
+      this.headBaseScale = 1.85;
+      this.head.scale.setScalar(1.85);
+      this.bodyScale = [0.72, 0.72, 0.65];
+      for (const l of this.legs) l.scale.set(0.85, 0.55, 0.85);
     } else if (type === 'bird') {
       this.bodyPlan = 'flyer';
       this.baseTint = [0.7, 0.6, 0.5];
       for (const l of this.legs) l.visible = false;
       this.shadow.visible = true;
-      this.bodyScale = [0.78, 0.78, 0.96];
-      addPart(this.accHead, s => s.cone(0.09, 0.26, 0, 0.04, 0.65, COL.orange, { n: 5, r: [Math.PI / 2, 0, 0] }));
+      this.bodyScale = [0.74, 0.74, 0.95];
+      addPart(this.accHead, s => s.cone(0.1, 0.3, 0, 0.04, 0.66, COL.orange, { n: 5, r: [Math.PI / 2, 0, 0] }));
+      // 展開寬度約身長 2 倍的泥巴大翅膀
       this.wingL = addPart(this.accTorso, s => {
-        s.box(0.75, 0.06, 0.38, -0.48, 0.64, 0.04, COL.furD, { r: [0, 0, 0.18] });
-        s.box(0.28, 0.05, 0.28, -0.88, 0.72, 0.0, COL.mudD, { r: [0, 0, 0.26] });
+        s.box(1.05, 0.07, 0.42, -0.68, 0.64, 0.02, COL.furD, { r: [0, 0, 0.14] });
+        s.box(0.45, 0.05, 0.3, -1.26, 0.74, -0.04, COL.mudD, { r: [0, 0, 0.26] });
       });
       this.wingR = addPart(this.accTorso, s => {
-        s.box(0.75, 0.06, 0.38, 0.48, 0.64, 0.04, COL.furD, { r: [0, 0, -0.18] });
-        s.box(0.28, 0.05, 0.28, 0.88, 0.72, 0.0, COL.mudD, { r: [0, 0, -0.26] });
+        s.box(1.05, 0.07, 0.42, 0.68, 0.64, 0.02, COL.furD, { r: [0, 0, -0.14] });
+        s.box(0.45, 0.05, 0.3, 1.26, 0.74, -0.04, COL.mudD, { r: [0, 0, -0.26] });
       });
-      addPart(this.accTorso, s => s.box(0.32, 0.05, 0.32, 0, 0.62, -0.68, COL.mudD, { r: [-0.25, 0, 0] }));
+      addPart(this.accTorso, s => s.box(0.36, 0.05, 0.36, 0, 0.62, -0.7, COL.mudD, { r: [-0.25, 0, 0] }));
     } else if (type === 'otter') {
       this.bodyPlan = 'slider';
       this.baseTint = mixC([1, 1, 1], COL.otter, 0.75);
@@ -296,12 +301,13 @@ export class Capy {
         this.claws.push(claw);
       }
     } else if (type === 'mother') {
-      this.bodyScale = [1.1, 1.05, 1.08];
-      for (const [px, py, pz] of [[-0.18, 0.94, -0.2], [0.18, 0.94, -0.16], [0, 0.98, 0.14]]) {
+      // 寬胖、背上 3 隻小卡皮明顯高出背線（剪影看得到 3 個小頭）
+      this.bodyScale = [1.28, 1.06, 1.15];
+      for (const [px, py, pz] of [[-0.22, 1.04, -0.24], [0.22, 1.04, -0.16], [0, 1.1, 0.16]]) {
         const pup = addPart(this.accTorso, s => {
-          s.sph(0.17, px, py, pz, COL.furL, { w: 6, h: 4 });
-          s.box(0.15, 0.13, 0.15, px, py + 0.14, pz + 0.1, COL.fur, { jit: 0.02 });
-          for (const ex of [-0.045, 0.045]) s.sph(0.022, px + ex, py + 0.16, pz + 0.17, COL.eye, { w: 4, h: 3 });
+          s.sph(0.19, px, py, pz, COL.furL, { w: 6, h: 4 });
+          s.box(0.18, 0.17, 0.18, px, py + 0.18, pz + 0.08, COL.fur, { jit: 0.02 });
+          for (const ex of [-0.05, 0.05]) s.sph(0.024, px + ex, py + 0.21, pz + 0.17, COL.eye, { w: 4, h: 3 });
         });
         this.peekPups.push(pup);
       }
@@ -315,46 +321,54 @@ export class Capy {
       addPart(this.accArmL, s => { s.cyl(0.025, 0.025, 0.36, 0, -0.36, 0.12, COL.woodL, { n: 5, r: [0.8, 0, 0] }); s.sph(0.06, 0, -0.5, 0.26, COL.white, { w: 5, h: 4 }); });
       addPart(this.accArmR, s => { s.cyl(0.025, 0.025, 0.36, 0, -0.36, 0.12, COL.woodL, { n: 5, r: [0.8, 0, 0] }); s.sph(0.06, 0, -0.5, 0.26, COL.white, { w: 5, h: 4 }); });
     } else if (type === 'onsen') {
-      this.headBaseScale = 1.02;
-      this.head.scale.setScalar(1.02);
-      this.bodyScale = [1.18, 1.05, 1.12];
+      // 最圓最大＋頭頂摺成高高的一坨毛巾
+      this.headBaseScale = 1.05;
+      this.head.scale.setScalar(1.05);
+      this.bodyScale = [1.38, 1.22, 1.22];
       addPart(this.accHead, s => {
-        // 頭頂摺好的溫泉毛巾＋木桶緣
-        s.box(0.42, 0.11, 0.34, 0, 0.33, 0.14, COL.white, { jit: 0.03 });
-        s.box(0.34, 0.07, 0.24, 0, 0.41, 0.14, COL.waterL, { jit: 0.02 });
+        s.box(0.42, 0.14, 0.34, 0, 0.35, 0.14, COL.white, { jit: 0.03 });
+        s.cyl(0.16, 0.18, 0.16, 0, 0.48, 0.14, COL.waterL, { n: 8 });
       });
       addPart(this.accTorso, s => {
-        s.cyl(0.56, 0.52, 0.22, 0, 0.5, -0.04, COL.woodL, { n: 12 });
+        s.cyl(0.64, 0.58, 0.24, 0, 0.52, -0.04, COL.woodL, { n: 12 });
+      });
+    } else if (type === 'okapika') {
+      // 歐卡皮卡 quad：背上顯眼石刺
+      this.bodyScale = [1.14, 1.08, 1.12];
+      addPart(this.accTorso, s => {
+        for (const [px, py, pz, h] of [[0, 1.02, 0.18, 0.4], [-0.14, 1.0, -0.08, 0.46], [0.14, 1.0, -0.14, 0.42], [0, 0.96, -0.38, 0.36]]) {
+          s.cone(0.13, h, px, py, pz, COL.stoneD, { n: 5, r: [-0.2, 0, 0] });
+        }
       });
     } else if (type === 'frostking') {
+      // 雪原巨卡皮 biped：全身雪毛＋冰霜王冠
+      setBiped();
       this.baseTint = mixC([1, 1, 1], COL.frostFur, 0.9);
       this.dirtTint = [0.52, 0.72, 0.9];
       addPart(this.accTorso, s => {
         s.sph(1, 0, 0.82, -0.04, COL.white, { s: [0.42, 0.16, 0.48], w: 8, h: 5 });
-        s.sph(1, 0, 0.88, -0.18, COL.frostIce, { s: [0.28, 0.12, 0.28], w: 7, h: 4 });
-        for (const x of [-0.36, 0.36]) s.cone(0.08, 0.28, x, 0.86, 0.08, COL.frostIce, { n: 5, r: [0.1, 0, x < 0 ? 0.35 : -0.35] });
+        for (const x of [-0.38, 0.38]) s.cone(0.09, 0.3, x, 0.78, 0.12, COL.frostIce, { n: 5, r: [0.1, 0, x < 0 ? 0.4 : -0.4] });
       });
       addPart(this.accHead, s => {
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * TAU;
-          s.cone(0.055, i % 2 ? 0.28 : 0.2, Math.cos(a) * 0.2, 0.42, 0.14 + Math.sin(a) * 0.2, i % 2 ? COL.frostIce : COL.white, { n: 5 });
+          s.cone(0.055, i % 2 ? 0.32 : 0.22, Math.cos(a) * 0.2, 0.42, 0.14 + Math.sin(a) * 0.2, i % 2 ? COL.frostIce : COL.white, { n: 5 });
         }
       });
     } else if (type === 'queen') {
+      // 卡皮女王 biped：垂墜粉紅披風＋右手權杖
+      setBiped();
       this.baseTint = [1.05, 0.94, 0.96];
       this.dirtTint = [0.65, 0.48, 0.52];
       addPart(this.accTorso, s => {
-        s.box(0.28, 0.07, 0.56, 0, 0.98, -0.16, COL.queenPink, { r: [-0.22, 0, 0], jit: 0.03 });
-        for (const x of [-1, 1]) s.box(0.22, 0.06, 0.52, x * 0.26, 0.9, -0.16, COL.queenPink, { r: [-0.2, 0, x * -0.46], jit: 0.03 });
-        for (const [tx, ty, rz] of [[-0.2, 0.8, 0.25], [0, 0.84, 0], [0.2, 0.8, -0.25]]) {
-          s.box(0.14, 0.05, 0.16, tx, ty, -0.44, COL.queenPink, { r: [-0.4, 0, rz], jit: 0.02 });
-          s.box(0.13, 0.04, 0.08, tx, ty - 0.04, -0.52, COL.queenSilk, { r: [-0.45, 0, rz], jit: 0.02 });
+        s.box(0.46, 0.08, 0.85, 0, 0.85, -0.26, COL.queenPink, { r: [-0.25, 0, 0], jit: 0.03 });
+        for (const [tx, ty, rz] of [[-0.22, 0.72, 0.22], [0, 0.76, 0], [0.22, 0.72, -0.22]]) {
+          s.box(0.14, 0.05, 0.22, tx, ty, -0.68, COL.queenSilk, { r: [-0.4, 0, rz], jit: 0.02 });
         }
-        for (const [px, py, pz] of [[-0.17, 1.04, -0.2], [0.17, 1.04, -0.16], [0, 1.06, 0.1]]) {
-          s.sph(0.135, px, py, pz, COL.furL, { w: 6, h: 4 });
-          s.box(0.125, 0.1, 0.125, px, py + 0.11, pz + 0.08, COL.fur, { jit: 0.02 });
-          for (const ex of [-0.04, 0.04]) s.sph(0.02, px + ex, py + 0.13, pz + 0.14, COL.eye, { w: 4, h: 3 });
-        }
+      });
+      addPart(this.accArmR, s => {
+        s.cyl(0.03, 0.03, 0.95, 0, -0.2, 0.32, COL.pharaohGold, { n: 7, r: [1.3, 0, 0] });
+        s.sph(0.11, 0, -0.1, 0.8, COL.queenPink, { w: 6, h: 5 });
       });
     } else if (type === 'magma') {
       this.baseTint = [0.34, 0.26, 0.26];
@@ -373,6 +387,8 @@ export class Capy {
       this.magmaMat = new THREE.MeshStandardMaterial({ color: 0xff6d00, emissive: new THREE.Color(0xff4500), emissiveIntensity: 0.9, roughness: 0.35 });
       this.accTorso.add(new THREE.Mesh(gs.build(), this.magmaMat));
     } else if (type === 'pharaoh') {
+      // 沙丘法老 biped：頭巾＋發光法杖
+      setBiped();
       this.baseTint = [1.05, 0.96, 0.82];
       this.dirtTint = [0.62, 0.5, 0.32];
       addPart(this.accHead, s => {
@@ -382,19 +398,20 @@ export class Capy {
           s.box(0.12, 0.08, 0.27, x * 1.04, 0.02, 0.12, COL.pharaohGold);
         }
       });
-      addPart(this.accTorso, s => {
-        s.cyl(0.035, 0.035, 1.15, 0.56, 0.72, 0.24, COL.pharaohGold, { n: 7 });
-        s.box(0.18, 0.07, 0.07, 0.56, 1.32, 0.28, COL.pharaohGold);
-        s.box(0.07, 0.16, 0.07, 0.56, 1.24, 0.36, COL.pharaohGold);
-        s.sph(0.07, 0.56, 1.32, 0.24, COL.goggle, { w: 6, h: 5 });
+      addPart(this.accArmR, s => {
+        s.cyl(0.035, 0.035, 1.0, 0, -0.2, 0.34, COL.pharaohGold, { n: 7, r: [1.3, 0, 0] });
+        s.box(0.18, 0.07, 0.07, 0, -0.08, 0.84, COL.pharaohGold);
       });
+      const orb = new Soup(); orb.sph(0.1, 0, -0.06, 0.86, COL.goggle, { w: 6, h: 5 });
+      this.staffMat = new THREE.MeshStandardMaterial({ color: 0x4cc9f0, emissive: new THREE.Color(0x38bdf8), emissiveIntensity: 0.7, roughness: 0.25 });
+      this.accArmR.add(new THREE.Mesh(orb.build(), this.staffMat));
     }
     this.setDirt(this.dirt);
   }
 
   setMagmaHeat(heat: number) {
-    if (!this.magmaMat) return;
-    this.magmaMat.emissiveIntensity = 0.7 + Math.max(0, Math.min(1, heat)) * 2.4;
+    this.magmaHeat = Math.max(0, Math.min(1, heat));
+    if (this.magmaMat) this.magmaMat.emissiveIntensity = 0.7 + this.magmaHeat * 2.4;
   }
 
   setDirt(d: number) {
@@ -411,7 +428,8 @@ export class Capy {
 
   update(dt: number) {
     const tNow = performance.now() / 1000 + this.phaseSeed;
-    this.walk += dt * (4 + this.speed * 9);
+    const rateMul = this.variant === 'magma' ? 1 + this.magmaHeat * 1.35 : 1;
+    this.walk += dt * (4 + this.speed * 9) * rateMul;
     const amp = Math.min(1, this.speed / 0.6);
     const sw = Math.sin(this.walk);
 
@@ -423,7 +441,7 @@ export class Capy {
 
     let bob = 0;
     let lookY = 0, nodX = Math.sin(this.walk * 2) * 0.05 * amp, tiltZ = Math.sin(this.walk) * 0.04 * amp;
-    this.torso.rotation.y = 0; this.torso.rotation.z = 0; this.torso.position.x = 0;
+    this.torso.rotation.x = 0; this.torso.rotation.y = 0; this.torso.rotation.z = 0; this.torso.position.x = 0;
 
     if (this.bodyPlan === 'biped') {
       const k = this.engaged ? 0.25 : amp;
@@ -439,14 +457,23 @@ export class Capy {
       } else if (this.variant === 'bomber') {
         this.armL.rotation.set(-2.3 + sw * 0.08, 0, -0.2);
         this.armR.rotation.set(-2.3 - sw * 0.08, 0, 0.2);
+      } else if (this.variant === 'frostking' && this.bossState === 'cast') {
+        // 跺地前高舉雙手
+        this.armL.rotation.set(-2.8, 0, -0.2);
+        this.armR.rotation.set(-2.8, 0, 0.2);
+      } else if ((this.variant === 'queen' || this.variant === 'pharaoh') && this.bossState === 'cast') {
+        // 召喚時高舉權杖／法杖
+        this.armL.rotation.set(-0.5 - sw * 0.4 * k, 0, 0);
+        this.armR.rotation.set(-2.45, 0, 0.15);
       } else {
         this.armL.rotation.set(-0.5 - sw * 0.75 * k, 0, 0);
         this.armR.rotation.set(-0.5 + sw * 0.75 * k, 0, 0);
       }
+      if (this.staffMat) this.staffMat.emissiveIntensity = this.bossState === 'cast' ? 2.6 : 0.7;
       nodX += 1.12;
     } else if (this.bodyPlan === 'flyer') {
-      const glide = Math.sin(tNow * 1.4) > 0.65;
-      const flap = glide ? 0.22 : Math.sin(tNow * 16) * 0.65;
+      const glide = Math.sin(tNow * 1.4) > 0.68;
+      const flap = glide ? 0.24 : Math.sin(tNow * 16) * 0.92;
       if (this.wingL && this.wingR) { this.wingL.rotation.z = flap; this.wingR.rotation.z = -flap; }
       bob = 0.12 + Math.sin(tNow * 6) * 0.04;
     } else if (this.bodyPlan === 'slider') {
@@ -459,7 +486,7 @@ export class Capy {
       const crouch = h > 0 && h <= 0.22, air = h > 0.22 && h < 0.62;
       if (crouch) { sq -= 0.22; bob = -0.1; this.legs[2].rotation.x = -0.6; this.legs[3].rotation.x = -0.6; }
       else if (air) { sq += 0.14; bob = 0.06; this.torso.rotation.x = -0.32; this.legs[2].rotation.x = 0.9; this.legs[3].rotation.x = 0.9; }
-      else { this.torso.rotation.x = 0; this.legs[0].rotation.x = sw * 0.4 * amp; this.legs[1].rotation.x = -sw * 0.4 * amp; this.legs[2].rotation.x = -sw * 0.5 * amp; this.legs[3].rotation.x = sw * 0.5 * amp; }
+      else { this.legs[0].rotation.x = sw * 0.4 * amp; this.legs[1].rotation.x = -sw * 0.4 * amp; this.legs[2].rotation.x = -sw * 0.5 * amp; this.legs[3].rotation.x = sw * 0.5 * amp; }
     } else if (this.bodyPlan === 'burrower') {
       for (let i = 0; i < 4; i++) this.legs[i].visible = !this.burrowed;
       if (!this.burrowed) {
@@ -472,11 +499,20 @@ export class Capy {
         this.claws[1].rotation.x = -Math.sin(this.walk * 1.4) * 0.45 * amp;
       }
     } else {
-      this.legs[0].rotation.x = sw * 0.7 * amp; this.legs[3].rotation.x = sw * 0.7 * amp;
-      this.legs[1].rotation.x = -sw * 0.7 * amp; this.legs[2].rotation.x = -sw * 0.7 * amp;
+      if (this.variant === 'okapika' && this.bossState === 'warn') {
+        // 歐卡皮卡衝刺蓄力刨地
+        this.legs[0].rotation.x = Math.sin(tNow * 22) * 0.9;
+        this.legs[1].rotation.x = -0.3;
+        this.legs[2].rotation.x = -0.2; this.legs[3].rotation.x = -0.2;
+        this.torso.rotation.x = 0.22;
+      } else {
+        this.legs[0].rotation.x = sw * 0.7 * amp; this.legs[3].rotation.x = sw * 0.7 * amp;
+        this.legs[1].rotation.x = -sw * 0.7 * amp; this.legs[2].rotation.x = -sw * 0.7 * amp;
+        if (this.variant === 'okapika' && this.bossState === 'dash') { this.torso.rotation.x = 0.34; nodX -= 0.22; }
+      }
       bob = this.variant === 'pup' ? Math.abs(Math.sin(this.walk * 1.4)) * 0.12 * amp : Math.abs(sw) * 0.05 * amp;
+      if (this.variant === 'clean') { bob += 0.12; lookY = Math.sin(tNow * 2.4) * 0.28 * amp; }
       if (this.variant === 'full') bob -= 0.07;
-      if (this.variant === 'clean') lookY = Math.sin(tNow * 2.4) * 0.28 * amp;
       if (this.variant === 'half' && (tNow % 3.2) < 0.35) tiltZ += Math.sin(tNow * 32) * 0.22;
       if (this.variant === 'mother' && this.peekPups.length) {
         this.peekPups.forEach((p, i) => { p.position.y = Math.max(0, Math.sin(tNow * 2.5 + i * 2.1)) * 0.06; });

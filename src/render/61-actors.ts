@@ -15,7 +15,7 @@ const LOOK: Record<string, { dirt: number; scale: number }> = {
   // 地區專屬 Boss（造型細修交 A10）
   frostking: { dirt: 0.3, scale: 1.75 }, queen: { dirt: 0, scale: 1.8 }, magma: { dirt: 1, scale: 1.8 }, pharaoh: { dirt: 0.28, scale: 1.75 }, // 髒度低一點，Boss 的服飾顏色才看得出來
   // 新怪物暫用卡皮外型區分大小，造型由 A6 細修
-  pup: { dirt: 0.4, scale: 0.5 }, bird: { dirt: 0.5, scale: 0.42 }, otter: { dirt: 0.5, scale: 0.6 }, frog: { dirt: 0.6, scale: 0.75 },
+  pup: { dirt: 0.4, scale: 0.34 }, bird: { dirt: 0.5, scale: 0.42 }, otter: { dirt: 0.5, scale: 0.6 }, frog: { dirt: 0.6, scale: 0.75 },
   angry: { dirt: 0.7, scale: 0.8 }, bomber: { dirt: 0.8, scale: 0.82 }, digger: { dirt: 0.9, scale: 0.8 }, mother: { dirt: 0.9, scale: 1.15 },
   drummer: { dirt: 0.7, scale: 0.88 }, onsen: { dirt: 1, scale: 1.25 },
 };
@@ -190,13 +190,32 @@ export class Actors {
       if (e.haste > 1 && e.type !== 'drummer' && this.rng() < dt * 2.5) {
         this.fx.spawn({ x: p.x + this.rng.range(-0.18, 0.18), y: y + 0.8, z: p.z + this.rng.range(-0.18, 0.18), vy: 0.5, c: COL.drumY, size: 0.045, life: 0.5, g: 0 });
       }
-      if (e.type === 'onsen' && sim.time - e.lastHit > 1.5 && e.hp < e.maxHp && this.rng() < dt * 8) {
-        this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: y + 1.15, z: p.z + this.rng.range(-0.2, 0.2), vy: 0.6, c: COL.waterW, size: 0.08, life: 0.9, g: 0 });
+      if (e.type === 'onsen') {
+        if (this.rng() < dt * 7) this.fx.spawn({ x: p.x + this.rng.range(-0.28, 0.28), y: y + 1.45, z: p.z + this.rng.range(-0.28, 0.28), vy: 1.1, c: COL.waterW, size: 0.09, life: 1.0, g: 0 });
+        if (sim.time - e.lastHit > 1.5 && e.hp < e.maxHp && this.rng() < dt * 8) {
+          this.fx.spawn({ x: p.x + this.rng.range(-0.2, 0.2), y: y + 1.15, z: p.z + this.rng.range(-0.2, 0.2), vy: 0.6, c: COL.waterL, size: 0.08, life: 0.9, g: 0 });
+        }
       }
       if (e.boss) {
         this.bossRing.visible = e.dashState === 'warn';
         this.bossRing.position.set(p.x, 0.03, p.z);
         (this.bossRing.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(performance.now() / 50) * 0.3;
+        if (e.type === 'okapika') {
+          c.bossState = e.dashState === 'warn' ? 'warn' : e.dashState === 'dash' ? 'dash' : 'idle';
+          if (e.dashState === 'warn' && this.rng() < dt * 16) {
+            this.fx.spawn({ x: p.x + this.rng.range(-0.35, 0.35), y: groundY + 0.15, z: p.z + this.rng.range(-0.35, 0.35), vy: 1.2, c: COL.mud, size: 0.07, life: 0.5, bounce: true });
+          }
+        } else if (e.type === 'frostking') {
+          c.bossState = (e.skillT <= 1.1 || e.skillT > 9.3) ? 'cast' : 'idle';
+        } else if (e.type === 'queen') {
+          c.bossState = (e.skillT <= 0.9 || e.skillT > 7.4) ? 'cast' : 'idle';
+        } else if (e.type === 'pharaoh') {
+          c.bossState = (e.skillT <= 0.9 || e.skillT > 8.4) ? 'cast' : 'idle';
+          if (c.bossState === 'cast' && this.rng() < dt * 20) {
+            const a = this.rng() * TAU;
+            this.fx.spawn({ x: p.x + Math.cos(a) * 0.9, y: groundY + 0.08, z: p.z + Math.sin(a) * 0.9, vy: 0.6, c: COL.pharaohGold, size: 0.07, life: 0.6, g: 0 });
+          }
+        }
         if (e.dashState === 'dash') {
           if (!this.dashing.has(e.id)) { this.dashing.add(e.id); audio.play('rush', clamp(p.x / 6, -0.8, 0.8), 0.95); }
         } else this.dashing.delete(e.id);
