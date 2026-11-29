@@ -298,7 +298,7 @@ export class Actors {
       if (c.burrowed && !e.eth) c.squashV += 9;
       c.burrowed = e.eth;
       c.frenzy = e.type === 'angry' ? 1 - clamp(e.hp / e.maxHp, 0, 1) : 0;
-      const groundY = this.terrain.heightAt(p.x, p.z);
+      const groundY = this.terrain.bridgeHeightAt(p.x, p.z);
       let y = groundY + (e.dashState === 'dash' ? Math.abs(Math.sin(performance.now() / 60)) * 0.08 : 0);
       if (e.fly) { y += 1.5 + Math.sin(sim.time * 5 + e.id) * 0.12; c.shadow.position.y = (groundY + 0.03 - y) / c.root.scale.y; } // 飛在空中、地面留影
       else if (e.eth) y -= 0.46;                                            // 鑽進泥裡只露背脊
@@ -492,7 +492,7 @@ export class Actors {
       const parent = sim.towers.find(t => t.id === m.towerId);
       const sc = parent && parent.type === 'bath' && parent.level === 2 && parent.branch === 1 ? 0.64 : 0.5;
       v.root.scale.setScalar(sc);
-      r.position.set(p.x, this.terrain.heightAt(p.x, p.z), p.z);
+      r.position.set(p.x, this.terrain.bridgeHeightAt(p.x, p.z), p.z);
       v.setHp(m.hp / m.maxHp);
       v.speed = clamp(sp / 1.2, 0, 1.2);
       v.update(dt);

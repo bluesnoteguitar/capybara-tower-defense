@@ -261,11 +261,16 @@
 - 新增 MIT `LICENSE`、補齊 `THIRD_PARTY_NOTICES.md`（Cinderwatch + three.js）、更新 `package.json` 與 `index.html` `<head>`（viewport-fit、SVG favicon、OG/Twitter 預覽）、`90-main.ts` 加入 `navigator.wakeLock`。
 - 產生 `media/` 宣傳圖（`screenshot.jpg`、`biomes.jpg`、`bosses.jpg`、`bestiary.jpg`、`branches.jpg`，各 ≤ 400 KB）與 `gameplay-20s.mp4`（≤ 6 MB），並重寫完整 `README.md`。
 
-### A22 邊緣山巒＋流出水道＋水滴飛行＋圖鑑更新提示　分支 `antigravity/edge-scenery-coinfly-dexnotice`
+### A22 邊緣山巒＋流出水道＋水滴飛行＋圖鑑更新提示　分支 `antigravity/edge-scenery-coinfly-dexnotice`　✅ 已合併（PR #71）
 **白名單：** `src/render/30-terrain.ts`、`src/render/40-fx.ts`、`src/render/41-weather.ts`、`src/render/00-util.ts`、`src/render/61-actors.ts`、`src/render/72-ui.ts`、`src/render/73-loadout.ts`、`src/render/74-portrait.ts`、`src/render/90-main.ts`、`index.html`、`docs/M2-plan.md`
 - 5 張地圖外圍低多邊形山巒／峭壁（依地圖種子、不遮塔位與小路）與流出邊界的水道／岩漿瀑布（UV 捲動＋下落粒子，隨碎裂／重組一起動作）。
 - `clean`／`callEarly`／`waveEnd`／`income` 水滴飛到右上角水滴數（上限 40 顆、暫停同停、`prefers-reduced-motion` 直加、到達放大 1.15 倍回彈）。
 - 首次洗淨怪物跳出附 `74-portrait` 小頭像的「圖鑑更新」toast（Boss 特寫期間排隊），並以 `localStorage` `capy-dex-new` 顯示圖鑑分頁橘色小點與卡片 `NEW` 標記。
+
+### A22b 五圖源頭（小火山口）＋橫越河道橋樑　分支 `antigravity/crater-bridge`
+**白名單：** `src/render/30-terrain.ts`、`src/render/40-fx.ts`、`src/render/61-actors.ts`、`src/render/00-util.ts`、`docs/M2-plan.md`
+- 5 張地圖專屬源頭取代起點池：熔岩傷痕小火山口（發光冒泡＋煙霧火星＋缺口流下）、灰燼山道冒煙裂口、霜落雪原冰洞融雪泉、沼澤苔蘚泉眼、烈日沙漠綠洲泉池＋棕櫚樹。
+- 河道橫越小路一次並於交會處建專屬橋樑（玄武岩／焦黑木／結霜木／藤蔓木板／土磚拱橋），`bridgeHeightAt` 讓怪物與勇士貼齊橋面行走，並隨地形一起碎裂與重組。
 
 **驗收：** 各張卡須通過 `npm test`、`npm run balance:quick`、`npm run build`、照 `UI-style.md` §6 自我檢查並附夜晚／白天截圖，待 `gh pr checks --watch` 綠燈後附「給 PM」回報。
 
