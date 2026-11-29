@@ -307,7 +307,7 @@ function tryRoad(rng: RngHelper): CwRoad | null {
     if (s > 7 && x < -12.2) return null;
     if (s < L - 5.5 && Math.abs(x - kx) < 5.6 && z < -8.6) return null;
     if (s > 7 && s < L - 6 && z < -9.2) return null;
-    if (i >= 4 && i < n - 4) {
+    if ((i & 1) === 0 && i >= 4 && i < n - 4) {
       const a = Math.atan2(poly[i][1] - poly[i - 4][1], poly[i][0] - poly[i - 4][0]);
       const b = Math.atan2(poly[i + 4][1] - poly[i][1], poly[i + 4][0] - poly[i][0]);
       if (Math.abs(angDiff(a, b)) > ROAD_MAX_TURN_RAD) return null;
@@ -509,12 +509,12 @@ export function generateLayout(
   let firstOkAttempt = -1;
   for (let attempt = 0; attempt < 2500; attempt++) {
     const road = tryRoad(rng);
-    if (!road) { if (best && attempt - firstOkAttempt > 4) break; continue; }
+    if (!road) { if (best && attempt - firstOkAttempt > 1) break; continue; }
     const blocks = buildBlocks(road.poly, 16);
     const stream = tryStream(rng, road, blocks);
-    if (!stream) { if (best && attempt - firstOkAttempt > 4) break; continue; }
+    if (!stream) { if (best && attempt - firstOkAttempt > 1) break; continue; }
     const pads = choosePads(road, stream, p.slotCount, blocks);
-    if (!pads) { if (best && attempt - firstOkAttempt > 4) break; continue; }
+    if (!pads) { if (best && attempt - firstOkAttempt > 1) break; continue; }
     if (firstOkAttempt < 0) firstOkAttempt = attempt;
     validCount++;
     let minx = 99, maxx = -99, minz = 99, maxz = -99;
