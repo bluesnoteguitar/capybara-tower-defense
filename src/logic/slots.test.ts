@@ -97,20 +97,57 @@ describe('惡搞拉霸機', () => {
     expect([0, 1]).toContain(t.branch);
   });
 
-  it('強化怪物獎：下一波隨機一隻非 Boss 怪血量變 2.5 倍', () => {
-    const s = new Sim(3, only('buff'));
+  /** 只抽某一種強化 */
+  const curse = (kind: 'hp' | 'count' | 'speed') => {
+    const d = only('buff');
+    for (const k of Object.keys(d.slots.prizes.buff.kinds)) d.slots.prizes.buff.kinds[k].weight = k === kind ? 1 : 0;
+    return d;
+  };
+
+  it('強化血量：下一波隨機兩隻非 Boss 怪血量 ×2.5', () => {
+    const s = new Sim(3, curse('hp'));
     endWave(s);
-    s.spin(); s.spin();
-    expect(s.slotCurse).toBe(2);
+    expect(s.spin()?.curse).toBe('hp'); s.spin();
+    expect(s.slotCurse.hp).toBe(2);
     s.startWave();
-    expect(s.slotCurse).toBe(0);
+    expect(s.slotCurse.hp).toBe(0);
     const q = (s as any).spawnQueue as { buff?: boolean; type: string }[];
     expect(q.filter(x => x.buff).length).toBe(2);
     expect(q.filter(x => x.buff).every(x => !s.d.enemies[x.type].boss)).toBe(true);
     for (let i = 0; i < 60 * 30 && !s.enemies.some(e => e.buff); i++) s.step(1 / 60);
-    const b = s.enemies.find(e => e.buff)!;
-    expect(b).toBeTruthy();
-    expect(s.drainEvents().some(e => e.t === 'buffSpawn')).toBe(true);
+    expect(s.enemies.find(e => e.buff)).toBeTruthy();
+    expect(s.drainEvents().some(e => e.t === 'buffSpawn' && e.kind === 'hp')).toBe(true);
+  });
+
+  it('強化數量：下一波多出 3 隻怪，而且照時間排好', () => {
+    const plain = new Sim(3, curse('count'));
+    endWave(plain); plain.startWave();
+    const n0 = (plain as any).spawnQueue.length;
+    const s = new Sim(3, curse('count'));
+    endWave(s);
+    expect(s.spin()?.curse).toBe('count');
+    s.startWave();
+    const q = (s as any).spawnQueue as { at: number }[];
+    expect(q.length).toBe(n0 + 3);
+    for (let i = 1; i < q.length; i++) expect(q[i].at).toBeGreaterThanOrEqual(q[i - 1].at);
+  });
+
+  it('強化速度：下一波隨機一隻怪跑 1.5 倍快', () => {
+    const s = new Sim(3, curse('speed'));
+    endWave(s);
+    expect(s.spin()?.curse).toBe('speed');
+    s.startWave();
+    const q = (s as any).spawnQueue as { spd?: number }[];
+    expect(q.filter(x => x.spd === 1.5).length).toBe(1);
+    for (let i = 0; i < 60 * 30 && !s.enemies.some(e => e.spd > 1); i++) s.step(1 / 60);
+    const f = s.enemies.find(e => e.spd > 1)!;
+    expect(f).toBeTruthy();
+    // 跑得比同種的普通怪快
+    const d0 = f.dist; s.step(1 / 60);
+    const def = s.d.enemies[f.type];
+    if (f.foe == null && f.slow === 0 && f.haste === 0 && !def.dash && !def.hop) {
+      expect(f.dist - d0).toBeCloseTo(def.speed * s.speedMul * 1.5 / 60, 5);
+    }
   });
 
   it('拉霸機用獨立亂數：拉不拉都不改變下一波出怪', () => {

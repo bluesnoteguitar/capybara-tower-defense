@@ -45,7 +45,7 @@ export const COL = {
   queenPink: hex(0xf472b6), queenSilk: hex(0xfbcfe8),
   magmaRock: hex(0x2d2424), magmaGlow: hex(0xff5722),
   pharaohGold: hex(0xfbbf24), pharaohBlue: hex(0x1d4ed8),
-  hydrantRed: hex(0xd63638), copper: hex(0xb87333), saunaWarm: hex(0xff6b4a),
+  hydrantRed: hex(0xd63638), slotRed: hex(0x8a0c16), slotRedD: hex(0x52060c), copper: hex(0xb87333), saunaWarm: hex(0xff6b4a),
 };
 
 /** 世界座標的平滑值雜訊（0–1）：相鄰地塊取同一個位置會得到同一個值，所以接縫看不出來 */
