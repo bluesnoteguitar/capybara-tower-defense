@@ -1,0 +1,34 @@
+name: 玩家意見
+description: 給「卡皮巴拉守橘塔防」作者的建議、問題回報或心得
+title: "[意見] "
+labels: ["玩家意見"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        謝謝你玩卡皮巴拉守橘塔防！任何想法都歡迎，簡短幾句也很好。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 意見類型
+      options:
+        - 好玩的地方
+        - 覺得太難／太簡單
+        - 畫面或操作不順
+        - 遇到錯誤（bug）
+        - 想要的新功能
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: 想說的話
+      description: 發生了什麼、在哪張地圖第幾波、你希望怎麼改
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 使用的裝置（選填）
+      placeholder: 例如 iPhone 15／Android 手機／電腦 Chrome
