@@ -500,7 +500,7 @@ export function startGame() {
         }
       }
       for (const t of newlyUnlocked(meta, sim.d)) {
-        ui.toast(`🔓 新塔解鎖：${sim.d.towers[t].name}！下一局開局時可以選`, 4200);
+        ui.toast(`新塔解鎖：${sim.d.towers[t].name}！下一局開局時可以選`, 4200);
         meta = { ...meta, announced: [...meta.announced, t] };
       }
     }
