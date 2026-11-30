@@ -4,15 +4,15 @@
 > 角色：**製作人 JobSu** 決定方向與審核美術／耐玩度；**PM（Claude）** 負責規格、架構、整合與合併；**其他 AI（如 Antigravity）** 依 PM 交辦的任務實作。
 
 ## 1. 專案是什麼
-手機直式網頁塔防（Cinderwatch 結構：一局一張地圖、10 波、第 10 波 Boss，守住後換下一張更難的地圖）：卡皮巴拉沿路衝向橘子樹，玩家蓋水系塔把牠們「洗乾淨」。
+手機直式網頁塔防（Cinderwatch 結構：一局一張地圖、5 波、第 5 波 Boss，守住後換下一張更難的地圖；每張地圖有自己的小怪，見 `data/levels.json` 的 `minions`）：卡皮巴拉沿路衝向橘子樹，玩家蓋水系塔把牠們「洗乾淨」。
 技術：**Three.js 0.170（3D、美術全部程式產生）** + TypeScript + Vite，輸出單一 `dist/index.html`。
 
 ## 2. 架構（不可違反）
 | 路徑 | 規則 |
 |---|---|
-| `data/*.json` | **唯一數值來源**（塔、敵人、波次、地圖）。加內容＝改資料，不改程式 |
+| `data/*.json` | **唯一數值來源**（塔、敵人、波次、地圖、各地圖小怪、拉霸機 `slots.json`）。加內容＝改資料，不改程式 |
 | `src/logic/` | 純規則層，**禁止 import three 或任何畫面程式**。固定 1/60 秒步進、`mulberry32` 固定種子，同種子必定同結果 |
-| `src/render/` | Three.js 畫面層（數字前綴＝依賴順序：00-util、10-gfx、20-post、30-terrain、40-fx、41-weather、50-rig、60-towers、61-actors、72-ui、73-loadout（開局挑塔＋圖鑑）、75-dev（製作人模式）、76-title（進入遊戲畫面）、90-main）。只讀 `Sim` 狀態與 `drainEvents()` 事件、呼叫 `build/upgrade(id, 分支)/sell/startWave/callEarly`，不得自行改數值 |
+| `src/render/` | Three.js 畫面層（數字前綴＝依賴順序：00-util、10-gfx、20-post、30-terrain、40-fx、41-weather、50-rig、60-towers、61-actors、72-ui、73-loadout（開局挑塔＋圖鑑）、75-dev（製作人模式）、76-title（進入遊戲畫面）、77-slot（每波結束的拉霸機）、90-main）。只讀 `Sim` 狀態與 `drainEvents()` 事件、呼叫 `build/upgrade(id, 分支)/sell/startWave/callEarly`，不得自行改數值 |
 | `src/logic/meta.ts` | 局外成長（純函式）：怪物圖鑑、累計紀錄、新塔解鎖條件（`towers.json` 的 `unlock`）。存檔由畫面層用 localStorage 處理 |
 | `src/logic/layout.ts` | 地圖生成：每張地圖用種子隨機產生小路與塔位（`data/levels.json` 控制分界與名稱） |
 | `src/sample.ts` | M2a 卡皮樣品頁（`npm run build:sample`） |
