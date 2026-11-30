@@ -30,17 +30,17 @@ export const defaultData: GameData = {
   towers: towersData, enemies: enemiesData, waves: wavesData, roster: rosterData, map: mapData, levels: levelsData, slots: slotsData,
 };
 
-/** 拉霸機獎項：nothing 銘謝惠顧、coins 金幣、orange 補橘子、upgrade 免費升一座塔、buff 下一波強化一隻怪、jackpot 大獎 */
-export type SlotPrize = 'nothing' | 'coins' | 'orange' | 'upgrade' | 'buff' | 'jackpot';
-export const SLOT_PRIZES: SlotPrize[] = ['nothing', 'coins', 'orange', 'upgrade', 'buff', 'jackpot'];
-/** 一次拉霸的結果：prize＝抽到的獎、got＝實際給的（升級沒塔可升、橘子已滿時改給金幣） */
+/** 拉霸機獎項：nothing 銘謝惠顧、tower 塔變強、coins 怪物掉的金幣變多、orange 補橘子＋每波回復、monster 怪物變強 */
+export type SlotPrize = 'nothing' | 'tower' | 'coins' | 'orange' | 'monster';
+export const SLOT_PRIZES: SlotPrize[] = ['nothing', 'tower', 'coins', 'orange', 'monster'];
+/** 拉霸機累積的加成層數（整輪遊戲有效）：塔射速／攻擊／射程、金幣、橘子每波回復、怪物血量／跑速／數量 */
+export type Boon = 'rate' | 'damage' | 'range' | 'coins' | 'regen' | 'hp' | 'speed' | 'count';
+export const TOWER_BOONS: Boon[] = ['rate', 'damage', 'range'];
+export const MONSTER_BOONS: Boon[] = ['hp', 'speed', 'count'];
+/** 一次拉霸的結果：prize＝抽到的獎、boon＝加了哪一層（nothing 時為 null）、oranges＝當下補了幾顆橘子 */
 export interface SlotResult {
-  prize: SlotPrize; got: SlotPrize; coins: number; oranges: number; towerId: number | null;
-  /** 抽到髒卡皮時是哪一種強化：hp 血量變多、count 多出幾隻、speed 跑更快 */
-  curse: SlotCurse | null;
+  prize: SlotPrize; boon: Boon | null; oranges: number;
 }
-export type SlotCurse = 'hp' | 'count' | 'speed';
-export const SLOT_CURSES: SlotCurse[] = ['hp', 'count', 'speed'];
 
 export interface Enemy {
   id: number; type: EnemyType; hp: number; maxHp: number;
@@ -60,9 +60,7 @@ export interface Enemy {
   hop: number; eth: boolean; ghostT: number; lastHit: number; haste: number;
   /** 飛行（不走地面）：水球、勇士碰不到 */
   fly: boolean;
-  /** 被拉霸機強化過血量（畫面放大） */
-  buff: boolean;
-  /** 移動速度倍率（拉霸機的加速強化，平常 1） */
+  /** 移動速度倍率（拉霸機的怪物跑速加成，平常 1；Boss 不受影響） */
   spd: number;
   /** Boss 技能（跺地、召喚）倒數 */
   skillT: number;
@@ -136,10 +134,10 @@ export type SimEvent =
   | { t: 'beam'; id: number; x0: number; y0: number; x1: number; y1: number }
   | { t: 'income'; id: number; x: number; y: number; amount: number; heal: number }
   | { t: 'retry'; level: number }
+  | { t: 'regen'; amount: number }
   | { t: 'slotOpen' }
   | { t: 'slot'; result: SlotResult }
   | { t: 'slotClose' }
-  | { t: 'buffSpawn'; id: number; type: EnemyType; kind: SlotCurse }
   | { t: 'phase'; phase: Phase };
 
 const SOLDIER_SPEED = 90; // px/秒
@@ -186,8 +184,8 @@ export class Sim {
   bossLog: BossRecord[] = [];
   /** 拉霸機是否開著（每波結束出現；自行取消或金幣不足才關） */
   slotOpen = false;
-  /** 下一波累積的強化（拉霸機抽到髒卡皮）：血量變多幾隻、多出幾批、加速幾隻 */
-  slotCurse: Record<SlotCurse, number> = { hp: 0, count: 0, speed: 0 };
+  /** 拉霸機累積的加成層數：整輪遊戲有效（換地圖、同圖重來都保留；新的一輪＝新的 Sim 才清空） */
+  boons: Record<Boon, number> = { rate: 0, damage: 0, range: 0, coins: 0, regen: 0, hp: 0, speed: 0, count: 0 };
   /** 拉霸機專用亂數：跟波次亂數分開，玩不玩拉霸都不會改變出怪 */
   private slotRng: () => number;
   private bossNow: { id: number; type: EnemyType; t0: number; maxPath: number; maxHp: number } | null = null;
@@ -335,8 +333,28 @@ export class Sim {
   /** Lv1、Lv2 讀 levels；Lv3 讀選定的分支 */
   towerStats(t: Tower): any {
     const d = this.d.towers[t.type];
-    return t.level >= d.levels.length ? d.branches[Math.max(0, t.branch)] : d.levels[t.level];
+    const base = t.level >= d.levels.length ? d.branches[Math.max(0, t.branch)] : d.levels[t.level];
+    const B = this.boons;
+    if (!B.rate && !B.damage && !B.range) return base;
+    // 拉霸機的塔加成：攻擊力、射速（間隔縮短、勇士重生變快）、射程
+    const st = { ...base };
+    const rate = this.boonMul('rate'), dmg = this.boonMul('damage'), rng = this.boonMul('range');
+    if (st.damage != null) st.damage *= dmg;
+    if (st.interval != null) st.interval /= rate;
+    if (st.respawn != null) st.respawn /= rate;
+    if (st.range != null) st.range *= rng;
+    return st;
   }
+  /** 加成倍率：1 ＋ 每層幅度 × 層數 */
+  boonMul(b: Boon): number {
+    const P = this.d.slots?.prizes;
+    const step = TOWER_BOONS.includes(b) ? P?.tower?.kinds?.[b]?.step
+      : MONSTER_BOONS.includes(b) ? P?.monster?.kinds?.[b]?.step
+      : b === 'coins' ? P?.coins?.step : 0;
+    return 1 + (step ?? 0) * this.boons[b];
+  }
+  /** 每守住一波回復幾顆橘子（拉霸機橘子獎累積） */
+  get regenPerWave(): number { return this.boons.regen * (this.d.slots?.prizes?.orange?.regen ?? 0); }
   buildCost(type: TowerType): number { return this.d.towers[type].levels[0].cost; }
   /** 下一級的費用；Lv2→Lv3 依分支（不給分支時回傳第一個分支的費用）；滿級回傳 null */
   upgradeCost(t: Tower, branch = 0): number | null {
@@ -470,28 +488,23 @@ export class Sim {
     for (const k of SLOT_PRIZES) total += P[k]?.weight ?? 0;
     let r = this.slotRng() * total, prize: SlotPrize = 'nothing';
     for (const k of SLOT_PRIZES) { r -= P[k]?.weight ?? 0; if (r < 0) { prize = k; break; } }
-    const res: SlotResult = { prize, got: prize, coins: 0, oranges: 0, towerId: null, curse: null };
-    const give = (n: number) => { res.got = res.got === 'jackpot' ? 'jackpot' : 'coins'; res.coins += n; this.coins += n; this.stats.coinsEarned += n; };
-    if (prize === 'coins' || prize === 'jackpot') give(P[prize].amount);
+    const res: SlotResult = { prize, boon: null, oranges: 0 };
+    /** 從 kinds 依權重抽一種 */
+    const pick = (K: Record<string, { weight: number }>, keys: Boon[]): Boon => {
+      let tw = 0; for (const k of keys) tw += K[k]?.weight ?? 0;
+      let q = this.slotRng() * tw;
+      for (const k of keys) { q -= K[k]?.weight ?? 0; if (q < 0) return k; }
+      return keys[0];
+    };
+    if (prize === 'tower') res.boon = pick(P.tower.kinds, TOWER_BOONS);
+    else if (prize === 'monster') res.boon = pick(P.monster.kinds, MONSTER_BOONS);
+    else if (prize === 'coins') res.boon = 'coins';
     else if (prize === 'orange') {
-      const n = Math.min(P.orange.amount, this.maxHp - this.hp);
-      if (n > 0) { this.hp += n; res.oranges = n; } else give(P.orange.fullCoins);
-    } else if (prize === 'upgrade') {
-      const can = this.towers.filter(t => this.upgradeCost(t) != null);
-      if (can.length) {
-        const t = can[Math.floor(this.slotRng() * can.length)];
-        this.levelUp(t, this.needsBranch(t) ? (this.slotRng() < 0.5 ? 0 : 1) : -1);
-        res.towerId = t.id;
-      } else give(P.upgrade.fallbackCoins);
-    } else if (prize === 'buff') {
-      // 三種強化依權重抽一種
-      const K = P.buff.kinds;
-      let tw = 0; for (const k of SLOT_CURSES) tw += K[k]?.weight ?? 0;
-      let q = this.slotRng() * tw, kind: SlotCurse = 'hp';
-      for (const k of SLOT_CURSES) { q -= K[k]?.weight ?? 0; if (q < 0) { kind = k; break; } }
-      this.slotCurse[kind]++;
-      res.curse = kind;
+      res.boon = 'regen';
+      const n = Math.min(P.orange.heal ?? 0, this.maxHp - this.hp);
+      this.hp += n; res.oranges = n;
     }
+    if (res.boon) this.boons[res.boon]++;
     this.events.push({ t: 'slot', result: res });
     if (this.coins < cost) this.closeSlot();
     return res;
@@ -502,29 +515,7 @@ export class Sim {
     this.slotOpen = false;
     this.events.push({ t: 'slotClose' });
   }
-  /** 開波時把累積的強化套到這一波：多出幾隻（count）、隨機幾隻血量變多（hp）、隨機幾隻跑更快（speed）；Boss 不受影響 */
-  private applyCurse() {
-    const C = this.slotCurse;
-    if (!C.hp && !C.count && !C.speed) return;
-    const K = this.d.slots?.prizes?.buff?.kinds ?? {};
-    const q = this.spawnQueue;
-    const normal = () => q.filter(s => !this.d.enemies[s.type].boss);
-    // 多出來的怪：複製這一波的隨機普通怪，插在整波出怪時間之間
-    const base = normal();
-    const last = q.length ? q[q.length - 1].at : 0;
-    for (let k = 0; k < C.count * (K.count?.extra ?? 3) && base.length; k++) {
-      const src = base[Math.floor(this.slotRng() * base.length)];
-      q.push({ ...src, at: this.slotRng() * Math.max(1, last), buff: false, spd: 1 });
-    }
-    q.sort((a, b) => a.at - b.at);
-    const pick = (n: number, ok: (s: Spawn) => boolean, apply: (s: Spawn) => void) => {
-      const pool = normal().filter(ok);
-      for (let k = 0; k < n && pool.length; k++) apply(pool.splice(Math.floor(this.slotRng() * pool.length), 1)[0]);
-    };
-    pick(C.hp * (K.hp?.n ?? 1), s => !s.buff, s => { s.buff = true; s.hpMul *= K.hp?.hpMul ?? 2; });
-    pick(C.speed * (K.speed?.n ?? 1), s => (s.spd ?? 1) === 1, s => { s.spd = K.speed?.speedMul ?? 1.5; });
-    this.slotCurse = { hp: 0, count: 0, speed: 0 };
-  }
+
   sell(towerId: number): boolean {
     const i = this.towers.findIndex(t => t.id === towerId);
     if (i < 0 || !this.canAct()) return false;
@@ -541,14 +532,15 @@ export class Sim {
     this.wave++;
     this.nextIn = -1;
     const lv = this.lv, w = this.d.waves;
-    const params = { ...w, budgetBase: w.budgetBase * lv.budget, budgetPerWave: w.budgetPerWave * lv.budget, bossType: this.bossType, unlocks: this.minions ?? undefined };
+    // 拉霸機「怪物數量」加成：這一波的出怪預算變多（Boss 本身不受影響）
+    const cnt = this.boonMul('count');
+    const params = { ...w, budgetBase: w.budgetBase * lv.budget * cnt, budgetPerWave: w.budgetPerWave * lv.budget * cnt, bossType: this.bossType, unlocks: this.minions ?? undefined };
     const P = this.d.waves.press?.enabled ? this.d.waves.press : null;
     const pb = P ? Math.pow(this.press, P.budgetExp ?? 1) : 1;
     const ph = P ? 1 - (P.hpWeight ?? 0) + (P.hpWeight ?? 0) * this.press : 1;
     const pBoss = P ? Math.pow(this.press, P.bossExp ?? 0) : 1;
     this.spawnQueue = generateWave(this.wave, params, this.d.roster, this.rng, pb)
-      .map(s => ({ ...s, hpMul: s.hpMul * lv.hp * (this.d.enemies[s.type].boss ? pBoss : ph) }));
-    this.applyCurse();
+      .map(s => ({ ...s, hpMul: s.hpMul * lv.hp * (this.d.enemies[s.type].boss ? pBoss : ph * this.boonMul('hp')) }));
     if (this.slotOpen) { this.slotOpen = false; this.events.push({ t: 'slotClose' }); }
     this.waveTime = 0;
     this.waveLeaks = 0;
@@ -575,7 +567,7 @@ export class Sim {
     }
   }
 
-  private spawn(type: EnemyType, hpMul = 1, dist = 0, buff = false, spd = 1) {
+  private spawn(type: EnemyType, hpMul = 1, dist = 0) {
     const def = this.d.enemies[type];
     const pos = this.posAt(dist);
     if (!this.seen.has(type)) { this.seen.add(type); this.events.push({ t: 'newFoe', type }); }
@@ -589,9 +581,8 @@ export class Sim {
       dashTimer: def.dash ? (bossDef ? firstCast : a + this.rng() * (b - a)) : 0, dashDamageAcc: 0,
       foe: null, engaged: 0, atkCd: def.atkT ?? 1, hpMul,
       hop: this.rng(), eth: false, ghostT: def.ghost ? this.rng() * (def.ghost[0] + def.ghost[1]) : 0, lastHit: -9, haste: 0,
-      fly: !!def.fly, buff, spd, skillT: bossDef && (def.stomp || def.summon || !def.dash) ? firstCast : 0, alive: true,
+      fly: !!def.fly, spd: def.boss ? 1 : this.boonMul('speed'), skillT: bossDef && (def.stomp || def.summon || !def.dash) ? firstCast : 0, alive: true,
     });
-    if (buff || spd > 1) { const e = this.enemies[this.enemies.length - 1]; this.events.push({ t: 'buffSpawn', id: e.id, type, kind: buff ? 'hp' : 'speed' }); }
     if (bossDef) {
       const e = this.enemies[this.enemies.length - 1];
       this.bossNow = { id: e.id, type, t0: this.time, maxPath: 0, maxHp: e.maxHp };
@@ -617,7 +608,8 @@ export class Sim {
     }
     if (e.hp <= 0) {
       e.alive = false;
-      const reward = def.reward;
+      // 拉霸機金幣加成：每隻怪掉的金幣變多（四捨五入）
+      const reward = Math.round(def.reward * this.boonMul('coins'));
       this.coins += reward; this.stats.coinsEarned += reward; this.stats.cleaned++;
       this.events.push({ t: 'clean', id: e.id, x: e.x, y: e.y, reward, type: e.type });
       if (e.boss) this.endBoss(e, 'clean');
@@ -629,8 +621,7 @@ export class Sim {
   private onDeath(e: Enemy, def: any) {
     if (def.split) {
       const [type, n] = def.split as [EnemyType, number];
-      const mul = e.buff ? e.hpMul / (this.d.slots?.prizes?.buff?.kinds?.hp?.hpMul ?? 1) : e.hpMul;
-      for (let i = 0; i < n; i++) this.spawn(type, mul, Math.max(0, e.dist - 6 - i * 12));
+      for (let i = 0; i < n; i++) this.spawn(type, e.hpMul, Math.max(0, e.dist - 6 - i * 12));
       this.events.push({ t: 'split', x: e.x, y: e.y });
     }
     if (def.explode) {
@@ -791,7 +782,7 @@ export class Sim {
       this.waveTime += dt;
       while (this.spawnQueue.length && this.spawnQueue[0].at <= this.waveTime) {
         const next = this.spawnQueue.shift()!;
-        this.spawn(next.type, next.hpMul, 0, !!next.buff, next.spd ?? 1);
+        this.spawn(next.type, next.hpMul);
       }
     }
 
@@ -871,6 +862,9 @@ export class Sim {
         this.coins += st.income; this.stats.coinsEarned += st.income; this.hp += heal;
         this.events.push({ t: 'income', id: t.id, x: t.x, y: t.y, amount: st.income, heal });
       }
+      // 拉霸機橘子加成：每守住一波回復橘子
+      const regen = Math.min(this.regenPerWave, this.maxHp - this.hp);
+      if (regen > 0) { this.hp += regen; this.events.push({ t: 'regen', amount: regen }); }
       this.projectiles = [];
       this.events.push({ t: 'waveEnd', wave: this.wave });
       if (this.wave >= this.totalWaves) {
@@ -1063,7 +1057,6 @@ export class Sim {
     this.towers = []; this.enemies = []; this.soldiers = []; this.projectiles = []; this.spawnQueue = [];
     this.bossNow = null;
     this.slotOpen = false;
-    this.slotCurse = { hp: 0, count: 0, speed: 0 };
     this.waveLeaks = 0;
     this.loadMap(this.map);
     this.coins = this.d.waves.startCoins + (this.d.levels?.coinsPerLevel ?? 0) * this.level;

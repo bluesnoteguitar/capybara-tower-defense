@@ -1,45 +1,53 @@
 {
   "enabled": true,
-  "cost": 5,
+  "cost": 10,
+  "_note": "拉霸機獎項：tower／coins／orange 是好獎、monster 是壞獎；每抽中一次疊一層，效果持續整輪遊戲（換地圖、在同一張地圖重來都保留，回到第 1 張地圖重新挑塔才清空）",
   "prizes": {
     "nothing": {
-      "weight": 15
+      "weight": 12
+    },
+    "tower": {
+      "weight": 18,
+      "kinds": {
+        "rate": {
+          "weight": 1,
+          "step": 0.15
+        },
+        "damage": {
+          "weight": 1,
+          "step": 0.15
+        },
+        "range": {
+          "weight": 1,
+          "step": 0.1
+        }
+      }
     },
     "coins": {
-      "weight": 18,
-      "amount": 8
+      "weight": 16,
+      "step": 0.2
     },
     "orange": {
       "weight": 12,
-      "amount": 1,
-      "fullCoins": 5
+      "heal": 1,
+      "regen": 1
     },
-    "upgrade": {
-      "weight": 10,
-      "fallbackCoins": 10
-    },
-    "buff": {
+    "monster": {
       "weight": 42,
       "kinds": {
         "hp": {
           "weight": 1,
-          "n": 1,
-          "hpMul": 4
-        },
-        "count": {
-          "weight": 1,
-          "extra": 6
+          "step": 0.2
         },
         "speed": {
           "weight": 1,
-          "n": 2,
-          "speedMul": 1.8
+          "step": 0.08
+        },
+        "count": {
+          "weight": 1,
+          "step": 0.15
         }
       }
-    },
-    "jackpot": {
-      "weight": 3,
-      "amount": 40
     }
   }
 }

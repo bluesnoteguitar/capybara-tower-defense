@@ -10,8 +10,6 @@ import { Terrain, toWorld, PX } from './30-terrain';
 import * as audio from '../audio/80-audio';
 
 /** 敵人種類 → 外觀髒度上限與體型 */
-/** 拉霸機強化過的怪物：畫面放大倍率 */
-const BUFF_SCALE = 1.45;
 /** 普通怪每多一波體型大一點（第 5 波約 1.2 倍），看得出一波比一波壯 */
 const WAVE_GROW = 0.05;
 const ACTOR_SCALE = 0.5; // 製作人：地圖不夠大，怪物再縮小（原 0.7）
@@ -290,7 +288,7 @@ export class Actors {
       alive.add(e.id);
       let view = this.views.get(e.id);
       const p = toWorld(e.x, e.y, this.v);
-      if (!view) { view = { c: this.acquire(e.type), x: p.x, z: p.z, type: e.type }; this.views.set(e.id, view); if (e.buff) view.c.root.scale.multiplyScalar(BUFF_SCALE); else if (!e.boss) view.c.root.scale.multiplyScalar(1 + WAVE_GROW * Math.max(0, sim.wave - 1)); }
+      if (!view) { view = { c: this.acquire(e.type), x: p.x, z: p.z, type: e.type }; this.views.set(e.id, view); if (!e.boss) view.c.root.scale.multiplyScalar(1 + WAVE_GROW * Math.max(0, sim.wave - 1)); }
       const c = view.c, dx = p.x - view.x, dz = p.z - view.z, sp = Math.hypot(dx, dz) / Math.max(dt, 1e-4);
       if (sp > 0.02) {
         const want = Math.atan2(dx, dz);

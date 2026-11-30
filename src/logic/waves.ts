@@ -31,9 +31,6 @@ export interface Spawn {
   at: number;
   type: EnemyType;
   hpMul: number;
-  /** 拉霸機強化：血量變多、速度倍率 */
-  buff?: boolean;
-  spd?: number;
 }
 
 /**
