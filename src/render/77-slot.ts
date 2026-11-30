@@ -256,7 +256,7 @@ export class SlotMachineUI {
     document.head.appendChild(css);
     this.el.innerHTML = `
       <h2>卡皮<em>拉霸機</em></h2>
-      <p class="sub">每拉一次 1 水滴・三個一樣才有獎・小心髒卡皮</p>
+      <p class="sub"></p>
       <span class="coins"></span>
       <div class="cv"></div>
       <p class="msg">點拉桿或按下面的按鈕試試手氣</p>
@@ -288,6 +288,9 @@ export class SlotMachineUI {
       this.m = new Machine();
       this.scene.add(this.m.root);
     }
+    const cost = getSim().slotCost ?? 1;
+    (this.el.querySelector('.sub') as HTMLElement).textContent = `每拉一次 ${cost} 水滴・三個一樣才有獎・小心髒卡皮`;
+    this.spinBtn.innerHTML = `${icon('play', 20)} 拉一次・${cost}`;
     this.pulls = 0;
     this.busy = false; this.pending = null;
     this.setMsg('點拉桿或按下面的按鈕試試手氣');
@@ -387,8 +390,8 @@ export class SlotMachineUI {
       case 'buff': {
         const K = P.buff.kinds;
         if (r.curse === 'count') return `糟糕！下一波多來 ${s.slotCurse.count * K.count.extra} 隻卡皮`;
-        if (r.curse === 'speed') return `糟糕！下一波有 ${s.slotCurse.speed} 隻卡皮跑 ${K.speed.speedMul} 倍快`;
-        return `糟糕！下一波有 ${s.slotCurse.hp} 隻卡皮變超壯（血量 ×${K.hp.hpMul}）`;
+        if (r.curse === 'speed') return `糟糕！下一波有 ${s.slotCurse.speed * (K.speed.n ?? 1)} 隻卡皮跑 ${K.speed.speedMul} 倍快`;
+        return `糟糕！下一波有 ${s.slotCurse.hp * (K.hp.n ?? 1)} 隻卡皮變超壯（血量 ×${K.hp.hpMul}）`;
       }
     }
   }

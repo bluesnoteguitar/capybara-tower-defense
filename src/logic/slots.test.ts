@@ -26,15 +26,15 @@ describe('惡搞拉霸機', () => {
     expect(s.slotOpen).toBe(false);
   });
 
-  it('每次扣 1 水滴幣；水滴幣不夠就關掉、不能再拉', () => {
+  it('每次扣 5 水滴幣；水滴幣不夠就關掉、不能再拉', () => {
     const s = new Sim(3, only('nothing'));
     endWave(s);
-    s.coins = 2;
+    s.coins = 12;
     expect(s.spin()?.got).toBe('nothing');
-    expect(s.coins).toBe(1);
+    expect(s.coins).toBe(7);
     expect(s.slotOpen).toBe(true);
     s.spin();
-    expect(s.coins).toBe(0);
+    expect(s.coins).toBe(2);
     expect(s.slotOpen).toBe(false);
     expect(s.spin()).toBeNull();
   });
@@ -52,12 +52,12 @@ describe('惡搞拉霸機', () => {
     endWave(s);
     const c = s.coins;
     expect(s.spin()?.coins).toBe(8);
-    expect(s.coins).toBe(c - 1 + 8);
+    expect(s.coins).toBe(c - 5 + 8);
     const j = new Sim(3, only('jackpot'));
     endWave(j);
     const c2 = j.coins;
     expect(j.spin()?.got).toBe('jackpot');
-    expect(j.coins).toBe(c2 - 1 + 40);
+    expect(j.coins).toBe(c2 - 5 + 40);
   });
 
   it('橘子獎補 1 顆；橘子滿了改給水滴幣', () => {
@@ -70,7 +70,7 @@ describe('惡搞拉霸機', () => {
     const c = s.coins;
     const r = s.spin()!;
     expect(r.got).toBe('coins');
-    expect(s.coins).toBe(c - 1 + 5);
+    expect(s.coins).toBe(c - 5 + 5);
   });
 
   it('升級獎免費升一座塔；沒塔可升改給水滴幣', () => {
@@ -104,7 +104,7 @@ describe('惡搞拉霸機', () => {
     return d;
   };
 
-  it('強化血量：下一波隨機兩隻非 Boss 怪血量 ×2.5', () => {
+  it('強化血量：下一波隨機兩隻非 Boss 怪血量 ×4', () => {
     const s = new Sim(3, curse('hp'));
     endWave(s);
     expect(s.spin()?.curse).toBe('hp'); s.spin();
@@ -119,7 +119,7 @@ describe('惡搞拉霸機', () => {
     expect(s.drainEvents().some(e => e.t === 'buffSpawn' && e.kind === 'hp')).toBe(true);
   });
 
-  it('強化數量：下一波多出 3 隻怪，而且照時間排好', () => {
+  it('強化數量：下一波多出 6 隻怪，而且照時間排好', () => {
     const plain = new Sim(3, curse('count'));
     endWave(plain); plain.startWave();
     const n0 = (plain as any).spawnQueue.length;
@@ -128,17 +128,17 @@ describe('惡搞拉霸機', () => {
     expect(s.spin()?.curse).toBe('count');
     s.startWave();
     const q = (s as any).spawnQueue as { at: number }[];
-    expect(q.length).toBe(n0 + 3);
+    expect(q.length).toBe(n0 + 6);
     for (let i = 1; i < q.length; i++) expect(q[i].at).toBeGreaterThanOrEqual(q[i - 1].at);
   });
 
-  it('強化速度：下一波隨機一隻怪跑 1.5 倍快', () => {
+  it('強化速度：下一波隨機兩隻怪跑 1.8 倍快', () => {
     const s = new Sim(3, curse('speed'));
     endWave(s);
     expect(s.spin()?.curse).toBe('speed');
     s.startWave();
     const q = (s as any).spawnQueue as { spd?: number }[];
-    expect(q.filter(x => x.spd === 1.5).length).toBe(1);
+    expect(q.filter(x => x.spd === 1.8).length).toBe(2);
     for (let i = 0; i < 60 * 30 && !s.enemies.some(e => e.spd > 1); i++) s.step(1 / 60);
     const f = s.enemies.find(e => e.spd > 1)!;
     expect(f).toBeTruthy();
@@ -146,7 +146,7 @@ describe('惡搞拉霸機', () => {
     const d0 = f.dist; s.step(1 / 60);
     const def = s.d.enemies[f.type];
     if (f.foe == null && f.slow === 0 && f.haste === 0 && !def.dash && !def.hop) {
-      expect(f.dist - d0).toBeCloseTo(def.speed * s.speedMul * 1.5 / 60, 5);
+      expect(f.dist - d0).toBeCloseTo(def.speed * s.speedMul * 1.8 / 60, 5);
     }
   });
 
@@ -169,6 +169,23 @@ describe('惡搞拉霸機', () => {
       return out.join(',');
     };
     expect(seq()).toBe(seq());
+  });
+
+  it('水滴幣不到 5 時波次結束不出現拉霸機', () => {
+    const s = new Sim(3);
+    s.startWave(); s.coins = -999; // 結算後仍不到 5
+    (s as any).spawnQueue = []; s.enemies = []; s.step(1 / 60);
+    expect(s.phase).toBe('build');
+    expect(s.slotOpen).toBe(false);
+  });
+
+  it('怪物強度每波上升（開波顯示用）', () => {
+    const s = new Sim(3);
+    const seen: number[] = [];
+    for (let w = 0; w < 5; w++) { s.wave = w; s.press = 1; seen.push(s.waveStrength); }
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+    s.wave = 9; s.press = 1;
+    expect(s.waveStrength).toBeCloseTo(1 + 0.15 * 8, 5);
   });
 
   it('最後一波（換地圖）不出現拉霸機', () => {
