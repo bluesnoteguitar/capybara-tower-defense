@@ -6,6 +6,7 @@ import wavesData from '../../data/waves.json';
 import rosterData from '../../data/roster.json';
 import mapData from '../../data/map.json';
 import levelsData from '../../data/levels.json';
+import slotsData from '../../data/slots.json';
 import { mulberry32 } from './sim-rng';
 import { generateLayout, MapDef } from './layout';
 import { generateWave, Spawn } from './waves';
@@ -22,10 +23,19 @@ export type Phase = 'build' | 'wave' | 'clear' | 'crumble' | 'rise' | 'lost';
 
 export interface GameData {
   towers: any; enemies: any; waves: any; roster: any; map: any; levels: any;
+  /** 惡搞拉霸機（可省略＝不開） */ slots?: any;
 }
 export const defaultData: GameData = {
-  towers: towersData, enemies: enemiesData, waves: wavesData, roster: rosterData, map: mapData, levels: levelsData,
+  towers: towersData, enemies: enemiesData, waves: wavesData, roster: rosterData, map: mapData, levels: levelsData, slots: slotsData,
 };
+
+/** 拉霸機獎項：nothing 銘謝惠顧、coins 水滴幣、orange 補橘子、upgrade 免費升一座塔、buff 下一波強化一隻怪、jackpot 大獎 */
+export type SlotPrize = 'nothing' | 'coins' | 'orange' | 'upgrade' | 'buff' | 'jackpot';
+export const SLOT_PRIZES: SlotPrize[] = ['nothing', 'coins', 'orange', 'upgrade', 'buff', 'jackpot'];
+/** 一次拉霸的結果：prize＝抽到的獎、got＝實際給的（升級沒塔可升、橘子已滿時改給水滴幣） */
+export interface SlotResult {
+  prize: SlotPrize; got: SlotPrize; coins: number; oranges: number; towerId: number | null;
+}
 
 export interface Enemy {
   id: number; type: EnemyType; hp: number; maxHp: number;
@@ -45,6 +55,8 @@ export interface Enemy {
   hop: number; eth: boolean; ghostT: number; lastHit: number; haste: number;
   /** 飛行（不走地面）：水球、勇士碰不到 */
   fly: boolean;
+  /** 被拉霸機強化過（血量加倍、畫面放大） */
+  buff: boolean;
   /** Boss 技能（跺地、召喚）倒數 */
   skillT: number;
   alive: boolean;
@@ -116,6 +128,10 @@ export type SimEvent =
   | { t: 'pulse'; id: number; x: number; y: number; r: number }
   | { t: 'beam'; id: number; x0: number; y0: number; x1: number; y1: number }
   | { t: 'income'; id: number; x: number; y: number; amount: number; heal: number }
+  | { t: 'slotOpen' }
+  | { t: 'slot'; result: SlotResult }
+  | { t: 'slotClose' }
+  | { t: 'buffSpawn'; id: number; type: EnemyType }
   | { t: 'phase'; phase: Phase };
 
 const SOLDIER_SPEED = 90; // px/秒
@@ -160,6 +176,12 @@ export class Sim {
   dev: { god: boolean; boss: EnemyType | null } = { god: false, boss: null };
   /** 每隻 Boss 的戰果紀錄（製作人模式看 Boss 難度用） */
   bossLog: BossRecord[] = [];
+  /** 拉霸機是否開著（每波結束出現；自行取消或水滴幣不足才關） */
+  slotOpen = false;
+  /** 下一波要強化幾隻怪（拉霸機抽到 buff 累積） */
+  slotCurse = 0;
+  /** 拉霸機專用亂數：跟波次亂數分開，玩不玩拉霸都不會改變出怪 */
+  private slotRng: () => number;
   private bossNow: { id: number; type: EnemyType; t0: number; maxPath: number; maxHp: number } | null = null;
 
   /** carryPress：上一局輸掉時帶過來的壓力值（Cinderwatch：輸了 ×0.85、最低 0.8） */
@@ -171,6 +193,7 @@ export class Sim {
   constructor(seed = 1, data: GameData = defaultData, carryPress = 1, loadout: TowerType[] = DEFAULT_LOADOUT) {
     this.d = data;
     this.rng = mulberry32(seed);
+    this.slotRng = mulberry32((seed ^ 0x5107) >>> 0);
     this.seed = seed;
     this.press = data.waves.press?.enabled ? carryPress : 1;
     const lo = [...new Set(loadout)].filter(t => data.towers[t]).slice(0, LOADOUT_SIZE);
@@ -393,14 +416,67 @@ export class Sim {
     const cost = this.upgradeCost(t, branch);
     if (cost == null || this.coins < cost) return false;
     this.coins -= cost; t.spent += cost;
+    this.levelUp(t, pick ? branch : -1);
+    return true;
+  }
+  /** 塔升一級（花費另外算）；branch ≥ 0 時順便選 Lv3 分支 */
+  private levelUp(t: Tower, branch: number) {
     t.level++;
-    if (pick) t.branch = branch;
+    if (branch >= 0) t.branch = branch;
     // 升級時在場勇士跟著變強（血量比例至少保留 60%）
     const s = this.towerStats(t);
     for (const m of this.soldiers) if (m.towerId === t.id && m.alive) {
       const r = m.hp / m.maxHp; m.maxHp = s.hp; m.hp = s.hp * Math.max(r, 0.6); m.damage = s.damage;
     }
-    return true;
+  }
+
+  // ---------- 惡搞拉霸機 ----------
+  /** 拉一次的費用；data/slots.json 沒開時回傳 null */
+  get slotCost(): number | null { const c = this.d.slots; return c?.enabled ? c.cost : null; }
+  /** 拉一次：扣費、抽獎、立刻給獎；水滴幣不夠下一次就自動關掉。不能拉時回傳 null */
+  spin(): SlotResult | null {
+    const cost = this.slotCost;
+    if (!this.slotOpen || cost == null || this.phase !== 'build' || this.coins < cost) return null;
+    this.coins -= cost;
+    const P = this.d.slots.prizes;
+    let total = 0;
+    for (const k of SLOT_PRIZES) total += P[k]?.weight ?? 0;
+    let r = this.slotRng() * total, prize: SlotPrize = 'nothing';
+    for (const k of SLOT_PRIZES) { r -= P[k]?.weight ?? 0; if (r < 0) { prize = k; break; } }
+    const res: SlotResult = { prize, got: prize, coins: 0, oranges: 0, towerId: null };
+    const give = (n: number) => { res.got = res.got === 'jackpot' ? 'jackpot' : 'coins'; res.coins += n; this.coins += n; this.stats.coinsEarned += n; };
+    if (prize === 'coins' || prize === 'jackpot') give(P[prize].amount);
+    else if (prize === 'orange') {
+      const n = Math.min(P.orange.amount, this.maxHp - this.hp);
+      if (n > 0) { this.hp += n; res.oranges = n; } else give(P.orange.fullCoins);
+    } else if (prize === 'upgrade') {
+      const can = this.towers.filter(t => this.upgradeCost(t) != null);
+      if (can.length) {
+        const t = can[Math.floor(this.slotRng() * can.length)];
+        this.levelUp(t, this.needsBranch(t) ? (this.slotRng() < 0.5 ? 0 : 1) : -1);
+        res.towerId = t.id;
+      } else give(P.upgrade.fallbackCoins);
+    } else if (prize === 'buff') this.slotCurse++;
+    this.events.push({ t: 'slot', result: res });
+    if (this.coins < cost) this.closeSlot();
+    return res;
+  }
+  /** 玩家自己收起拉霸機 */
+  closeSlot() {
+    if (!this.slotOpen) return;
+    this.slotOpen = false;
+    this.events.push({ t: 'slotClose' });
+  }
+  /** 開波時把累積的強化套到隨機幾隻（非 Boss）怪身上 */
+  private applyCurse() {
+    if (this.slotCurse <= 0) return;
+    const mul = this.d.slots?.prizes?.buff?.hpMul ?? 2;
+    const pool = this.spawnQueue.filter(s => !s.buff && !this.d.enemies[s.type].boss);
+    for (let k = 0; k < this.slotCurse && pool.length; k++) {
+      const s = pool.splice(Math.floor(this.slotRng() * pool.length), 1)[0];
+      s.buff = true; s.hpMul *= mul;
+    }
+    this.slotCurse = 0;
   }
   sell(towerId: number): boolean {
     const i = this.towers.findIndex(t => t.id === towerId);
@@ -425,6 +501,8 @@ export class Sim {
     const pBoss = P ? Math.pow(this.press, P.bossExp ?? 0) : 1;
     this.spawnQueue = generateWave(this.wave, params, this.d.roster, this.rng, pb)
       .map(s => ({ ...s, hpMul: s.hpMul * lv.hp * (this.d.enemies[s.type].boss ? pBoss : ph) }));
+    this.applyCurse();
+    if (this.slotOpen) { this.slotOpen = false; this.events.push({ t: 'slotClose' }); }
     this.waveTime = 0;
     this.waveLeaks = 0;
     this.setPhase('wave');
@@ -450,7 +528,7 @@ export class Sim {
     }
   }
 
-  private spawn(type: EnemyType, hpMul = 1, dist = 0) {
+  private spawn(type: EnemyType, hpMul = 1, dist = 0, buff = false) {
     const def = this.d.enemies[type];
     const pos = this.posAt(dist);
     if (!this.seen.has(type)) { this.seen.add(type); this.events.push({ t: 'newFoe', type }); }
@@ -464,8 +542,9 @@ export class Sim {
       dashTimer: def.dash ? (bossDef ? firstCast : a + this.rng() * (b - a)) : 0, dashDamageAcc: 0,
       foe: null, engaged: 0, atkCd: def.atkT ?? 1, hpMul,
       hop: this.rng(), eth: false, ghostT: def.ghost ? this.rng() * (def.ghost[0] + def.ghost[1]) : 0, lastHit: -9, haste: 0,
-      fly: !!def.fly, skillT: bossDef && (def.stomp || def.summon || !def.dash) ? firstCast : 0, alive: true,
+      fly: !!def.fly, buff, skillT: bossDef && (def.stomp || def.summon || !def.dash) ? firstCast : 0, alive: true,
     });
+    if (buff) { const e = this.enemies[this.enemies.length - 1]; this.events.push({ t: 'buffSpawn', id: e.id, type }); }
     if (bossDef) {
       const e = this.enemies[this.enemies.length - 1];
       this.bossNow = { id: e.id, type, t0: this.time, maxPath: 0, maxHp: e.maxHp };
@@ -503,7 +582,8 @@ export class Sim {
   private onDeath(e: Enemy, def: any) {
     if (def.split) {
       const [type, n] = def.split as [EnemyType, number];
-      for (let i = 0; i < n; i++) this.spawn(type, e.hpMul, Math.max(0, e.dist - 6 - i * 12));
+      const mul = e.buff ? e.hpMul / (this.d.slots?.prizes?.buff?.hpMul ?? 1) : e.hpMul;
+      for (let i = 0; i < n; i++) this.spawn(type, mul, Math.max(0, e.dist - 6 - i * 12));
       this.events.push({ t: 'split', x: e.x, y: e.y });
     }
     if (def.explode) {
@@ -664,7 +744,7 @@ export class Sim {
       this.waveTime += dt;
       while (this.spawnQueue.length && this.spawnQueue[0].at <= this.waveTime) {
         const next = this.spawnQueue.shift()!;
-        this.spawn(next.type, next.hpMul);
+        this.spawn(next.type, next.hpMul, 0, !!next.buff);
       }
     }
 
@@ -750,7 +830,10 @@ export class Sim {
         this.levelsCleared++;
         this.events.push({ t: 'levelClear', level: this.level });
         this.setPhase('clear');
-      } else { this.setPhase('build'); this.armNext(this.autoCfg?.nextDelay ?? -1); }
+      } else {
+        this.setPhase('build'); this.armNext(this.autoCfg?.nextDelay ?? -1);
+        if (this.slotCost != null && this.coins >= this.slotCost) { this.slotOpen = true; this.events.push({ t: 'slotOpen' }); }
+      }
     }
   }
 

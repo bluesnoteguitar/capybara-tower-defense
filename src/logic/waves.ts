@@ -27,6 +27,8 @@ export interface Spawn {
   at: number;
   type: EnemyType;
   hpMul: number;
+  /** 拉霸機強化 */
+  buff?: boolean;
 }
 
 /**

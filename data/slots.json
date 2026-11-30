@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "cost": 1,
+  "prizes": {
+    "nothing": { "weight": 28 },
+    "coins": { "weight": 24, "amount": 8 },
+    "orange": { "weight": 15, "amount": 1, "fullCoins": 5 },
+    "upgrade": { "weight": 12, "fallbackCoins": 10 },
+    "buff": { "weight": 18, "hpMul": 2.5 },
+    "jackpot": { "weight": 3, "amount": 40 }
+  }
+}
