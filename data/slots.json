@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "cost": 1,
+  "cost": 5,
   "prizes": {
     "nothing": {
       "weight": 15
@@ -23,15 +23,17 @@
       "kinds": {
         "hp": {
           "weight": 1,
-          "hpMul": 2.5
+          "n": 1,
+          "hpMul": 4
         },
         "count": {
           "weight": 1,
-          "extra": 3
+          "extra": 6
         },
         "speed": {
           "weight": 1,
-          "speedMul": 1.5
+          "n": 2,
+          "speedMul": 1.8
         }
       }
     },

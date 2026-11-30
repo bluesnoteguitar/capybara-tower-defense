@@ -10,7 +10,7 @@
   ],
   "budgetBase": 28,
   "budgetPerWave": 27,
-  "hpPerWave": 0.088,
+  "hpPerWave": 0.15,
   "newUnlockWeightMul": 2.2,
   "heavyCost": 12,
   "heavyCapPerWave": 4,

@@ -272,6 +272,12 @@ export class Sim {
     for (const e of this.enemies) if (e.alive) n++;
     return n;
   }
+  /** 這一波普通怪的血量倍率（相對第 1 張地圖第 1 波）：波數成長 × 地圖加成 × 動態難度；畫面開波時顯示給玩家看 */
+  get waveStrength(): number {
+    const w = Math.max(1, this.wave), P = this.d.waves.press;
+    const ph = P?.enabled ? 1 - (P.hpWeight ?? 0) + (P.hpWeight ?? 0) * this.press : 1;
+    return (1 + this.d.waves.hpPerWave * (w - 1)) * this.lv.hp * ph;
+  }
   /** 這張地圖的難度倍率（怪物血量、預算、近戰傷害） */
   private get lv() {
     const L = this.d.levels ?? {};
@@ -500,8 +506,8 @@ export class Sim {
       const pool = normal().filter(ok);
       for (let k = 0; k < n && pool.length; k++) apply(pool.splice(Math.floor(this.slotRng() * pool.length), 1)[0]);
     };
-    pick(C.hp, s => !s.buff, s => { s.buff = true; s.hpMul *= K.hp?.hpMul ?? 2; });
-    pick(C.speed, s => (s.spd ?? 1) === 1, s => { s.spd = K.speed?.speedMul ?? 1.5; });
+    pick(C.hp * (K.hp?.n ?? 1), s => !s.buff, s => { s.buff = true; s.hpMul *= K.hp?.hpMul ?? 2; });
+    pick(C.speed * (K.speed?.n ?? 1), s => (s.spd ?? 1) === 1, s => { s.spd = K.speed?.speedMul ?? 1.5; });
     this.slotCurse = { hp: 0, count: 0, speed: 0 };
   }
   sell(towerId: number): boolean {

@@ -176,6 +176,8 @@ export class UI {
     if (s.phase !== this.lastPhase) {
       if (s.phase === 'clear') this.banner(`守住了！${s.levelName}完成`);
       if (s.phase === 'crumble') this.banner('地圖碎裂中…');
+      // 開波：顯示這一波怪物有多壯，讓玩家感受到一波比一波強
+      if (s.phase === 'wave' && s.wave > 1) this.banner(`第 ${s.wave} 波・怪物血量 ×${s.waveStrength.toFixed(1)}`);
       this.lastPhase = s.phase;
     }
     // 頂部（§4.3）：完全去背，直接浮在戰場上
