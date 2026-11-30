@@ -8,6 +8,8 @@ const LINES = [
   '蓋水槍、泡泡、澡堂，把牠們洗香香。',
   '守住五張地圖，打倒魔王熔岩巨像。',
 ];
+/** 玩家意見：GitHub Issue 表單（.github/ISSUE_TEMPLATE/feedback.yml）。之後改用 Google 表單時只要換這個網址 */
+export const FEEDBACK_URL = 'https://github.com/bluesnoteguitar/capybara-tower-defense/issues/new?template=feedback.yml';
 /** 標題畫面上排排站的卡皮（圖鑑頭像，程式產生） */
 const HEROES = ['clean', 'frog', 'queen'];
 
@@ -33,6 +35,8 @@ export class TitleScreen {
 #title .enter{min-width:220px;min-height:56px;border:0;background:transparent;color:var(--tint);text-shadow:var(--tint-glow);font-size:24px;font-weight:800;display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:var(--s2);cursor:pointer}
 #title .enter .svg-ico{filter:var(--tint-drop)}
 #title .enter:active{transform:scale(.96)}
+#title .fb{min-height:44px;padding:var(--s2) var(--s3);color:var(--label-2);font-size:15px;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+#title .fb:active{color:var(--label-1)}
 #title .hint{font-size:12px;color:var(--label-3)}
 @media (prefers-reduced-motion: reduce){#title .heroes img{animation:none}#title{transition:none}}
 `;
@@ -48,6 +52,7 @@ export class TitleScreen {
       <p class="en">CAPYBARA ORANGE DEFENSE</p>
       <ul>${LINES.map(l => `<li>${l}</li>`).join('')}</ul>
       <button class="enter" data-a="enter">${icon('play', 22)} 進入遊戲</button>
+      <a class="fb" href="${FEEDBACK_URL}" target="_blank" rel="noopener">${icon('chat', 18)} 提供意見給作者</a>
       <p class="hint">手機直式遊玩效果最佳・建議開啟聲音</p>`;
     this.el.classList.remove('out');
     this.el.hidden = false;

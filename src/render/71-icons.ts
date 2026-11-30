@@ -17,7 +17,8 @@ export type IconName =
   | 'map'
   | 'leaf'
   | 'chevL'
-  | 'chevR';
+  | 'chevR'
+  | 'chat';
 
 const SVG_BASE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
 
@@ -40,6 +41,7 @@ const PATHS: Record<IconName, string> = {
   leaf: '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
   chevL: '<polyline points="15,6 9,12 15,18"/>',
   chevR: '<polyline points="9,6 15,12 9,18"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><line x1="8.5" y1="10.5" x2="15.5" y2="10.5"/><line x1="8.5" y1="14" x2="13" y2="14"/>',
 };
 
 export function icon(name: IconName, px = 18): string {
