@@ -384,6 +384,17 @@ export function startGame() {
     loadout.show(meta, lastLoadout, lo => { lastLoadout = lo; store.set('capy-loadout', JSON.stringify(lo)); startRun(lo, carry); });
   };
   ui.onRestart = () => pickTowers(sim.phase === 'lost' ? sim.nextRunPress() : 1);
+  // 輸了在同一張地圖重來：塔拆光、金幣與橘子樹重置，地圖和挑好的塔種不變
+  ui.onRetry = () => {
+    if (!sim.retryLevel()) return;
+    if (slot.isOpen) slot.close(false);
+    slotWait = -1;
+    bossIntro = null; introFlash = 0; ui.hideBossIntro(); ui.setToastHold(false); ui.clearFlyingCoins();
+    seenBossesInRun.clear();
+    ui.selected = null; ui.paused = false;
+    resetCam();
+    ui.banner(`${sim.levelName}・重新開始`);
+  };
   // 惡搞拉霸機：每波結束跳出來，開著的時候戰場暫停
   const slot = new SlotMachineUI();
   let slotWait = -1;

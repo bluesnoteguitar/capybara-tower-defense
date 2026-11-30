@@ -135,6 +135,7 @@ export type SimEvent =
   | { t: 'pulse'; id: number; x: number; y: number; r: number }
   | { t: 'beam'; id: number; x0: number; y0: number; x1: number; y1: number }
   | { t: 'income'; id: number; x: number; y: number; amount: number; heal: number }
+  | { t: 'retry'; level: number }
   | { t: 'slotOpen' }
   | { t: 'slot'; result: SlotResult }
   | { t: 'slotClose' }
@@ -1053,6 +1054,27 @@ export class Sim {
   }
 
   /** 輸掉後下一局的起始壓力值（Cinderwatch：×0.85、最低 0.8） */
+  /** 輸了在同一張地圖重來：同一張地圖、同一組塔種，塔拆光、金幣與橘子樹重置、從第 1 波開始；
+   *  已守住的地圖數與累計戰績保留，動態難度照「輸一局」放鬆一點。只有輸掉（lost）時可以用 */
+  retryLevel(): boolean {
+    if (this.phase !== 'lost') return false;
+    const P = this.d.waves.press;
+    if (P?.enabled) this.press = this.nextRunPress();
+    this.towers = []; this.enemies = []; this.soldiers = []; this.projectiles = []; this.spawnQueue = [];
+    this.bossNow = null;
+    this.slotOpen = false;
+    this.slotCurse = { hp: 0, count: 0, speed: 0 };
+    this.waveLeaks = 0;
+    this.loadMap(this.map);
+    this.coins = this.d.waves.startCoins + (this.d.levels?.coinsPerLevel ?? 0) * this.level;
+    this.hp = this.maxHp;
+    this.wave = 0;
+    this.nextIn = this.autoCfg ? this.autoCfg.firstDelay : -1;
+    this.events.push({ t: 'retry', level: this.level });
+    this.setPhase('build');
+    return true;
+  }
+
   nextRunPress() {
     const P = this.d.waves.press;
     return P?.enabled ? Math.max(P.lossMin ?? 0.8, this.press * (P.lossMul ?? 0.85)) : 1;
