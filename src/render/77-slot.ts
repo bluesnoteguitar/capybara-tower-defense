@@ -5,14 +5,15 @@ import * as THREE from 'three';
 import { COL, TAU, clamp, hex } from './00-util';
 import { mesh, makeMat } from './10-gfx';
 import { icon } from './71-icons';
-import type { Sim, SlotResult, SlotPrize } from '../logic/sim';
+import type { Sim, SlotResult, SlotPrize, Boon } from '../logic/sim';
 
 /** 轉輪上的五種圖案；每個轉輪 10 格，每種出現兩次 */
 type Sym = 'coin' | 'orange' | 'tower' | 'capy' | 'star';
 const SYMS: Sym[] = ['coin', 'orange', 'tower', 'capy', 'star'];
 const FACES = 10;
 const STEP = TAU / FACES;
-const PRIZE_SYM: Record<Exclude<SlotPrize, 'nothing'>, Sym> = { coins: 'coin', orange: 'orange', upgrade: 'tower', buff: 'capy', jackpot: 'star' };
+/** 中獎圖案：三個塔＝塔變強、三個金幣＝金幣加成、三個橘子＝橘子回復、三個髒卡皮＝怪物變強；星星只當陪襯 */
+const PRIZE_SYM: Record<Exclude<SlotPrize, 'nothing'>, Sym> = { tower: 'tower', coins: 'coin', orange: 'orange', monster: 'capy' };
 const REEL_R = 0.8;
 
 const GOLD = COL.pharaohGold, GOLD_D = hex(0xc98a12), RED = COL.slotRed, RED_D = COL.slotRedD;
@@ -293,7 +294,7 @@ export class SlotMachineUI {
       this.scene.add(this.m.root);
     }
     const cost = getSim().slotCost ?? 1;
-    (this.el.querySelector('.sub') as HTMLElement).textContent = `每拉一次 ${cost} 金幣・三個一樣才有獎・小心髒卡皮`;
+    (this.el.querySelector('.sub') as HTMLElement).textContent = `每拉一次 ${cost} 金幣・三個一樣才中・加成整輪有效・小心髒卡皮`;
     this.spinBtn.innerHTML = `${icon('play', 20)} 拉一次・${cost}`;
     this.pulls = 0;
     this.busy = false; this.pending = null;
@@ -381,23 +382,24 @@ export class SlotMachineUI {
   }
 
   private describe(s: Sim, r: SlotResult): string {
-    const P = s.d.slots.prizes;
-    switch (r.prize) {
-      case 'nothing': return ['銘謝惠顧', '差一點點！', '卡皮在偷笑…', '再來一次？'][this.pulls % 4];
-      case 'coins': return `金幣 +${r.coins}`;
-      case 'jackpot': return `大獎！金幣 +${r.coins}`;
-      case 'orange': return r.oranges > 0 ? `橘子 +${r.oranges}` : `橘子已經滿了，改給金幣 +${r.coins}`;
-      case 'upgrade': {
-        const t = r.towerId != null ? s.towers.find(q => q.id === r.towerId) : null;
-        return t ? `「${s.d.towers[t.type].name}」免費升到 Lv${t.level + 1}！` : `沒有塔可以升，改給金幣 +${r.coins}`;
-      }
-      case 'buff': {
-        const K = P.buff.kinds;
-        if (r.curse === 'count') return `糟糕！下一波多來 ${s.slotCurse.count * K.count.extra} 隻卡皮`;
-        if (r.curse === 'speed') return `糟糕！下一波有 ${s.slotCurse.speed * (K.speed.n ?? 1)} 隻卡皮跑 ${K.speed.speedMul} 倍快`;
-        return `糟糕！下一波有 ${s.slotCurse.hp * (K.hp.n ?? 1)} 隻卡皮變超壯（血量 ×${K.hp.hpMul}）`;
-      }
+    const pct = (b: Boon) => `${Math.round((s.boonMul(b) - 1) * 100)}%`;
+    const step = (b: Boon) => {
+      const P = s.d.slots.prizes;
+      const v = P.tower.kinds[b]?.step ?? P.monster.kinds[b]?.step ?? (b === 'coins' ? P.coins.step : 0);
+      return `${Math.round(v * 100)}%`;
+    };
+    switch (r.boon) {
+      case null: return ['銘謝惠顧', '差一點點！', '卡皮在偷笑…', '再來一次？'][this.pulls % 4];
+      case 'damage': return `全部塔攻擊力 +${step('damage')}（累積 +${pct('damage')}）`;
+      case 'rate': return `全部塔射速 +${step('rate')}（累積 +${pct('rate')}）`;
+      case 'range': return `全部塔射程 +${step('range')}（累積 +${pct('range')}）`;
+      case 'coins': return `每隻怪掉的金幣 +${step('coins')}（累積 +${pct('coins')}）`;
+      case 'regen': return `${r.oranges > 0 ? `橘子 +${r.oranges}，` : ''}之後每守住一波回 ${s.regenPerWave} 顆`;
+      case 'hp': return `糟糕！之後的怪物血量 +${step('hp')}（累積 +${pct('hp')}）`;
+      case 'speed': return `糟糕！之後的怪物跑速 +${step('speed')}（累積 +${pct('speed')}）`;
+      case 'count': return `糟糕！之後的怪物數量 +${step('count')}（累積 +${pct('count')}）`;
     }
+    return '';
   }
 
   /** 轉輪立刻停到結果（動畫出錯或轉太久時的保險） */
@@ -425,8 +427,8 @@ export class SlotMachineUI {
       this.pending = null;
       this.busy = false;
       this.shownCoins = null;
-      const kind = r.prize === 'jackpot' ? 'big' : r.prize === 'buff' ? 'bad' : r.prize === 'nothing' ? '' : 'good';
-      if (r.prize === 'jackpot') this.m.party = 2.2;
+      const kind = r.prize === 'monster' ? 'bad' : r.prize === 'nothing' ? '' : 'good';
+      if (r.prize === 'tower') this.m.party = 1.6;
       this.setMsg(text, kind);
       this.onResult(r, text);
       this.refresh();

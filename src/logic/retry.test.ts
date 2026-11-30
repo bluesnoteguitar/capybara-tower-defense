@@ -46,12 +46,13 @@ describe('輸了在同一張地圖重來', () => {
     expect(s.wave).toBe(1);
   });
 
-  it('拉霸機的強化不會帶到重來的那一局', () => {
+  it('拉霸機累積的加成保留到重來的那一局（同一輪遊戲）', () => {
     const s = new Sim(2);
-    s.slotCurse.hp = 3; s.slotOpen = true;
+    s.boons.damage = 2; s.boons.hp = 1; s.slotOpen = true;
     lose(s);
     s.retryLevel();
-    expect(s.slotCurse).toEqual({ hp: 0, count: 0, speed: 0 });
+    expect(s.boons.damage).toBe(2);
+    expect(s.boons.hp).toBe(1);
     expect(s.slotOpen).toBe(false);
   });
 

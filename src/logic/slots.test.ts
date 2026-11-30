@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { Sim, defaultData, SlotPrize } from './sim';
+import { Sim, defaultData, SlotPrize, Boon } from './sim';
 
-/** 只留一種獎項的資料（方便驗證每種獎） */
-function only(prize: SlotPrize) {
+/** 只留一種獎項（kind 再限定子類型）的資料 */
+function only(prize: SlotPrize, kind?: Boon) {
   const d = JSON.parse(JSON.stringify(defaultData));
   for (const k of Object.keys(d.slots.prizes)) d.slots.prizes[k].weight = k === prize ? 1 : 0;
+  const K = d.slots.prizes[prize]?.kinds;
+  if (K && kind) for (const k of Object.keys(K)) K[k].weight = k === kind ? 1 : 0;
   return d;
 }
 /** 快轉到這一波結束：清掉出怪佇列與場上怪物，走一步觸發波次結算 */
@@ -14,10 +16,9 @@ function endWave(s: Sim) {
   s.step(1 / 60);
 }
 
-describe('惡搞拉霸機', () => {
+describe('拉霸機：開關與費用', () => {
   it('每波結束出現，開下一波時自動收起', () => {
     const s = new Sim(3);
-    expect(s.slotOpen).toBe(false);
     endWave(s);
     expect(s.phase).toBe('build');
     expect(s.slotOpen).toBe(true);
@@ -26,135 +27,132 @@ describe('惡搞拉霸機', () => {
     expect(s.slotOpen).toBe(false);
   });
 
-  it('每次扣 5 金幣；金幣不夠就關掉、不能再拉', () => {
+  it('每次扣 10 金幣；金幣不夠就關掉、不能再拉', () => {
     const s = new Sim(3, only('nothing'));
     endWave(s);
-    s.coins = 12;
-    expect(s.spin()?.got).toBe('nothing');
-    expect(s.coins).toBe(7);
-    expect(s.slotOpen).toBe(true);
+    s.coins = 25;
+    expect(s.spin()?.prize).toBe('nothing');
+    expect(s.coins).toBe(15);
     s.spin();
-    expect(s.coins).toBe(2);
+    expect(s.coins).toBe(5);
     expect(s.slotOpen).toBe(false);
     expect(s.spin()).toBeNull();
   });
 
   it('自行取消後不能再拉', () => {
     const s = new Sim(3);
-    endWave(s);
-    s.closeSlot();
-    expect(s.slotOpen).toBe(false);
+    endWave(s); s.closeSlot();
     expect(s.spin()).toBeNull();
   });
 
-  it('金幣獎、大獎直接加錢', () => {
-    const s = new Sim(3, only('coins'));
-    endWave(s);
-    const c = s.coins;
-    expect(s.spin()?.coins).toBe(8);
-    expect(s.coins).toBe(c - 5 + 8);
-    const j = new Sim(3, only('jackpot'));
-    endWave(j);
-    const c2 = j.coins;
-    expect(j.spin()?.got).toBe('jackpot');
-    expect(j.coins).toBe(c2 - 5 + 40);
+  it('金幣不到 10 時波次結束不出現', () => {
+    const s = new Sim(3);
+    s.startWave(); s.coins = -999;
+    (s as any).spawnQueue = []; s.enemies = []; s.step(1 / 60);
+    expect(s.slotOpen).toBe(false);
   });
 
-  it('橘子獎補 1 顆；橘子滿了改給金幣', () => {
+  it('最後一波（換地圖）不出現', () => {
+    const s = new Sim(3);
+    s.wave = s.totalWaves - 1;
+    endWave(s);
+    expect(s.phase).toBe('clear');
+    expect(s.slotOpen).toBe(false);
+  });
+});
+
+describe('拉霸機：四種加成', () => {
+  it('塔攻擊力：每層 +15%', () => {
+    const s = new Sim(3, only('tower', 'damage'));
+    s.build(0, 'watergun');
+    const t = s.towers[0], base = s.towerStats(t).damage;
+    endWave(s); s.coins = 100;
+    expect(s.spin()?.boon).toBe('damage'); s.spin();
+    expect(s.boons.damage).toBe(2);
+    expect(s.towerStats(t).damage).toBeCloseTo(base * 1.3);
+  });
+
+  it('塔射速：攻擊間隔縮短；勇士重生也變快', () => {
+    const s = new Sim(3, only('tower', 'rate'));
+    s.coins = 999; s.build(0, 'watergun'); s.build(1, 'bath');
+    const g = s.towers[0], b = s.towers[1];
+    const gi = s.towerStats(g).interval, br = s.towerStats(b).respawn;
+    endWave(s); s.spin();
+    expect(s.towerStats(g).interval).toBeCloseTo(gi / 1.15);
+    expect(s.towerStats(b).respawn).toBeCloseTo(br / 1.15);
+  });
+
+  it('塔射程：每層 +10%，原始資料不被改到', () => {
+    const s = new Sim(3, only('tower', 'range'));
+    s.build(0, 'watergun');
+    const t = s.towers[0], base = s.towerStats(t).range;
+    endWave(s); s.spin();
+    expect(s.towerStats(t).range).toBeCloseTo(base * 1.1);
+    expect(s.d.towers.watergun.levels[0].range).toBe(base);
+  });
+
+  it('金幣加成：每隻怪掉的金幣 +20%', () => {
+    const s = new Sim(3, only('coins'));
+    endWave(s); s.coins = 100; s.spin(); s.spin();
+    s.startWave();
+    for (let i = 0; i < 600 && !s.enemies.length; i++) s.step(1 / 60);
+    const e = s.enemies[0], c0 = s.coins;
+    s.damage(e, 1e9, 0, 0, true);
+    expect(s.coins - c0).toBe(Math.round(s.d.enemies[e.type].reward * 1.4));
+  });
+
+  it('橘子：當下補 1 顆，之後每守住一波再回 1 顆', () => {
     const s = new Sim(3, only('orange'));
     endWave(s);
-    s.hp = s.maxHp - 3;
+    s.hp = s.maxHp - 5;
     expect(s.spin()?.oranges).toBe(1);
-    expect(s.hp).toBe(s.maxHp - 2);
-    s.hp = s.maxHp;
-    const c = s.coins;
-    const r = s.spin()!;
-    expect(r.got).toBe('coins');
-    expect(s.coins).toBe(c - 5 + 5);
+    expect(s.hp).toBe(s.maxHp - 4);
+    s.closeSlot();
+    endWave(s);
+    expect(s.hp).toBe(s.maxHp - 3);
+    expect(s.drainEvents().some(e => e.t === 'regen')).toBe(true);
   });
 
-  it('升級獎免費升一座塔；沒塔可升改給金幣', () => {
-    const s = new Sim(3, only('upgrade'));
-    s.build(0, 'watergun');
-    const t = s.towers[0], spent = t.spent;
-    endWave(s);
-    const r = s.spin()!;
-    expect(r.towerId).toBe(t.id);
-    expect(t.level).toBe(1);
-    expect(t.spent).toBe(spent); // 免費：不算進花費（賣塔不會多退）
-    const e = new Sim(3, only('upgrade'));
-    endWave(e);
-    expect(e.spin()?.got).toBe('coins');
+  it('怪物血量：之後每一波普通怪 +20%，Boss 不受影響', () => {
+    const a = new Sim(3), b = new Sim(3, only('monster', 'hp'));
+    endWave(a); a.closeSlot(); endWave(b); b.spin(); b.closeSlot();
+    a.startWave(); b.startWave();
+    const qa = (a as any).spawnQueue, qb = (b as any).spawnQueue;
+    expect(qb[0].hpMul).toBeCloseTo(qa[0].hpMul * 1.2);
   });
 
-  it('升到 Lv3 時自動選一個分支', () => {
-    const s = new Sim(3, only('upgrade'));
-    s.coins = 999; s.build(0, 'watergun');
-    const t = s.towers[0]; s.upgrade(t.id);
-    endWave(s);
-    s.spin();
-    expect(t.level).toBe(2);
-    expect([0, 1]).toContain(t.branch);
-  });
-
-  /** 只抽某一種強化 */
-  const curse = (kind: 'hp' | 'count' | 'speed') => {
-    const d = only('buff');
-    for (const k of Object.keys(d.slots.prizes.buff.kinds)) d.slots.prizes.buff.kinds[k].weight = k === kind ? 1 : 0;
-    return d;
-  };
-
-  it('強化血量：下一波隨機兩隻非 Boss 怪血量 ×4', () => {
-    const s = new Sim(3, curse('hp'));
-    endWave(s);
-    expect(s.spin()?.curse).toBe('hp'); s.spin();
-    expect(s.slotCurse.hp).toBe(2);
+  it('怪物跑速：普通怪 +8%', () => {
+    const s = new Sim(3, only('monster', 'speed'));
+    endWave(s); s.spin(); s.closeSlot();
     s.startWave();
-    expect(s.slotCurse.hp).toBe(0);
-    const q = (s as any).spawnQueue as { buff?: boolean; type: string }[];
-    expect(q.filter(x => x.buff).length).toBe(2);
-    expect(q.filter(x => x.buff).every(x => !s.d.enemies[x.type].boss)).toBe(true);
-    for (let i = 0; i < 60 * 30 && !s.enemies.some(e => e.buff); i++) s.step(1 / 60);
-    expect(s.enemies.find(e => e.buff)).toBeTruthy();
-    expect(s.drainEvents().some(e => e.t === 'buffSpawn' && e.kind === 'hp')).toBe(true);
+    for (let i = 0; i < 600 && !s.enemies.length; i++) s.step(1 / 60);
+    expect(s.enemies[0].spd).toBeCloseTo(1.08);
   });
 
-  it('強化數量：下一波多出 6 隻怪，而且照時間排好', () => {
-    const plain = new Sim(3, curse('count'));
-    endWave(plain); plain.startWave();
-    const n0 = (plain as any).spawnQueue.length;
-    const s = new Sim(3, curse('count'));
-    endWave(s);
-    expect(s.spin()?.curse).toBe('count');
-    s.startWave();
-    const q = (s as any).spawnQueue as { at: number }[];
-    expect(q.length).toBe(n0 + 6);
-    for (let i = 1; i < q.length; i++) expect(q[i].at).toBeGreaterThanOrEqual(q[i - 1].at);
+  it('怪物數量：出怪預算變多，怪變多', () => {
+    const a = new Sim(3), b = new Sim(3, only('monster', 'count'));
+    endWave(a); a.closeSlot(); endWave(b);
+    b.coins = 100; b.spin(); b.spin(); b.spin(); b.closeSlot();
+    a.startWave(); b.startWave();
+    expect((b as any).spawnQueue.length).toBeGreaterThan((a as any).spawnQueue.length);
+  });
+});
+
+describe('拉霸機：加成貫穿整輪', () => {
+  it('換到下一張地圖加成還在', () => {
+    const s = new Sim(3, only('tower', 'damage'));
+    endWave(s); s.spin();
+    s.wave = s.totalWaves - 1; endWave(s);
+    for (let i = 0; i < 60 * 20 && s.phase !== 'build'; i++) s.step(1 / 60);
+    expect(s.level).toBe(1);
+    expect(s.boons.damage).toBe(1);
   });
 
-  it('強化速度：下一波隨機兩隻怪跑 1.8 倍快', () => {
-    const s = new Sim(3, curse('speed'));
-    endWave(s);
-    expect(s.spin()?.curse).toBe('speed');
-    s.startWave();
-    const q = (s as any).spawnQueue as { spd?: number }[];
-    expect(q.filter(x => x.spd === 1.8).length).toBe(2);
-    for (let i = 0; i < 60 * 30 && !s.enemies.some(e => e.spd > 1); i++) s.step(1 / 60);
-    const f = s.enemies.find(e => e.spd > 1)!;
-    expect(f).toBeTruthy();
-    // 跑得比同種的普通怪快
-    const d0 = f.dist; s.step(1 / 60);
-    const def = s.d.enemies[f.type];
-    if (f.foe == null && f.slow === 0 && f.haste === 0 && !def.dash && !def.hop) {
-      expect(f.dist - d0).toBeCloseTo(def.speed * s.speedMul * 1.8 / 60, 5);
-    }
-  });
-
-  it('拉霸機用獨立亂數：拉不拉都不改變下一波出怪', () => {
+  it('拉不拉都不改變出怪順序（獨立亂數）', () => {
     const wave = (pull: boolean) => {
       const s = new Sim(9, only('nothing'));
       endWave(s);
-      if (pull) for (let i = 0; i < 5; i++) s.spin();
+      if (pull) { s.coins = 100; for (let i = 0; i < 5; i++) s.spin(); }
       s.startWave();
       return JSON.stringify((s as any).spawnQueue.map((x: any) => [x.type, x.at]));
     };
@@ -163,20 +161,12 @@ describe('惡搞拉霸機', () => {
 
   it('同種子拉霸結果一樣（決定性）', () => {
     const seq = () => {
-      const s = new Sim(5); endWave(s); s.coins = 50;
+      const s = new Sim(5); endWave(s); s.coins = 500;
       const out: string[] = [];
-      for (let i = 0; i < 20 && s.slotOpen; i++) out.push(s.spin()!.prize);
+      for (let i = 0; i < 20 && s.slotOpen; i++) { const r = s.spin()!; out.push(r.prize + ':' + r.boon); }
       return out.join(',');
     };
     expect(seq()).toBe(seq());
-  });
-
-  it('金幣不到 5 時波次結束不出現拉霸機', () => {
-    const s = new Sim(3);
-    s.startWave(); s.coins = -999; // 結算後仍不到 5
-    (s as any).spawnQueue = []; s.enemies = []; s.step(1 / 60);
-    expect(s.phase).toBe('build');
-    expect(s.slotOpen).toBe(false);
   });
 
   it('怪物強度每波上升（開波顯示用）', () => {
@@ -184,15 +174,5 @@ describe('惡搞拉霸機', () => {
     const seen: number[] = [];
     for (let w = 0; w < 5; w++) { s.wave = w; s.press = 1; seen.push(s.waveStrength); }
     for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
-    s.wave = 5; s.press = 1;
-    expect(s.waveStrength).toBeCloseTo(1 + s.d.waves.hpPerWave * 4, 5);
-  });
-
-  it('最後一波（換地圖）不出現拉霸機', () => {
-    const s = new Sim(3);
-    s.wave = s.totalWaves - 1;
-    endWave(s);
-    expect(s.phase).toBe('clear');
-    expect(s.slotOpen).toBe(false);
   });
 });

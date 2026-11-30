@@ -399,7 +399,7 @@ export function startGame() {
   const slot = new SlotMachineUI();
   let slotWait = -1;
   // 結果文字直接顯示在拉霸機下方；這裡只放音效
-  slot.onResult = r => audio.play(r.prize === 'nothing' ? 'card' : r.prize === 'buff' ? 'warn' : 'coin');
+  slot.onResult = r => audio.play(r.prize === 'nothing' ? 'card' : r.prize === 'monster' ? 'warn' : 'coin');
   // 開啟網頁先看到進入遊戲畫面（遊戲名稱＋三句簡介），按下才進到挑塔
   if (!flags.wave && !flags.ff) { ui.paused = true; new TitleScreen().show(() => pickTowers()); }
 
@@ -486,8 +486,8 @@ export function startGame() {
           ui.flyCoins(sx, sy, ev.amount);
         } else if (ev.t === 'slotOpen') {
           if (!flags.ff) slotWait = 0.9; // 等結算金幣飛完再跳出來
-        } else if (ev.t === 'buffSpawn') {
-          ui.toast(`拉霸機強化的${ev.kind === 'speed' ? '飛毛腿' : '超壯'}${sim.d.enemies[ev.type]?.name ?? '卡皮'}登場了！`, 2600);
+        } else if (ev.t === 'regen') {
+          ui.toast(`拉霸機加成：橘子回復 +${ev.amount}`, 2000);
         } else if (ev.t === 'waveEnd') {
           const bonus = 45 + ev.wave * 12;
           ui.flyCoins(window.innerWidth * 0.5, window.innerHeight * 0.65, bonus);

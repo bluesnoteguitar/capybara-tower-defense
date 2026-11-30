@@ -1,5 +1,5 @@
 // 72 介面：完全去背極簡風格，數字與圖示直接浮在戰場上，點塔位時選單浮在塔旁邊
-import type { Sim, TowerType } from '../logic/sim';
+import type { Sim, TowerType, Boon } from '../logic/sim';
 import { isUserMuted, toggleUserMute } from '../audio/80-audio';
 import { icon } from './71-icons';
 
@@ -187,12 +187,13 @@ export class UI {
     const muted = isUserMuted();
     const rem = s.phase === 'wave' ? s.remaining : -1;
     const shownCoins = Math.max(0, s.coins - this.pendingCoins);
-    const hk = [s.wave, s.level, shownCoins, s.oranges, this.speed, s.phase, this.paused, muted, rem, s.press.toFixed(2)].join('|');
+    const B = s.boons;
+    const hk = [s.wave, s.level, shownCoins, s.oranges, this.speed, s.phase, this.paused, muted, rem, s.press.toFixed(2), Object.values(B).join(',')].join('|');
     if (hk !== this.hudKey) {
       this.hudKey = hk;
       const bossMark = s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? `・${icon('crown', 14)} Boss` : '';
       const mapText = (s.levelName.length > 3 || s.level >= 9 || bossMark) ? `地圖 ${s.level + 1}・${esc(s.levelName)}` : `第 ${s.level + 1} 張地圖・${esc(s.levelName)}`;
-      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>${mapText}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
+      this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>${mapText}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span>${this.boonLines(s)}</div>
         <div class="hr"><b class="coin">${icon('coin', 20)}${shownCoins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
         <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${icon(this.paused ? 'play' : 'pause', 18)}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic${muted ? ' on' : ''}" data-a="mute" aria-label="${muted ? '開啟音效' : '靜音'}">${icon(muted ? 'soundOff' : 'soundOn', 18)}</button><button class="ic" data-a="view" aria-label="回到全圖">${icon('fit', 18)}</button></div></div>`;
       if (rem >= 0) { this.remEl.textContent = `剩 ${rem} 隻`; this.remEl.hidden = false; }
@@ -329,6 +330,25 @@ export class UI {
     this.overlay.innerHTML = `<div class="box"><h3>確定要放棄這一局嗎？</h3>
       <p>放棄後將回到開局挑塔畫面，本局進度不會保留。</p>
       <div class="cfm-row"><button data-a="cancelQuit">取消</button><button class="danger" data-a="quit">確定放棄</button></div></div>`;
+  }
+
+  /** 拉霸機累積的加成：好的（綠）一行、怪物變強（紅）一行；都沒有就不顯示 */
+  private boonLines(s: Sim): string {
+    const pct = (b: Boon) => `+${Math.round((s.boonMul(b) - 1) * 100)}%`;
+    const B = s.boons;
+    const good: string[] = [], bad: string[] = [];
+    if (B.damage) good.push(`攻擊${pct('damage')}`);
+    if (B.rate) good.push(`射速${pct('rate')}`);
+    if (B.range) good.push(`射程${pct('range')}`);
+    if (B.coins) good.push(`金幣${pct('coins')}`);
+    if (B.regen) good.push(`橘子每波+${s.regenPerWave}`);
+    if (B.hp) bad.push(`血量${pct('hp')}`);
+    if (B.speed) bad.push(`跑速${pct('speed')}`);
+    if (B.count) bad.push(`數量${pct('count')}`);
+    if (!good.length && !bad.length) return '';
+    const items = (xs: string[]) => xs.map(x => `<i>${x}</i>`).join('');
+    return (good.length ? `<span class="boon good">加成・${items(good)}</span>` : '')
+      + (bad.length ? `<span class="boon bad">怪物・${items(bad)}</span>` : '');
   }
 
   private end(s: Sim) {
