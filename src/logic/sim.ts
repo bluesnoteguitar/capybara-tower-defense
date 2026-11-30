@@ -278,18 +278,26 @@ export class Sim {
     for (const e of this.enemies) if (e.alive) n++;
     return n;
   }
-  /** 這一波普通怪的血量倍率（相對第 1 張地圖第 1 波）：波數成長 × 地圖加成 × 動態難度；畫面開波時顯示給玩家看 */
+  /** 這一波普通怪的血量倍率（相對這張地圖第 1 波）：波數成長 × 動態難度；畫面開波時顯示給玩家看。
+   *  不含地圖倍率：各地圖小怪基礎血量不同，倍率數字跨地圖比較沒有意義（換地圖改顯示 mapStars） */
   get waveStrength(): number {
     const w = Math.max(1, this.wave), P = this.d.waves.press;
     const ph = P?.enabled ? 1 - (P.hpWeight ?? 0) + (P.hpWeight ?? 0) * this.press : 1;
-    return (1 + this.d.waves.hpPerWave * (w - 1)) * this.lv.hp * ph;
+    return (1 + this.d.waves.hpPerWave * (w - 1)) * ph;
   }
+  /** 這張地圖的難度星等（第幾張地圖＝幾顆星，第二輪起 5 顆）：換地圖橫幅顯示 */
+  get mapStars(): number { return Math.min(5, this.level + 1); }
   /** 這張地圖的難度倍率（怪物血量、預算、近戰傷害） */
   private get lv() {
     const L = this.d.levels ?? {};
+    // 有逐張設定（mapHp／mapBudget）就照表：每張地圖的小怪不同，強度要一張一張調才會穩定上升；
+    // 打完一輪（5 張）再從頭時，整體再乘上 roundMul。沒設定就用舊的線性成長
+    const n = L.mapHp?.length ?? 0;
+    const round = n ? Math.floor(this.level / n) : 0;
+    const rm = Math.pow(L.roundMul ?? 1.6, round);
     return {
-      hp: 1 + (L.hpPerLevel ?? 0) * this.level,
-      budget: 1 + (L.budgetPerLevel ?? 0) * this.level,
+      hp: n ? L.mapHp[this.level % n] * rm : 1 + (L.hpPerLevel ?? 0) * this.level,
+      budget: L.mapBudget?.length ? L.mapBudget[this.level % L.mapBudget.length] * rm : 1 + (L.budgetPerLevel ?? 0) * this.level,
       melee: (L.meleeBase ?? 1) + (L.meleePerLevel ?? 0) * this.level,
     };
   }

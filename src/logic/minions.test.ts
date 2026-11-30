@@ -45,3 +45,19 @@ describe('每張地圖自己的小怪', () => {
     for (const t of seen) expect(Object.keys(M[0])).toContain(t);
   });
 });
+
+describe('換地圖難度上升', () => {
+  it('難度星等一張比一張多，第二輪維持 5 顆', () => {
+    const s = new Sim(1);
+    const stars = [0, 1, 2, 3, 4, 5, 7].map(l => { s.level = l; return s.mapStars; });
+    expect(stars).toEqual([1, 2, 3, 4, 5, 5, 5]);
+  });
+
+  it('第二輪（第 6 張）比第一輪同一張更硬（×roundMul）', () => {
+    const a = new Sim(4), b = new Sim(4);
+    b.level = defaultData.levels.mapHp.length;
+    a.startWave(); b.startWave();
+    const qa = (a as any).spawnQueue[0].hpMul, qb = (b as any).spawnQueue[0].hpMul;
+    expect(qb).toBeCloseTo(qa * defaultData.levels.roundMul);
+  });
+});
