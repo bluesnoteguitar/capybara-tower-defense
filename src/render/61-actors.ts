@@ -10,6 +10,8 @@ import { Terrain, toWorld, PX } from './30-terrain';
 import * as audio from '../audio/80-audio';
 
 /** 敵人種類 → 外觀髒度上限與體型 */
+/** 拉霸機強化過的怪物：畫面放大倍率 */
+const BUFF_SCALE = 1.45;
 const ACTOR_SCALE = 0.5; // 製作人：地圖不夠大，怪物再縮小（原 0.7）
 const LOOK: Record<string, { dirt: number; scale: number }> = {
   clean: { dirt: 0.25, scale: 0.78 }, half: { dirt: 0.62, scale: 0.86 }, full: { dirt: 1, scale: 0.96 }, okapika: { dirt: 1, scale: 1.75 },
@@ -286,7 +288,7 @@ export class Actors {
       alive.add(e.id);
       let view = this.views.get(e.id);
       const p = toWorld(e.x, e.y, this.v);
-      if (!view) { view = { c: this.acquire(e.type), x: p.x, z: p.z, type: e.type }; this.views.set(e.id, view); }
+      if (!view) { view = { c: this.acquire(e.type), x: p.x, z: p.z, type: e.type }; this.views.set(e.id, view); if (e.buff) view.c.root.scale.multiplyScalar(BUFF_SCALE); }
       const c = view.c, dx = p.x - view.x, dz = p.z - view.z, sp = Math.hypot(dx, dz) / Math.max(dt, 1e-4);
       if (sp > 0.02) {
         const want = Math.atan2(dx, dz);
