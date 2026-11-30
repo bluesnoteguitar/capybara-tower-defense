@@ -165,6 +165,8 @@ export class Sim {
   /** carryPress：上一局輸掉時帶過來的壓力值（Cinderwatch：輸了 ×0.85、最低 0.8） */
   /** 這一局帶出戰的塔（開局後不能換，換地圖也沿用） */
   readonly loadout: TowerType[];
+  /** 全體怪物移動速度倍率（data/levels.json 的 enemySpeedMul；路線改成大 U 後變短，用它補回怪物在路上的時間） */
+  get speedMul(): number { return this.d.levels?.enemySpeedMul ?? 1; }
 
   constructor(seed = 1, data: GameData = defaultData, carryPress = 1, loadout: TowerType[] = DEFAULT_LOADOUT) {
     this.d = data;
@@ -681,7 +683,7 @@ export class Sim {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const def = this.d.enemies[e.type];
-      let speed = def.speed * (1 + e.haste);
+      let speed = def.speed * this.speedMul * (1 + e.haste);
       if (def.frenzy) speed *= 1 + def.frenzy * (1 - e.hp / e.maxHp);
       if (def.hop) { if (e.foe == null) e.hop = (e.hop + dt * def.hop[0] * (1 - e.slow * 0.6)) % 1; speed *= e.hop > 0.22 && e.hop < 0.62 ? def.hop[1] : 0.1; }
       if (def.ghost) {
@@ -793,7 +795,7 @@ export class Sim {
         const e = inRange[0];
         const dist = Math.hypot(e.x - t.x, e.y - t.y);
         const T = 0.5 + dist / 380;
-        const lead = e.foe != null ? 0 : this.d.enemies[e.type].speed * (1 - e.slow) * T * 0.9;
+        const lead = e.foe != null ? 0 : this.d.enemies[e.type].speed * this.speedMul * (1 - e.slow) * T * 0.9;
         const q = this.posAt(Math.min(this.pathLength, e.dist + lead));
         t.angle = Math.atan2(q.y - t.y, q.x - t.x);
         this.projectiles.push(this.proj({
