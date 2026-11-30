@@ -156,6 +156,8 @@ export function startGame() {
     yaw: ((flags.yaw ?? 45) * Math.PI) / 180, elev: ((flags.elev ?? 42) * Math.PI) / 180, dist: 40,
     x: 0, z: 0, zoom: 1, base: 12, aspect: 1, manual: false, tx: 0, tz: 0, tzoom: 1,
   };
+  // 雙指縮放範圍：製作人要能放大到很接近怪物本體（怪物縮成 0.5 倍後，原本上限 3.7 太遠）
+  const ZOOM_MIN = 0.52, ZOOM_MAX = 14;
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 90);
   const cd = new THREE.Vector3(), cr = new THREE.Vector3(), cu = new THREE.Vector3(), ct = new THREE.Vector3();
   const BOARD_W = FIELD_W + 0.7, BOARD_D = FIELD_H + 0.7;
@@ -216,7 +218,7 @@ export function startGame() {
     return ray.ray.intersectPlane(ground, out);
   }
   const clampCam = () => {
-    CAM.tzoom = Math.min(3.7, Math.max(0.52, CAM.tzoom));
+    CAM.tzoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, CAM.tzoom));
     CAM.tx = Math.max(-BOARD_W / 2, Math.min(BOARD_W / 2, CAM.tx));
     CAM.tz = Math.max(-BOARD_D / 2, Math.min(BOARD_D / 2, CAM.tz));
   };
@@ -240,7 +242,7 @@ export function startGame() {
     savedCam = null; camFocus = false;
     CAM.manual = true;
     const before = groundAt(clientX, clientY);
-    const z0 = CAM.tzoom; CAM.tzoom = Math.min(3.7, Math.max(0.52, z0 * f));
+    const z0 = CAM.tzoom; CAM.tzoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z0 * f));
     CAM.zoom = CAM.tzoom; CAM.x = CAM.tx; CAM.z = CAM.tz; applyCamera(0, 0);
     const after = groundAt(clientX, clientY);
     if (before && after) { CAM.tx += before.x - after.x; CAM.tz += before.z - after.z; }
