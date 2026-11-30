@@ -140,7 +140,7 @@ button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 /* 提示（§4.5）：頂部置中浮動文字 */
 .toast{position:fixed;left:50%;top:max(126px,calc(env(safe-area-inset-top) + 118px));transform:translateX(-50%);background:transparent;border:0;padding:var(--s1) var(--s3);font-weight:600;font-size:15px;color:var(--label-1);text-shadow:var(--field-shadow);white-space:normal;max-width:88vw;text-align:center;display:inline-flex;align-items:center;justify-content:center;gap:8px;animation:tst 2.6s var(--spring) forwards}
 .toast-thumb{width:32px;height:32px;object-fit:contain;flex:none;filter:var(--icon-shadow)}
-.coin-fly{position:fixed;left:0;top:0;pointer-events:none;z-index:6;color:var(--teal);filter:var(--icon-shadow);will-change:transform}
+.coin-fly{position:fixed;left:0;top:0;pointer-events:none;z-index:6;color:var(--yellow);filter:var(--icon-shadow);will-change:transform}
 .hr .coin.bump{animation:coinBump 220ms var(--spring)}
 @keyframes coinBump{0%{transform:scale(1)}45%{transform:scale(1.15)}100%{transform:scale(1)}}
 @keyframes tst{0%{opacity:0;transform:translate(-50%,-12px)}12%{opacity:1;transform:translate(-50%,0)}82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
@@ -161,7 +161,7 @@ button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 
 #floats{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
 .float{position:absolute;transform:translate(-50%,-50%);font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:var(--field-shadow);animation:up 1s var(--ease) forwards}
-.f-coin{color:var(--teal)}.f-hurt{color:var(--red)}.f-info{color:var(--label-1)}
+.f-coin{color:var(--yellow)}.f-hurt{color:var(--red)}.f-info{color:var(--label-1)}
 
 #banner{position:fixed;left:50%;top:max(126px,calc(env(safe-area-inset-top) + 118px));transform:translateX(-50%);font-weight:600;font-size:17px;white-space:nowrap;opacity:0;pointer-events:none;z-index:6;padding:var(--s1) var(--s3);background:transparent;text-shadow:var(--field-shadow)}
 #banner.show{animation:ban 2.6s var(--spring) forwards}

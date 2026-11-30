@@ -207,7 +207,7 @@ export class LoadoutScreen {
             <div><b>撞樹扣橘子</b><span>${d.damage} 顆</span></div>
             <div><b>硬皮</b><span>${resistText}</span></div>
             <div><b>近戰攻擊</b><span>${atkText}</span></div>
-            <div><b>洗淨獎勵</b><span>${d.reward} 水滴</span></div>
+            <div><b>洗淨獎勵</b><span>${d.reward} 金幣</span></div>
           </div>
           ${abs.length ? `<div class="det-ab"><b>特殊能力</b>${abs.map(x => `<div>・${esc(x)}</div>`).join('')}</div>` : ''}
           <p class="det-note">數值為第 1 張地圖基礎值，之後的地圖會更強</p></div>`;
