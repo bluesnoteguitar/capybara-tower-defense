@@ -24,11 +24,12 @@ export interface Biome {
   weather: string[];
 }
 const H = hex;
+// 順序＝關卡順序（data/levels.json 的 names／bosses 要一致）：熔岩傷痕是唯一的暗地圖，作為最終魔王關
 export const BIOMES: Biome[] = [
-  { key: 'ash', name: '灰燼山道', sky: 0x1a1d29, skyGloom: 0x23252c, hemi: [0x6d83bd, 0x3a342e, 1.25], moon: [0xa9c0f6, 1.45], fire: 1.15, expo: 1.08, day: false,
-    grass: H(0x6f6a5e), grassD: H(0x4c4a44), grassL: H(0x8a8473), dirt: H(0x5b5048), wall: H(0x4a3f38), rock: H(0x3c3f4c), stone: H(0x8f8474),
+  { key: 'ash', name: '灰燼山道', sky: 0xd9cbbd, skyGloom: 0xb5aaa0, hemi: [0xf4e8dc, 0x6e5e50, 1.4], moon: [0xffe0bc, 2.35], fire: 0.35, expo: 0.9, day: true, // 清晨：火山灰微微飄落的暖色晨光
+    grass: H(0x9a917f), grassD: H(0x7a7262), grassL: H(0xb4ab96), dirt: H(0x86725f), wall: H(0x6a594b), rock: H(0x5a5a62), stone: H(0xb0a48f),
     flowers: 0.12, flowerA: H(0xff7a3a), flowerB: H(0xb7a98f), bushes: 0.45, bushA: H(0x3d3a34), bushB: H(0x55504a),
-    puddles: 6, pool: H(0x2b2a2e), poolL: H(0x3a3a40), poolGlow: false, braziers: 11, weather: ['ashfall', 'embers', 'ashfall'] },
+    puddles: 6, pool: H(0x2b2a2e), poolL: H(0x3a3a40), poolGlow: false, braziers: 4, weather: ['ashfall', 'embers', 'ashfall'] },
   { key: 'frost', name: '霜落雪原', sky: 0xbcd4ea, skyGloom: 0x9aa8b8, hemi: [0xdbe9ff, 0x8a96a8, 1.35], moon: [0xffe8cc, 2.3], fire: 0.3, expo: 0.88, day: true, // 早晨：低角度暖陽照在雪上
     grass: H(0xc9d4e0), grassD: H(0x9aa8ba), grassL: H(0xe4ecf4), dirt: H(0x7a808c), wall: H(0x5d6678), rock: H(0x454e60), stone: H(0x9aa7b8),
     flowers: 0.05, flowerA: H(0xbfe3ff), flowerB: H(0xffffff), bushes: 0.6, bushA: H(0x2c4a46), bushB: H(0x3d5e58),
@@ -37,14 +38,14 @@ export const BIOMES: Biome[] = [
     grass: H(0x5f7a42), grassD: H(0x4a6236), grassL: H(0x7c9450), dirt: H(0x4a4430), wall: H(0x33301f), rock: H(0x2c3226), stone: H(0x5c6858),
     flowers: 0.25, flowerA: H(0xc8f07a), flowerB: H(0x9a7ad0), bushes: 0.9, bushA: H(0x2a4620), bushB: H(0x3c5a2a),
     puddles: 18, pool: H(0x1f3322), poolL: H(0x34502e), poolGlow: false, braziers: 3, weather: ['fog', 'fireflies', 'drizzle'] },
-  { key: 'lava', name: '熔岩傷痕', sky: 0x1c0d0a, skyGloom: 0x241412, hemi: [0x9a7068, 0x3a2018, 1.2], moon: [0xffc0a0, 1.25], fire: 1.3, expo: 1.15, day: false,
-    grass: H(0x524440), grassD: H(0x3a302c), grassL: H(0x6a5850), dirt: H(0x4a3028), wall: H(0x2c1e1a), rock: H(0x221816), stone: H(0x5a4a44),
-    flowers: 0.1, flowerA: H(0xff5a1e), flowerB: H(0xffb03a), bushes: 0.2, bushA: H(0x2a2220), bushB: H(0x3a2a24),
-    puddles: 14, pool: H(0xff5a14), poolL: H(0xffc040), poolGlow: true, braziers: 10, weather: ['lavaburst', 'embers', 'ashrain'] },
   { key: 'dusk', name: '烈日沙漠', sky: 0xa9d2ee, skyGloom: 0xc4b294, hemi: [0xd8ecff, 0x9a7a54, 1.4], moon: [0xfff4e0, 2.7], fire: 0.25, expo: 0.85, day: true, // 正午烈日
     grass: H(0xd6b886), grassD: H(0xb8966a), grassL: H(0xe8d0a4), dirt: H(0xa8825a), wall: H(0x8a5a38), rock: H(0x6a4430), stone: H(0xc49a6e),
     flowers: 0.08, flowerA: H(0xff6a8a), flowerB: H(0xffe0a0), bushes: 0.35, bushA: H(0x6a7a3a), bushB: H(0x88904a),
     puddles: 2, pool: H(0x3a7a8a), poolL: H(0x70b0b8), poolGlow: false, braziers: 3, weather: ['dust', 'dust', 'sandstorm'] },
+  { key: 'lava', name: '熔岩傷痕', sky: 0x1c0d0a, skyGloom: 0x241412, hemi: [0x9a7068, 0x3a2018, 1.2], moon: [0xffc0a0, 1.25], fire: 1.3, expo: 1.15, day: false,
+    grass: H(0x524440), grassD: H(0x3a302c), grassL: H(0x6a5850), dirt: H(0x4a3028), wall: H(0x2c1e1a), rock: H(0x221816), stone: H(0x5a4a44),
+    flowers: 0.1, flowerA: H(0xff5a1e), flowerB: H(0xffb03a), bushes: 0.2, bushA: H(0x2a2220), bushB: H(0x3a2a24),
+    puddles: 14, pool: H(0xff5a14), poolL: H(0xffc040), poolGlow: true, braziers: 10, weather: ['lavaburst', 'embers', 'ashrain'] },
 ];
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);

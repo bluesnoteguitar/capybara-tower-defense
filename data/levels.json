@@ -4,8 +4,8 @@
     "灰燼山道",
     "霜落雪原",
     "沼澤",
-    "熔岩傷痕",
-    "烈日沙漠"
+    "烈日沙漠",
+    "熔岩傷痕"
   ],
   "clearTime": 1.2,
   "crumbleTime": 2.8,
@@ -22,7 +22,7 @@
     "okapika",
     "frostking",
     "queen",
-    "magma",
-    "pharaoh"
+    "pharaoh",
+    "magma"
   ]
 }

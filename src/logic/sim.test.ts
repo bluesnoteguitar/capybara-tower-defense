@@ -364,11 +364,11 @@ describe('製作人模式', () => {
   });
   it('換地圖：清空戰場、播放組起動畫，之後回到佈陣且金幣依地圖重置', () => {
     const s = new Sim(3); s.coins = 999; s.build(0, 'watergun');
-    s.debugSetLevel(3);
+    s.debugSetLevel(4);
     expect(s.phase).toBe('rise'); expect(s.towers.length).toBe(0); expect(s.levelName).toBe('熔岩傷痕');
     for (let i = 0; i < 60 * 5 && s.phase !== 'build'; i++) s.step(1 / 60);
     expect(s.phase).toBe('build');
-    expect(s.coins).toBe(s.d.waves.startCoins + s.d.levels.coinsPerLevel * 3);
+    expect(s.coins).toBe(s.d.waves.startCoins + s.d.levels.coinsPerLevel * 4);
     expect(s.bossType).toBe('magma');
   });
   it('Boss 紀錄：被洗乾淨時記下存活時間與走到哪裡', () => {
@@ -630,7 +630,7 @@ describe('A19 Boss 出場與首次技能計時', () => {
       [0, 'okapika', 'dashWarn'],
       [1, 'frostking', 'stomp'],
       [2, 'queen', 'summon'],
-      [3, 'magma', 'bossRoar'],
+      [4, 'magma', 'bossRoar'], // 熔岩傷痕改為第 5 張（最終魔王關）
     ];
     for (const [level, bossType, expectedSkill] of cases) {
       const s = new Sim(42);
