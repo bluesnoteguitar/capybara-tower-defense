@@ -2,11 +2,42 @@
   "enabled": true,
   "cost": 1,
   "prizes": {
-    "nothing": { "weight": 28 },
-    "coins": { "weight": 24, "amount": 8 },
-    "orange": { "weight": 15, "amount": 1, "fullCoins": 5 },
-    "upgrade": { "weight": 12, "fallbackCoins": 10 },
-    "buff": { "weight": 18, "hpMul": 2.5 },
-    "jackpot": { "weight": 3, "amount": 40 }
+    "nothing": {
+      "weight": 28
+    },
+    "coins": {
+      "weight": 24,
+      "amount": 8
+    },
+    "orange": {
+      "weight": 15,
+      "amount": 1,
+      "fullCoins": 5
+    },
+    "upgrade": {
+      "weight": 12,
+      "fallbackCoins": 10
+    },
+    "buff": {
+      "weight": 18,
+      "kinds": {
+        "hp": {
+          "weight": 1,
+          "hpMul": 2.5
+        },
+        "count": {
+          "weight": 1,
+          "extra": 3
+        },
+        "speed": {
+          "weight": 1,
+          "speedMul": 1.5
+        }
+      }
+    },
+    "jackpot": {
+      "weight": 3,
+      "amount": 40
+    }
   }
 }

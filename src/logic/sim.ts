@@ -35,7 +35,11 @@ export const SLOT_PRIZES: SlotPrize[] = ['nothing', 'coins', 'orange', 'upgrade'
 /** 一次拉霸的結果：prize＝抽到的獎、got＝實際給的（升級沒塔可升、橘子已滿時改給水滴幣） */
 export interface SlotResult {
   prize: SlotPrize; got: SlotPrize; coins: number; oranges: number; towerId: number | null;
+  /** 抽到髒卡皮時是哪一種強化：hp 血量變多、count 多出幾隻、speed 跑更快 */
+  curse: SlotCurse | null;
 }
+export type SlotCurse = 'hp' | 'count' | 'speed';
+export const SLOT_CURSES: SlotCurse[] = ['hp', 'count', 'speed'];
 
 export interface Enemy {
   id: number; type: EnemyType; hp: number; maxHp: number;
@@ -55,8 +59,10 @@ export interface Enemy {
   hop: number; eth: boolean; ghostT: number; lastHit: number; haste: number;
   /** 飛行（不走地面）：水球、勇士碰不到 */
   fly: boolean;
-  /** 被拉霸機強化過（血量加倍、畫面放大） */
+  /** 被拉霸機強化過血量（畫面放大） */
   buff: boolean;
+  /** 移動速度倍率（拉霸機的加速強化，平常 1） */
+  spd: number;
   /** Boss 技能（跺地、召喚）倒數 */
   skillT: number;
   alive: boolean;
@@ -131,7 +137,7 @@ export type SimEvent =
   | { t: 'slotOpen' }
   | { t: 'slot'; result: SlotResult }
   | { t: 'slotClose' }
-  | { t: 'buffSpawn'; id: number; type: EnemyType }
+  | { t: 'buffSpawn'; id: number; type: EnemyType; kind: SlotCurse }
   | { t: 'phase'; phase: Phase };
 
 const SOLDIER_SPEED = 90; // px/秒
@@ -178,8 +184,8 @@ export class Sim {
   bossLog: BossRecord[] = [];
   /** 拉霸機是否開著（每波結束出現；自行取消或水滴幣不足才關） */
   slotOpen = false;
-  /** 下一波要強化幾隻怪（拉霸機抽到 buff 累積） */
-  slotCurse = 0;
+  /** 下一波累積的強化（拉霸機抽到髒卡皮）：血量變多幾隻、多出幾批、加速幾隻 */
+  slotCurse: Record<SlotCurse, number> = { hp: 0, count: 0, speed: 0 };
   /** 拉霸機專用亂數：跟波次亂數分開，玩不玩拉霸都不會改變出怪 */
   private slotRng: () => number;
   private bossNow: { id: number; type: EnemyType; t0: number; maxPath: number; maxHp: number } | null = null;
@@ -443,7 +449,7 @@ export class Sim {
     for (const k of SLOT_PRIZES) total += P[k]?.weight ?? 0;
     let r = this.slotRng() * total, prize: SlotPrize = 'nothing';
     for (const k of SLOT_PRIZES) { r -= P[k]?.weight ?? 0; if (r < 0) { prize = k; break; } }
-    const res: SlotResult = { prize, got: prize, coins: 0, oranges: 0, towerId: null };
+    const res: SlotResult = { prize, got: prize, coins: 0, oranges: 0, towerId: null, curse: null };
     const give = (n: number) => { res.got = res.got === 'jackpot' ? 'jackpot' : 'coins'; res.coins += n; this.coins += n; this.stats.coinsEarned += n; };
     if (prize === 'coins' || prize === 'jackpot') give(P[prize].amount);
     else if (prize === 'orange') {
@@ -456,7 +462,15 @@ export class Sim {
         this.levelUp(t, this.needsBranch(t) ? (this.slotRng() < 0.5 ? 0 : 1) : -1);
         res.towerId = t.id;
       } else give(P.upgrade.fallbackCoins);
-    } else if (prize === 'buff') this.slotCurse++;
+    } else if (prize === 'buff') {
+      // 三種強化依權重抽一種
+      const K = P.buff.kinds;
+      let tw = 0; for (const k of SLOT_CURSES) tw += K[k]?.weight ?? 0;
+      let q = this.slotRng() * tw, kind: SlotCurse = 'hp';
+      for (const k of SLOT_CURSES) { q -= K[k]?.weight ?? 0; if (q < 0) { kind = k; break; } }
+      this.slotCurse[kind]++;
+      res.curse = kind;
+    }
     this.events.push({ t: 'slot', result: res });
     if (this.coins < cost) this.closeSlot();
     return res;
@@ -467,16 +481,28 @@ export class Sim {
     this.slotOpen = false;
     this.events.push({ t: 'slotClose' });
   }
-  /** 開波時把累積的強化套到隨機幾隻（非 Boss）怪身上 */
+  /** 開波時把累積的強化套到這一波：多出幾隻（count）、隨機幾隻血量變多（hp）、隨機幾隻跑更快（speed）；Boss 不受影響 */
   private applyCurse() {
-    if (this.slotCurse <= 0) return;
-    const mul = this.d.slots?.prizes?.buff?.hpMul ?? 2;
-    const pool = this.spawnQueue.filter(s => !s.buff && !this.d.enemies[s.type].boss);
-    for (let k = 0; k < this.slotCurse && pool.length; k++) {
-      const s = pool.splice(Math.floor(this.slotRng() * pool.length), 1)[0];
-      s.buff = true; s.hpMul *= mul;
+    const C = this.slotCurse;
+    if (!C.hp && !C.count && !C.speed) return;
+    const K = this.d.slots?.prizes?.buff?.kinds ?? {};
+    const q = this.spawnQueue;
+    const normal = () => q.filter(s => !this.d.enemies[s.type].boss);
+    // 多出來的怪：複製這一波的隨機普通怪，插在整波出怪時間之間
+    const base = normal();
+    const last = q.length ? q[q.length - 1].at : 0;
+    for (let k = 0; k < C.count * (K.count?.extra ?? 3) && base.length; k++) {
+      const src = base[Math.floor(this.slotRng() * base.length)];
+      q.push({ ...src, at: this.slotRng() * Math.max(1, last), buff: false, spd: 1 });
     }
-    this.slotCurse = 0;
+    q.sort((a, b) => a.at - b.at);
+    const pick = (n: number, ok: (s: Spawn) => boolean, apply: (s: Spawn) => void) => {
+      const pool = normal().filter(ok);
+      for (let k = 0; k < n && pool.length; k++) apply(pool.splice(Math.floor(this.slotRng() * pool.length), 1)[0]);
+    };
+    pick(C.hp, s => !s.buff, s => { s.buff = true; s.hpMul *= K.hp?.hpMul ?? 2; });
+    pick(C.speed, s => (s.spd ?? 1) === 1, s => { s.spd = K.speed?.speedMul ?? 1.5; });
+    this.slotCurse = { hp: 0, count: 0, speed: 0 };
   }
   sell(towerId: number): boolean {
     const i = this.towers.findIndex(t => t.id === towerId);
@@ -528,7 +554,7 @@ export class Sim {
     }
   }
 
-  private spawn(type: EnemyType, hpMul = 1, dist = 0, buff = false) {
+  private spawn(type: EnemyType, hpMul = 1, dist = 0, buff = false, spd = 1) {
     const def = this.d.enemies[type];
     const pos = this.posAt(dist);
     if (!this.seen.has(type)) { this.seen.add(type); this.events.push({ t: 'newFoe', type }); }
@@ -542,9 +568,9 @@ export class Sim {
       dashTimer: def.dash ? (bossDef ? firstCast : a + this.rng() * (b - a)) : 0, dashDamageAcc: 0,
       foe: null, engaged: 0, atkCd: def.atkT ?? 1, hpMul,
       hop: this.rng(), eth: false, ghostT: def.ghost ? this.rng() * (def.ghost[0] + def.ghost[1]) : 0, lastHit: -9, haste: 0,
-      fly: !!def.fly, buff, skillT: bossDef && (def.stomp || def.summon || !def.dash) ? firstCast : 0, alive: true,
+      fly: !!def.fly, buff, spd, skillT: bossDef && (def.stomp || def.summon || !def.dash) ? firstCast : 0, alive: true,
     });
-    if (buff) { const e = this.enemies[this.enemies.length - 1]; this.events.push({ t: 'buffSpawn', id: e.id, type }); }
+    if (buff || spd > 1) { const e = this.enemies[this.enemies.length - 1]; this.events.push({ t: 'buffSpawn', id: e.id, type, kind: buff ? 'hp' : 'speed' }); }
     if (bossDef) {
       const e = this.enemies[this.enemies.length - 1];
       this.bossNow = { id: e.id, type, t0: this.time, maxPath: 0, maxHp: e.maxHp };
@@ -582,7 +608,7 @@ export class Sim {
   private onDeath(e: Enemy, def: any) {
     if (def.split) {
       const [type, n] = def.split as [EnemyType, number];
-      const mul = e.buff ? e.hpMul / (this.d.slots?.prizes?.buff?.hpMul ?? 1) : e.hpMul;
+      const mul = e.buff ? e.hpMul / (this.d.slots?.prizes?.buff?.kinds?.hp?.hpMul ?? 1) : e.hpMul;
       for (let i = 0; i < n; i++) this.spawn(type, mul, Math.max(0, e.dist - 6 - i * 12));
       this.events.push({ t: 'split', x: e.x, y: e.y });
     }
@@ -744,7 +770,7 @@ export class Sim {
       this.waveTime += dt;
       while (this.spawnQueue.length && this.spawnQueue[0].at <= this.waveTime) {
         const next = this.spawnQueue.shift()!;
-        this.spawn(next.type, next.hpMul, 0, !!next.buff);
+        this.spawn(next.type, next.hpMul, 0, !!next.buff, next.spd ?? 1);
       }
     }
 
@@ -763,7 +789,7 @@ export class Sim {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const def = this.d.enemies[e.type];
-      let speed = def.speed * this.speedMul * (1 + e.haste);
+      let speed = def.speed * this.speedMul * e.spd * (1 + e.haste);
       if (def.frenzy) speed *= 1 + def.frenzy * (1 - e.hp / e.maxHp);
       if (def.hop) { if (e.foe == null) e.hop = (e.hop + dt * def.hop[0] * (1 - e.slow * 0.6)) % 1; speed *= e.hop > 0.22 && e.hop < 0.62 ? def.hop[1] : 0.1; }
       if (def.ghost) {
@@ -878,7 +904,7 @@ export class Sim {
         const e = inRange[0];
         const dist = Math.hypot(e.x - t.x, e.y - t.y);
         const T = 0.5 + dist / 380;
-        const lead = e.foe != null ? 0 : this.d.enemies[e.type].speed * this.speedMul * (1 - e.slow) * T * 0.9;
+        const lead = e.foe != null ? 0 : this.d.enemies[e.type].speed * this.speedMul * e.spd * (1 - e.slow) * T * 0.9;
         const q = this.posAt(Math.min(this.pathLength, e.dist + lead));
         t.angle = Math.atan2(q.y - t.y, q.x - t.x);
         this.projectiles.push(this.proj({

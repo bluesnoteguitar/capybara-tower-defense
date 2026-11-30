@@ -15,7 +15,7 @@ const STEP = TAU / FACES;
 const PRIZE_SYM: Record<Exclude<SlotPrize, 'nothing'>, Sym> = { coins: 'drop', orange: 'orange', upgrade: 'tower', buff: 'capy', jackpot: 'star' };
 const REEL_R = 0.8;
 
-const GOLD = COL.pharaohGold, GOLD_D = hex(0xc98a12), RED = COL.hydrantRed, RED_D = hex(0x9e2224);
+const GOLD = COL.pharaohGold, GOLD_D = hex(0xc98a12), RED = COL.slotRed, RED_D = COL.slotRedD;
 const CREAM = hex(0xfff6e0), INK = hex(0x2a1d16);
 
 /** 轉輪上的小圖案（朝 +z 面向玩家，中心在原點） */
@@ -176,7 +176,8 @@ class Machine {
       const k = clamp((now - R.t0) / R.dur, 0, 1);
       // 先快轉、最後回彈一點點停住
       const e = 1 - Math.pow(1 - k, 3);
-      const over = Math.sin(k * Math.PI) * 0.06 * (k > 0.8 ? 1 : 0);
+      // 停下前輕輕回彈（平滑，不會跳格）
+      const over = k > 0.75 ? Math.sin(((k - 0.75) / 0.25) * Math.PI) * 0.05 : 0;
       R.ang = R.from + (R.to - R.from) * e + over;
       R.g.rotation.x = R.ang;
       if (k >= 1) { R.ang = R.to % TAU; R.g.rotation.x = R.ang; R.dur = 0; } else spinning = true;
@@ -192,8 +193,12 @@ class Machine {
     const on = Math.sin(now * hz * TAU * 0.5) > 0;
     this.bulbsA.emissiveIntensity = on ? 1.4 : 0.15;
     this.bulbsB.emissiveIntensity = on ? 0.15 : 1.4;
-    if (this.party > 0) this.root.rotation.z = Math.sin(now * 40) * 0.015;
-    else this.root.rotation.z = 0;
+    // 轉動時整台機器喀啦喀啦抖動（剛拉下最大力、轉輪停下就停）；大獎時抖更兇
+    const pullKick = lt < 0.5 ? 1 - lt / 0.5 : 0;
+    const amp = this.party > 0 ? 0.05 : spinning ? 0.018 + pullKick * 0.035 : 0;
+    this.root.position.x = amp * (Math.sin(now * 53) + Math.sin(now * 37) * 0.6);
+    this.root.position.y = amp * 0.6 * Math.abs(Math.sin(now * 61));
+    this.root.rotation.z = amp * 0.35 * Math.sin(now * 47);
     this.root.rotation.y = Math.sin(now * 0.6) * 0.06;
     return spinning;
   }
@@ -379,7 +384,12 @@ export class SlotMachineUI {
         const t = r.towerId != null ? s.towers.find(q => q.id === r.towerId) : null;
         return t ? `「${s.d.towers[t.type].name}」免費升到 Lv${t.level + 1}！` : `沒有塔可以升，改給水滴幣 +${r.coins}`;
       }
-      case 'buff': return `糟糕！下一波有 ${s.slotCurse} 隻卡皮會變超壯（血量 ×${P.buff.hpMul}）`;
+      case 'buff': {
+        const K = P.buff.kinds;
+        if (r.curse === 'count') return `糟糕！下一波多來 ${s.slotCurse.count * K.count.extra} 隻卡皮`;
+        if (r.curse === 'speed') return `糟糕！下一波有 ${s.slotCurse.speed} 隻卡皮跑 ${K.speed.speedMul} 倍快`;
+        return `糟糕！下一波有 ${s.slotCurse.hp} 隻卡皮變超壯（血量 ×${K.hp.hpMul}）`;
+      }
     }
   }
 

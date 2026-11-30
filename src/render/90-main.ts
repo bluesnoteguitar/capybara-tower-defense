@@ -476,7 +476,7 @@ export function startGame() {
         } else if (ev.t === 'slotOpen') {
           if (!flags.ff) slotWait = 0.9; // 等結算水滴幣飛完再跳出來
         } else if (ev.t === 'buffSpawn') {
-          ui.toast(`拉霸機強化的超壯${sim.d.enemies[ev.type]?.name ?? '卡皮'}登場了！`, 2600);
+          ui.toast(`拉霸機強化的${ev.kind === 'speed' ? '飛毛腿' : '超壯'}${sim.d.enemies[ev.type]?.name ?? '卡皮'}登場了！`, 2600);
         } else if (ev.t === 'waveEnd') {
           const bonus = 45 + ev.wave * 12;
           ui.flyCoins(window.innerWidth * 0.5, window.innerHeight * 0.65, bonus);
