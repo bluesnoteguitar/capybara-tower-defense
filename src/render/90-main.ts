@@ -504,7 +504,7 @@ export function startGame() {
         ui.showBossIntro(def.name, def.tip ?? '');
         const b = sim.enemies.find(e => e.id === bi.id);
         if (b) { const p = toWorld(b.x, b.y); CAM.tx = p.x; CAM.tz = p.z; }
-        CAM.tzoom = 2.35; CAM.manual = true; camFocus = true; camReturn = false;
+        CAM.tzoom = 3.2; CAM.manual = true; // 怪物縮成 0.5 倍後特寫要拉更近 camFocus = true; camReturn = false;
       }
       const before = meta;
       meta = applyEvents(meta, evs, sim.d);

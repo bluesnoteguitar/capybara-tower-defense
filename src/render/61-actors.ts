@@ -10,7 +10,7 @@ import { Terrain, toWorld, PX } from './30-terrain';
 import * as audio from '../audio/80-audio';
 
 /** 敵人種類 → 外觀髒度上限與體型 */
-const ACTOR_SCALE = 0.7;
+const ACTOR_SCALE = 0.5; // 製作人：地圖不夠大，怪物再縮小（原 0.7）
 const LOOK: Record<string, { dirt: number; scale: number }> = {
   clean: { dirt: 0.25, scale: 0.78 }, half: { dirt: 0.62, scale: 0.86 }, full: { dirt: 1, scale: 0.96 }, okapika: { dirt: 1, scale: 1.75 },
   // 地區專屬 Boss（造型細修交 A10）
@@ -456,6 +456,7 @@ export class Actors {
       if (!tv) { tv = new TowerView(t.type as TowerKind); const p = toWorld(t.x, t.y); tv.root.position.set(p.x, this.terrain.slotTop[t.slot] ?? 0.09, p.z); this.group.add(tv.root); this.towers.set(t.id, tv); this.puff(p.x, p.z); }
       tv.setLevel(t.level, t.branch);
       tv.update(dt, this.fx);
+      if (tv.landed > 0) audio.play('strike', 0, 0.35);
       if (t.boost > 0 && this.rng() < dt * 2.5) {
         this.fx.spawn({ x: tv.root.position.x + this.rng.range(-0.22, 0.22), y: tv.root.position.y + 1.15, z: tv.root.position.z + this.rng.range(-0.22, 0.22), vy: 0.55, c: COL.waterW, size: 0.06, life: 0.85, g: 0 });
       }
@@ -480,7 +481,7 @@ export class Actors {
       let v = this.men.get(m.id);
       const p = toWorld(m.x, m.y, this.v);
       if (!v) {
-        v = this.menPool.pop() ?? (() => { const n = new Scrubber(this.seed++, 0.5); this.group.add(n.root); return n; })();
+        v = this.menPool.pop() ?? (() => { const n = new Scrubber(this.seed++, 0.36); this.group.add(n.root); return n; })();
         v.root.visible = true; this.men.set(m.id, v);
         const tv = this.towers.get(m.towerId);
         if (tv) { const d = tv.door.clone(); tv.root.localToWorld(d); v.root.position.copy(d); }

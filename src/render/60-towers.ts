@@ -79,6 +79,22 @@ const SOAP: [number, number, number] = [0.93, 0.62, 0.86];
 const CLOTH: [number, number, number] = [0.22, 0.42, 0.78];
 
 /** 一座塔的 3D 外觀：level 0／1／2＝Lv1～Lv3，branch -1／0／1 */
+/** 塔的外觀縮放（只改模型大小，sim 的射程、點擊範圍不變） */
+export const TOWER_SCALE = 0.65;
+
+/** 蓋塔／升級時的木鷹架（四根立柱＋橫桿） */
+function scaffoldMesh(h: number, mat: THREE.Material) {
+  return mesh(s => {
+    const w = 0.5;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s.box(0.05, h, 0.05, a * w, h / 2, b * w, COL.woodL);
+    for (let y = 0.45; y < h; y += 0.5) {
+      s.box(w * 2 + 0.05, 0.04, 0.04, 0, y, -w, COL.wood); s.box(w * 2 + 0.05, 0.04, 0.04, 0, y, w, COL.wood);
+      s.box(0.04, 0.04, w * 2 + 0.05, -w, y, 0, COL.wood); s.box(0.04, 0.04, w * 2 + 0.05, w, y, 0, COL.wood);
+    }
+    s.box(w * 1.3, 0.04, 0.22, 0, Math.min(h - 0.1, 0.95), w + 0.08, COL.woodD);
+  }, mat);
+}
+
 export class TowerView {
   root = new THREE.Group();
   turret = new THREE.Group();
@@ -101,9 +117,14 @@ export class TowerView {
   private key = '';
   private static mat = makeMat();
   private static glass = makeMat({ rough: 0.1 });
+  /** 建造動畫（參考 Cinderwatch：零件依序從空中落下疊起，旁邊有鷹架） */
+  private build: { t: number; end: number; pieces: { o: THREE.Object3D; y: number; t0: number; landed: boolean }[]; scaf: THREE.Mesh } | null = null;
+  /** 本幀落地的零件數（給 61-actors 播敲擊聲） */
+  landed = 0;
+  private built = false;
 
   constructor(public kind: TowerKind) {
-    this.root.scale.setScalar(0.85);
+    this.root.scale.setScalar(TOWER_SCALE);
     this.root.add(this.body);
     if (kind === 'watergun' || kind === 'balloon') { this.operator = new Capy(77, 0, 0.55); this.operator.setDirt(0); }
   }
@@ -376,6 +397,52 @@ export class TowerView {
       this.body.add(this.muzzle);
     }
     this.body.add(this.turret);
+    this.startBuild();
+  }
+
+  private startBuild() {
+    if (this.build) { this.body.remove(this.build.scaf); this.build.scaf.geometry.dispose(); }
+    const kids = this.body.children.filter(c => c !== this.muzzle && ((c as THREE.Mesh).isMesh || (c as THREE.Group).isGroup));
+    const n = kids.length, gap = Math.min(0.18, 1.0 / Math.max(1, n));
+    const pieces = kids.map((o, i) => { const y = o.position.y; o.visible = false; return { o, y, t0: 0.18 + i * gap, landed: false }; });
+    const box = new THREE.Box3().setFromObject(this.body);
+    const h = Math.max(0.9, Math.min(2.4, (box.max.y - box.min.y) / Math.max(1e-3, this.root.scale.y) + 0.2));
+    const scaf = scaffoldMesh(h, TowerView.mat); scaf.scale.y = 0.01; this.body.add(scaf);
+    // 第一次蓋比較慢、升級稍快
+    const slow = this.built ? 0.8 : 1;
+    for (const p of pieces) p.t0 *= slow;
+    this.build = { t: 0, end: 0.18 * slow + n * gap * slow + 0.35, pieces, scaf };
+    this.built = true;
+  }
+
+  private stepBuild(dt: number, fx?: { spawn(o: any): void }) {
+    const b = this.build; if (!b) return;
+    b.t += dt; const t = b.t;
+    const easeOutBack = (x: number) => { const c = 1.7; const u = x - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
+    b.scaf.scale.y = t < b.end - 0.25 ? Math.max(0.01, easeOutBack(Math.min(1, t / 0.3))) : Math.max(0.01, 1 - (t - (b.end - 0.25)) / 0.25);
+    for (const p of b.pieces) {
+      const u = (t - p.t0) / 0.22;
+      if (u < 0) continue;
+      p.o.visible = true;
+      if (u < 1) { p.o.position.y = p.y + (1 - u * u) * 1.8; p.o.scale.y = 1; }
+      else {
+        p.o.position.y = p.y;
+        const q = clamp((u - 1) / 0.5, 0, 1);
+        p.o.scale.y = 1 - 0.12 * Math.sin(q * Math.PI) * (1 - q);
+        if (!p.landed) {
+          p.landed = true; this.landed++;
+          if (fx) {
+            const r = this.root.position;
+            for (let k = 0; k < 4; k++) { const a = Math.random() * TAU; fx.spawn({ x: r.x + Math.cos(a) * 0.3, y: r.y + p.y * this.root.scale.y + 0.08, z: r.z + Math.sin(a) * 0.3, vx: Math.cos(a) * 0.8, vy: 0.4 + Math.random() * 0.5, vz: Math.sin(a) * 0.8, c: mulC(COL.path, 1.15), size: 0.05, life: 0.45, g: -1.5, drag: 2 }); }
+          }
+        }
+      }
+    }
+    if (t >= b.end) {
+      for (const p of b.pieces) { p.o.visible = true; p.o.position.y = p.y; p.o.scale.y = 1; }
+      this.body.remove(b.scaf); b.scaf.geometry.dispose();
+      this.build = null;
+    }
   }
 
   /** angle：sim 的射擊角（畫面座標 atan2(dy,dx)） */
@@ -389,6 +456,8 @@ export class TowerView {
   pulse() { this.spinBoost = 1; this.curtainFlip = 1; }
 
   update(dt: number, fx?: { spawn(o: any): void }) {
+    this.landed = 0;
+    this.stepBuild(dt, fx);
     let d = this.yaw - this.turret.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.turret.rotation.y += d * (1 - Math.exp(-10 * dt));
     this.recoil = damp(this.recoil, 0, 12, dt);
