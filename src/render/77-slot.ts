@@ -222,12 +222,14 @@ export class SlotMachineUI {
   private pulls = 0;
   /** 轉動中顯示的水滴幣（停下才揭曉中獎金額） */
   private shownCoins: number | null = null;
+  private spinAt = 0;
 
   constructor() {
-    this.el.id = 'slot'; this.el.hidden = true;
+    this.el.id = 'slot'; this.el.hidden = true; this.el.classList.add('out');
     const css = document.createElement('style');
     css.textContent = `
 #slot{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s2);padding:max(var(--s5),env(safe-area-inset-top)) var(--s4) max(var(--s5),env(safe-area-inset-bottom));background:var(--scrim-bg);backdrop-filter:var(--scrim-blur);-webkit-backdrop-filter:var(--scrim-blur);color:var(--label-1);text-shadow:var(--field-shadow);text-align:center;transition:opacity .25s var(--ease)}
+#slot[hidden]{display:none}
 #slot.out{opacity:0;pointer-events:none}
 #slot h2{margin:0;font-size:22px;font-weight:700;letter-spacing:.06em}
 #slot h2 em{font-style:normal;color:var(--tint);text-shadow:var(--tint-glow)}
@@ -291,7 +293,12 @@ export class SlotMachineUI {
     this.refresh();
     this.last = performance.now();
     cancelAnimationFrame(this.raf);
-    const loop = (t: number) => { if (!this.isOpen) return; this.tick(t); this.raf = requestAnimationFrame(loop); };
+    // 迴圈出錯也不能停：轉輪動畫壞掉時至少要揭曉結果、按鈕要能再按
+    const loop = () => {
+      if (!this.isOpen) return;
+      try { this.tick(performance.now()); } catch (err) { console.error(err); this.finishNow(); }
+      this.raf = requestAnimationFrame(loop);
+    };
     this.raf = requestAnimationFrame(loop);
   }
 
@@ -340,6 +347,7 @@ export class SlotMachineUI {
     this.shownCoins = before - (s.slotCost ?? 1);
     this.pulls++;
     const m = this.m, now = performance.now() / 1000;
+    this.spinAt = now;
     m.pull();
     // 決定三個轉輪停在哪：中獎＝三個一樣；銘謝惠顧＝故意差一點（常常前兩個一樣）
     let faces: number[];
@@ -375,12 +383,27 @@ export class SlotMachineUI {
     }
   }
 
+  /** 轉輪立刻停到結果（動畫出錯或轉太久時的保險） */
+  private finishNow() {
+    if (this.m) for (const R of this.m.reels) if (R.dur > 0) { R.ang = R.to % TAU; R.g.rotation.x = R.ang; R.dur = 0; }
+    if (this.m) this.m.leverT = 9;
+    this.reveal();
+  }
+
   private tick(tMs: number) {
     const dt = Math.min(0.1, (tMs - this.last) / 1000); this.last = tMs;
     const now = tMs / 1000;
     if (!this.m) return;
     const spinning = this.m.update(now, dt);
-    if (this.busy && !spinning && this.m.leverT > 0.3 && this.pending) {
+    if (this.busy && now - this.spinAt > 4) this.finishNow();
+    if (this.busy && !spinning && this.m.leverT > 0.3 && this.pending) this.reveal();
+    if (this.renderer) this.renderer.render(this.scene, this.cam);
+  }
+
+  /** 揭曉結果：顯示文字、恢復按鈕；水滴幣不夠就收起 */
+  private reveal() {
+    if (!this.pending || !this.m) return;
+    {
       const { r, text } = this.pending;
       this.pending = null;
       this.busy = false;
@@ -396,7 +419,6 @@ export class SlotMachineUI {
         setTimeout(() => this.close(false), 1600);
       }
     }
-    if (this.renderer) this.renderer.render(this.scene, this.cam);
   }
 }
 
