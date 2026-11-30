@@ -199,7 +199,7 @@ describe('橘子樹（生命數）', () => {
     const s = new Sim(1);
     expect(s.oranges).toBe(s.maxHp);
     (s as any).spawn('full');
-    const e = s.enemies[0]; e.dist = s.pathLength - 1;
+    const e = s.enemies[0]; e.dist = s.pathLength - 0.1; // 貼近終點（不依賴怪物速度）
     s.phase = 'wave';
     s.step(1 / 60);
     const ev = s.drainEvents().find(x => x.t === 'treeHit') as any;
@@ -257,7 +257,7 @@ describe('怪物行為（Cinderwatch 圖鑑）', () => {
     const s = live(); const c = put(s, 'clean', 300); put(s, 'drummer', 320);
     const d0 = c.dist; s.step(1 / 60);
     expect(c.haste).toBeCloseTo(0.3);
-    expect(c.dist - d0).toBeCloseTo((s.d.enemies.clean.speed * 1.3) / 60, 3);
+    expect(c.dist - d0).toBeCloseTo((s.d.enemies.clean.speed * s.speedMul * 1.3) / 60, 3);
   });
   it('暴躁卡皮血越少跑越快', () => {
     const s = live(); const a = put(s, 'angry', 300), b = put(s, 'angry', 300);
@@ -357,7 +357,7 @@ describe('製作人模式', () => {
   });
   it('無敵：撞樹照樣記錄傷害但橘子不少', () => {
     const s = new Sim(3); s.dev.god = true; s.phase = 'wave'; s.nextIn = -1;
-    (s as any).spawn('full', 1, s.pathLength - 1);
+    (s as any).spawn('full', 1, s.pathLength - 0.1);
     s.step(1 / 60);
     expect(s.hp).toBe(s.maxHp);
     expect(s.stats.damageTaken).toBe(s.d.enemies.full.damage);
@@ -664,5 +664,23 @@ describe('A19 Boss 出場與首次技能計時', () => {
       return log;
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe('怪物速度倍率', () => {
+  it('enemySpeedMul 會等比例影響怪物前進距離', () => {
+    const run = (mul: number) => {
+      const d = JSON.parse(JSON.stringify(defaultData));
+      d.levels.enemySpeedMul = mul;
+      const s = new Sim(5, d);
+      s.startWave();
+      for (let i = 0; i < 60 * 6; i++) s.step(1 / 60);
+      const e = s.enemies.find(x => !x.boss && !x.foe && x.slowTime <= 0);
+      return e ? { id: e.id, dist: e.dist } : null;
+    };
+    const a = run(1), b = run(0.5);
+    expect(a && b).toBeTruthy();
+    // 同一隻怪：倍率 0.5 走的距離明顯比較短（約一半；允許出場時間差造成的誤差）
+    expect(b!.dist).toBeLessThan(a!.dist * 0.75);
   });
 });
