@@ -118,12 +118,13 @@ describe('關卡轉場（碎裂→重組）', () => {
     expect(s.build(0, 'watergun')).toBe(true);
   });
 
-  it('第 2 張地圖的怪物血量較高', () => {
+  it('換地圖難度倍率照 levels.json 的 mapHp', () => {
     const a = new Sim(4), b = new Sim(4);
     b.level = 1;
     a.startWave(); b.startWave();
     const qa = (a as any).spawnQueue[0].hpMul, qb = (b as any).spawnQueue[0].hpMul;
-    expect(qb).toBeCloseTo(qa * (1 + b.d.levels.hpPerLevel));
+    const H = b.d.levels.mapHp;
+    expect(qb).toBeCloseTo(qa * H[1] / H[0]);
   });
 
   it('轉場中不能蓋塔、不能開波', () => {
