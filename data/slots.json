@@ -3,23 +3,23 @@
   "cost": 1,
   "prizes": {
     "nothing": {
-      "weight": 28
+      "weight": 15
     },
     "coins": {
-      "weight": 24,
+      "weight": 18,
       "amount": 8
     },
     "orange": {
-      "weight": 15,
+      "weight": 12,
       "amount": 1,
       "fullCoins": 5
     },
     "upgrade": {
-      "weight": 12,
+      "weight": 10,
       "fallbackCoins": 10
     },
     "buff": {
-      "weight": 18,
+      "weight": 42,
       "kinds": {
         "hp": {
           "weight": 1,
