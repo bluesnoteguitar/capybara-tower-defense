@@ -72,9 +72,9 @@ const ROAD_MAX_SUM = 24.0;
 
 /** 塔位分散距離與數量（比 A24 的 3.7 加大 ~35% 至 5.0 = 100px；數量 8–10 個） */
 const PAD_ROAD_OFF = ROAD_HALF + 2.0;
-const PAD_MIN_SPACING = 5.0;
+const PAD_MIN_SPACING = 4.6; // 照 Cinderwatch choosePads
 const PAD_MIN_COUNT = 8;
-const PAD_MAX_COUNT = 10;
+const PAD_MAX_COUNT = 11; // 照 Cinderwatch choosePads
 
 /** 大 U 評分權重 */
 const SCORE_LEN_W = 0.45;
@@ -408,7 +408,7 @@ function choosePads(road: CwRoad, stream: CwStream, minSlots: number, blocks: Po
   const off = PAD_ROAD_OFF;
   const minRoadDist = off - 0.25;
   const minRoadDistSq = minRoadDist * minRoadDist;
-  for (let s = 7.5; s < L - 3.5; s += 1.2) {
+  for (let s = 7.5; s < L - 3.5; s += 0.9) {
     const i = Math.round(s / PATH_STEP);
     const a = poly[Math.max(0, i - 2)], b = poly[Math.min(poly.length - 1, i + 2)];
     const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
@@ -421,19 +421,20 @@ function choosePads(road: CwRoad, stream: CwStream, minSlots: number, blocks: Po
       if (polyCloserThanBlocks(poly, blocks, x, z, minRoadDist, minRoadDistSq)) continue;
       if (polyMinDistSq(stream.pts, x, z) < 2.9 * 2.9) continue;
       let cov = 0;
-      for (let j = 0; j < poly.length; j += 4) if (dist2(x, z, poly[j][0], poly[j][1]) < 36) cov += PATH_STEP * 4;
+      for (let j = 0; j < poly.length; j++) if (dist2(x, z, poly[j][0], poly[j][1]) < 36) cov += PATH_STEP;
       cand.push({ x, z, s, side, cov });
     }
   }
-  const targetMin = Math.max(PAD_MIN_COUNT, Math.min(minSlots, PAD_MAX_COUNT));
+  const targetMin = PAD_MIN_COUNT; // 照 Cinderwatch：至少 8 個（minSlots 保留參數相容）
+  void minSlots;
   if (cand.length < targetMin) return null;
   cand.sort((p, q) => q.cov - p.cov);
   const pads: CwPad[] = [];
   const far = (c: CwPad, dmin: number) => pads.every(p => dist2(p.x, p.z, c.x, c.z) > dmin * dmin);
-  // 第一輪與第二輪分別強制挑出 U 字內側與外側（side = 1 與 -1），確保內外皆有塔位
-  for (const wantSide of [1, -1]) {
+  // 照 Cinderwatch：兩輪，每輪在小路前／中／後三段各挑一個「覆蓋路段最多」且夠遠的塔位，再依覆蓋度補滿
+  for (let pass = 0; pass < 2; pass++) {
     for (let third = 0; third < 3; third++) {
-      const c = cand.find(k => k.side === wantSide && Math.min(2, Math.floor((k.s / L) * 3)) === third && far(k, PAD_MIN_SPACING));
+      const c = cand.find(k => Math.min(2, Math.floor((k.s / L) * 3)) === third && far(k, PAD_MIN_SPACING));
       if (c) pads.push(c);
     }
   }
@@ -442,7 +443,6 @@ function choosePads(road: CwRoad, stream: CwStream, minSlots: number, blocks: Po
     if (far(c, PAD_MIN_SPACING)) pads.push(c);
   }
   if (pads.length < targetMin) return null;
-  if (!pads.some(k => k.side === 1) || !pads.some(k => k.side === -1)) return null;
   pads.sort((p, q) => p.s - q.s);
   return pads;
 }
