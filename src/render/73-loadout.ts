@@ -193,7 +193,10 @@ export class LoadoutScreen {
           <div class="det-stats"><div><b>體力</b><span>？？？</span></div><div><b>速度</b><span>？？？</span></div><div><b>撞樹扣橘子</b><span>？？？</span></div><div><b>硬皮</b><span>？？？</span></div><div><b>近戰攻擊</b><span>？？？</span></div><div><b>洗淨獎勵</b><span>？？？</span></div></div></div>`;
       } else {
         const bi = D.levels.bosses.indexOf(id);
-        const loc = d.boss ? `${bi >= 0 ? `${esc(D.levels.names[bi])}・` : ''}第 10 波` : `第 ${D.roster[id]?.[4] ?? 1} 波起出現`;
+        // 出現在哪：Boss＝該地圖最後一波；小怪＝自己那張地圖第幾波起
+        const mi = (D.levels.minions ?? []).findIndex((m: Record<string, number>) => id in m);
+        const loc = d.boss ? `${bi >= 0 ? `${esc(D.levels.names[bi])}・` : ''}第 ${D.waves.totalWaves} 波`
+          : mi >= 0 ? `${esc(D.levels.names[mi])}・第 ${D.levels.minions[mi][id]} 波起` : `第 ${D.roster[id]?.[4] ?? 1} 波起出現`;
         const resistText = d.resist >= 1 ? '一般' : `受傷 ×${Number(d.resist).toFixed(2)}`;
         const atkText = d.atk > 0 ? `${d.atk}／每 ${d.atkT} 秒` : '無';
         const abs = abilities(D, d);

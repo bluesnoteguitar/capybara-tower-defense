@@ -1,20 +1,20 @@
 {
-  "startCoins": 125,
+  "startCoins": 230,
   "waveBonus": [
     20,
     2
   ],
-  "totalWaves": 10,
+  "totalWaves": 5,
   "bossWaves": [
-    10
+    5
   ],
   "budgetBase": 28,
-  "budgetPerWave": 27,
-  "hpPerWave": 0.15,
+  "budgetPerWave": 18,
+  "hpPerWave": 0.1,
   "newUnlockWeightMul": 2.2,
   "heavyCost": 12,
   "heavyCapPerWave": 4,
-  "bossBudgetMul": 0.7,
+  "bossBudgetMul": 0.45,
   "press": {
     "enabled": true,
     "min": 0.6,
@@ -36,5 +36,6 @@
     "firstDelay": 20,
     "nextDelay": 6.5,
     "earlyBonusPerSec": 3
-  }
+  },
+  "bossHpMul": 0.35
 }

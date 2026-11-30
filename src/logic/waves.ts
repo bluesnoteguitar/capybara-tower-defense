@@ -14,8 +14,12 @@ export interface WaveParams {
   heavyCost: number;
   heavyCapPerWave: number;
   bossBudgetMul: number;
+  /** Boss 血量倍率（一張地圖 5 波，Boss 前累積的金幣比較少） */
+  bossHpMul?: number;
   /** 這張地圖的 Boss（依地區，見 levels.json 的 bosses） */
   bossType?: string;
+  /** 這張地圖自己的小怪與第幾波開始出現（levels.json 的 minions）；沒給就用 roster 的解鎖波 */
+  unlocks?: Record<string, number>;
   press: {
     enabled: boolean;
     min: number;
@@ -49,12 +53,13 @@ export function generateWave(
   const hpMul = 1 + params.hpPerWave * (k - 1);
 
   if (isBoss) {
-    q.push({ at: 2.2, type: (params.bossType ?? 'okapika') as EnemyType, hpMul });
+    q.push({ at: 2.2, type: (params.bossType ?? 'okapika') as EnemyType, hpMul: hpMul * (params.bossHpMul ?? 1) });
   }
 
   const menu: [EnemyType, number, RosterEntry][] = [];
   for (const [ty, r] of Object.entries(roster)) {
-    const unlock = r[4];
+    const unlock = params.unlocks ? params.unlocks[ty] : r[4];
+    if (unlock == null) continue;
     const baseWeight = r[5];
     if (k >= unlock && baseWeight > 0) {
       const mul = k === unlock && k > 1 ? params.newUnlockWeightMul : 1;

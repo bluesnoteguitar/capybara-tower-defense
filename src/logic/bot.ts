@@ -37,7 +37,7 @@ export function expertAct(sim: Sim, state: CommanderState = createCommanderState
   commanderAct(sim, state);
 }
 
-/** 跑一局（一張地圖 10 波）：守住＝勝 */
+/** 跑一局（一張地圖 5 波）：守住＝勝 */
 export function runGame(seed: number, policy: 'novice' | 'expert', speedDt = 1 / 30, data?: any) {
   const sim = new Sim(seed, data);
   const rnd = mulberry32(seed * 7919 + 13);

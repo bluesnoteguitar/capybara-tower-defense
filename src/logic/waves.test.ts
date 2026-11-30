@@ -35,7 +35,7 @@ describe('預算制波次生成器', () => {
   });
 
   it('Boss 波包含 okapika', () => {
-    const q = generateWave(10, wavesData, rosterData as any, mulberry32(7), 1);
+    const q = generateWave(wavesData.bossWaves[0], wavesData, rosterData as any, mulberry32(7), 1);
     expect(q.some(s => s.type === 'okapika')).toBe(true);
   });
 

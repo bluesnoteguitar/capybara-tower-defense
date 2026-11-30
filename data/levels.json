@@ -24,5 +24,30 @@
     "queen",
     "pharaoh",
     "magma"
+  ],
+  "minions": [
+    {
+      "clean": 1,
+      "half": 2,
+      "full": 4
+    },
+    {
+      "pup": 1,
+      "otter": 2,
+      "mother": 3
+    },
+    {
+      "frog": 1,
+      "bird": 2
+    },
+    {
+      "digger": 1,
+      "bomber": 2
+    },
+    {
+      "angry": 1,
+      "drummer": 2,
+      "onsen": 3
+    }
   ]
 }
