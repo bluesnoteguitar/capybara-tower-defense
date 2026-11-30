@@ -19,7 +19,7 @@
     "enabled": true,
     "min": 0.6,
     "max": 2.2,
-    "up": 1.1,
+    "up": 1.17,
     "down3": 0.9,
     "down6": 0.8,
     "lowLives": 0.3,

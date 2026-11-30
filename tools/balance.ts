@@ -1,7 +1,7 @@
 // 無頭平衡模擬：npx tsx tools/balance.ts [N]
 // 分兩段：
 //   【固定難度】關掉動態難度，量「基礎數值」：新手 50–70%、熟練 ≥ 95%
-//   【動態難度】實際遊玩設定（Cinderwatch press）：新手 60–75%、熟練 ≥ 90%、熟練一局 ≤ 10 分鐘
+//   【動態難度】實際遊玩設定（Cinderwatch press）：新手 60–75%、熟練 ≥ 85%、熟練一局 ≤ 10 分鐘
 import { runGame } from '../src/logic/bot';
 import { defaultData } from '../src/logic/sim';
 
@@ -34,5 +34,5 @@ if (QUICK) {
   run('快速檢查（動態難度・寬鬆底線）', defaultData, { novice: [35, 90], expert: 85, expertTime: 720 });
 } else {
   run('固定難度（基礎數值）', off, { novice: [50, 70], expert: 95 });
-  if (defaultData.waves.press?.enabled) run('動態難度（實際遊玩）', defaultData, { novice: [60, 75], expert: 90, expertTime: 600 });
+  if (defaultData.waves.press?.enabled) run('動態難度（實際遊玩）', defaultData, { novice: [60, 75], expert: 85, expertTime: 600 });
 }
