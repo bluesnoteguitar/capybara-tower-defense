@@ -9,7 +9,7 @@ const LINES = [
   '守住五張地圖，打倒魔王熔岩巨像。',
 ];
 /** 玩家意見：GitHub Issue 表單（.github/ISSUE_TEMPLATE/feedback.yml）。之後改用 Google 表單時只要換這個網址 */
-export const FEEDBACK_URL = 'https://github.com/bluesnoteguitar/capybara-tower-defense/issues/new?template=feedback.yml';
+export const FEEDBACK_URL = 'https://forms.gle/K4Y7RH1Bmv9ZE2wx9';
 /** 標題畫面上排排站的卡皮（圖鑑頭像，程式產生） */
 const HEROES = ['clean', 'frog', 'queen'];
 
