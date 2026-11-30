@@ -411,7 +411,7 @@ export function startGame() {
       actors.terrain = terrain;
       actors.setNight(!terrain.biome.day);
       CAM.base = fitBase(CAM.aspect); resetCam();
-      ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}・10 波後迎戰 Boss`);
+      ui.banner(`第 ${sim.level + 1} 張地圖・${sim.levelName}・${sim.totalWaves} 波後迎戰 Boss`);
       weather.setBiome(terrain.biome.weather);
       applyBiome();
     }

@@ -1,5 +1,6 @@
 // 純規則層：不得 import three 或任何畫面程式。所有數值來自 data/*.json。
-// Cinderwatch 結構：一局＝一張地圖、10 波、第 10 波 Boss；守住後地圖碎裂，換下一張更難的地圖。
+// Cinderwatch 結構：一局＝一張地圖、5 波（data/waves.json 的 totalWaves）、最後一波 Boss；守住後地圖碎裂，換下一張更難的地圖。
+// 每張地圖有自己的小怪（data/levels.json 的 minions）。
 import towersData from '../../data/towers.json';
 import enemiesData from '../../data/enemies.json';
 import wavesData from '../../data/waves.json';
@@ -264,6 +265,11 @@ export class Sim {
     return b[this.level % b.length] as EnemyType;
   }
   get totalWaves() { return this.d.waves.totalWaves; }
+  /** 這張地圖自己的小怪（類型 → 第幾波開始出現）；資料沒設定時回傳 null＝全部小怪照 roster 解鎖 */
+  get minions(): Record<string, number> | null {
+    const M = this.d.levels?.minions;
+    return M?.length ? M[this.level % M.length] : null;
+  }
   /** 橘子樹剩幾顆橘子（＝生命數，Cinderwatch 的 lives）：撞一下扣幾顆就顯示幾顆 */
   get oranges() { return Math.max(0, Math.ceil(this.hp)); }
   /** 本波剩餘怪物數（尚未出場＋場上存活，含分裂與召喚） */
@@ -526,7 +532,7 @@ export class Sim {
     this.wave++;
     this.nextIn = -1;
     const lv = this.lv, w = this.d.waves;
-    const params = { ...w, budgetBase: w.budgetBase * lv.budget, budgetPerWave: w.budgetPerWave * lv.budget, bossType: this.bossType };
+    const params = { ...w, budgetBase: w.budgetBase * lv.budget, budgetPerWave: w.budgetPerWave * lv.budget, bossType: this.bossType, unlocks: this.minions ?? undefined };
     const P = this.d.waves.press?.enabled ? this.d.waves.press : null;
     const pb = P ? Math.pow(this.press, P.budgetExp ?? 1) : 1;
     const ph = P ? 1 - (P.hpWeight ?? 0) + (P.hpWeight ?? 0) * this.press : 1;

@@ -150,16 +150,16 @@ describe('決定性', () => {
 });
 
 describe('除錯跳波', () => {
-  it('debugJumpTo 補發金幣並可立即開第 10 波（同一張地圖）', () => {
+  it('debugJumpTo 補發金幣並可立即開最後一波（同一張地圖）', () => {
     const s = new Sim(1);
     const startCoins = s.coins;
-    s.debugJumpTo(10);
+    s.debugJumpTo(s.totalWaves);
     expect(s.level).toBe(0);
     expect(s.coins).toBeGreaterThan(startCoins);
-    expect(s.wave).toBe(9);
+    expect(s.wave).toBe(s.totalWaves - 1);
     expect(s.phase).toBe('build');
     expect(s.startWave()).toBe(true);
-    expect(s.wave).toBe(10);
+    expect(s.wave).toBe(s.totalWaves);
     expect(s.phase).toBe('wave');
   });
 });

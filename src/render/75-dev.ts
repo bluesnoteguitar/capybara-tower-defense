@@ -185,7 +185,7 @@ export class DevPanel {
       <div class="r"><span>Boss</span>${btn('boss', '', '依地圖', !c.boss)}${this.bossList(s).map(b => btn('boss', b.id, b.name, c.boss === b.id)).join('')}</div>
       <div class="r"><span>難度</span>${[0.6, 1, 1.5, 2.2].map(p => btn('press', p, `${p}×`, c.press === p)).join('')}</div>
       <div class="r"><span>其他</span>${btn('god', 0, c.god ? '無敵：開' : '無敵：關', c.god)}<button data-a="coins" data-v="0">+1000 ${icon('coin', 12)}</button>${btn('unlock', 0, c.unlockAll ? '全塔可選：開' : '全塔可選：關', c.unlockAll)}${btn('book', 0, c.bookAll ? '圖鑑全開：開' : '圖鑑全開：關', c.bookAll)}${[1, 3, 5, 8].map(v => btn('speed', v, `${v}×`, c.speed === v)).join('')}</div>
-      <div class="r"><button class="go" data-a="go" data-v="10">${icon('play', 15)} 套用並直接打 Boss（第 10 波）</button><button class="go" data-a="go" data-v="1">從第 1 波開始</button><button data-a="close">收起面板</button><button class="off" data-a="off">關閉製作人模式</button></div>
+      <div class="r"><button class="go" data-a="go" data-v="${s.totalWaves}">${icon('play', 15)} 套用並直接打 Boss（第 ${s.totalWaves} 波）</button><button class="go" data-a="go" data-v="1">從第 1 波開始</button><button data-a="close">收起面板</button><button class="off" data-a="off">關閉製作人模式</button></div>
       <div class="live"></div>
       <div class="r"><b>Boss 戰果紀錄</b><button data-a="clear">清除</button></div>
       <table><tr><th>#</th><th>地圖</th><th>Boss</th><th>結果</th><th>存活</th><th>最遠</th><th>塔</th><th>難度</th></tr>${rows || '<tr><td colspan="8" style="color:var(--label-2)">還沒有紀錄：打一場 Boss 戰就會出現</td></tr>'}</table>`;

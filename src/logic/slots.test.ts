@@ -184,8 +184,8 @@ describe('惡搞拉霸機', () => {
     const seen: number[] = [];
     for (let w = 0; w < 5; w++) { s.wave = w; s.press = 1; seen.push(s.waveStrength); }
     for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
-    s.wave = 9; s.press = 1;
-    expect(s.waveStrength).toBeCloseTo(1 + 0.15 * 8, 5);
+    s.wave = 5; s.press = 1;
+    expect(s.waveStrength).toBeCloseTo(1 + s.d.waves.hpPerWave * 4, 5);
   });
 
   it('最後一波（換地圖）不出現拉霸機', () => {

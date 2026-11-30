@@ -93,13 +93,13 @@ describe('關卡轉場（碎裂→重組）', () => {
   const runWave = (s: Sim) => { s.startWave(); let g = 0; while (s.phase === 'wave' && g++ < 60 * 400) s.step(1 / 60); };
   const runTransition = (s: Sim) => { let g = 0; while (['clear', 'crumble', 'rise'].includes(s.phase) && g++ < 60 * 20) s.step(1 / 60); };
 
-  it('第 10 波守住後地圖碎裂、塔拆除、金幣重置、換更難的新地圖', () => {
+  it('最後一波（第 5 波）守住後地圖碎裂、塔拆除、金幣重置、換更難的新地圖', () => {
     const s = new Sim(9);
     s.coins = 99999;
     for (const i of [0, 1, 2, 3, 4, 5, 6, 7]) s.build(i, 'watergun');
     s.towers.forEach(t => { s.upgrade(t.id); s.upgrade(t.id); });
-    for (let w = 0; w < 10; w++) runWave(s);
-    expect(s.wave).toBe(10);
+    for (let w = 0; w < s.totalWaves; w++) runWave(s);
+    expect(s.wave).toBe(s.totalWaves);
     expect(s.phase).toBe('clear');
     expect(s.levelsCleared).toBe(1);
     const oldPath = s.map.path;
@@ -133,17 +133,18 @@ describe('關卡轉場（碎裂→重組）', () => {
     expect(s.startWave()).toBe(false);
   });
 
-  it('一局 10 波，只有第 10 波有 Boss', () => {
+  it('一張地圖 5 波，只有最後一波有 Boss', () => {
     const s = new Sim(4);
     s.coins = 99999;
     for (let i = 0; i < 10; i++) s.build(i, 'watergun');
     s.towers.forEach(t => { s.upgrade(t.id); s.upgrade(t.id); });
     const bossWaves: number[] = [];
-    for (let w = 0; w < 10; w++) {
+    for (let w = 0; w < s.totalWaves; w++) {
       s.startWave(); let g = 0;
       while (s.phase === 'wave' && g++ < 60 * 400) { s.step(1 / 60); if (s.enemies.some(e => e.boss) && !bossWaves.includes(s.wave)) bossWaves.push(s.wave); }
     }
-    expect(bossWaves).toEqual([10]);
+    expect(s.totalWaves).toBe(5);
+    expect(bossWaves).toEqual([5]);
     expect(s.phase).toBe('clear');
   });
 });
