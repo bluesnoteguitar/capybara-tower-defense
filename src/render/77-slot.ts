@@ -1,4 +1,5 @@
-// 77 惡搞拉霸機：每波結束跳出來的立體拉霸機（程式產生的低多邊形模型，自己一個小 3D 畫布）
+// 77 瘋狂小丑拉霸：每波結束跳出來的小丑頭拉霸機（嘴巴就是轉輪窗；程式產生的低多邊形模型，自己一個小 3D 畫布）
+// 小丑是原創造型（雙角弄臣帽、綠捲髮、紅鼻子、荷葉領），會眨眼、亂看、講意味不明的話
 // 規則（扣費、抽獎、給獎）全在 src/logic/sim.ts 的 spin()；這裡只負責轉輪動畫、拉桿與結果文字
 // 照 docs/UI-style.md：全螢幕壓暗遮罩、文字與按鈕完全去背
 import * as THREE from 'three';
@@ -18,6 +19,18 @@ const REEL_R = 0.8;
 
 const GOLD = COL.pharaohGold, GOLD_D = hex(0xc98a12), RED = COL.slotRed, RED_D = COL.slotRedD;
 const CREAM = hex(0xfff6e0), INK = hex(0x2a1d16);
+
+/** 小丑的台詞：意味不明、有點詭異又有點好笑；依時機各抽一句 */
+const LINES = {
+  open: ['歡迎光臨……嘻嘻', '今天的運氣是什麼顏色呢？', '來吧，轉一下就好', '金幣在口袋裡會哭喔', '我等你很久了'],
+  spin: ['祝你好運', '命運在我嘴裡打轉', '不壞的選擇', '噓……卡皮在偷聽', '轉吧轉吧轉吧', '你確定嗎？', '嘻嘻嘻嘻', '閉上眼睛比較準'],
+  good: ['不壞的選擇', '看吧，我說過了', '好事會發生在好人身上……大概', '記住這個感覺', '你今天聞起來很幸運'],
+  bad: ['哎呀呀呀', '這不是我的錯喔', '卡皮們會很開心的', '嘻……別看我', '命運也是要吃飯的'],
+  nothing: ['再一次就好', '差一點點', '風向不對', '今天的橘子不夠甜', '你剛剛眨眼了'],
+  idle: ['你在等什麼？', '我的鼻子會響喔', '時間是圓的', '數到三……算了', '這裡好像有橘子味', '別讓我一直笑'],
+  bye: ['下次見……也許', '我會想念你的金幣', '記得回來喔'],
+};
+const pickLine = (k: keyof typeof LINES) => LINES[k][Math.floor(Math.random() * LINES[k].length)];
 
 /** 轉輪上的小圖案（朝 +z 面向玩家，中心在原點） */
 function symbolMesh(sym: Sym, mat: THREE.Material) {
@@ -67,63 +80,115 @@ class Machine {
   bulbsA: THREE.MeshStandardMaterial;
   bulbsB: THREE.MeshStandardMaterial;
   leverT = 9;
-  /** 大獎時燈泡狂閃的剩餘秒數 */
+  /** 中獎時燈泡狂閃的剩餘秒數 */
   party = 0;
   /** 每格的圖案（三個轉輪同一套排列，但起始相位不同） */
   faces: Sym[] = [];
+  /** 小丑的會動零件：下巴（講話開合）、眼睛（眨眼）、瞳孔（亂看）、眉毛、鼻子 */
+  jaw = new THREE.Group();
+  eyes = new THREE.Group();
+  pupils: THREE.Group[] = [];
+  brows: THREE.Group[] = [];
+  nose = new THREE.Group();
+  /** 講話剩餘秒數（下巴開合） */
+  talk = 0;
+  private blinkT = 2;
+  private lookT = 0;
+  private look = { x: 0, y: 0, tx: 0, ty: 0 };
 
   constructor() {
     const mat = makeMat({ rough: 0.55 });
     const shiny = makeMat({ rough: 0.3, metal: 0.45 });
     for (let i = 0; i < FACES; i++) this.faces.push(SYMS[i % SYMS.length]);
-    // 機身：紅色櫃體（前面挖出轉輪窗）＋金邊＋圓弧頂
+    const FACE = COL.clownFace, HAIR = COL.clownHair, CHEEK = COL.clownCheek, NOSE = COL.clownNose;
+    // 小丑頭：後面一顆大圓頭撐出圓輪廓，前面一圈臉皮圍出嘴巴（嘴巴就是轉輪窗）
     this.root.add(mesh(s => {
-      s.box(2.5, 2.3, 1.0, 0, 1.15, -0.2, RED);
-      // 前面板：窗戶上下左右四塊，轉輪從窗口露出來
-      s.box(2.5, 1.1, 0.5, 0, 0.55, 0.55, RED);
-      s.box(2.5, 0.3, 0.5, 0, 2.15, 0.55, RED);
-      s.box(0.19, 0.9, 0.5, -1.155, 1.55, 0.55, RED);
-      s.box(0.19, 0.9, 0.5, 1.155, 1.55, 0.55, RED);
+      s.sph(1.55, 0, 1.95, -0.9, FACE, { w: 18, h: 14, s: [1, 1, 0.9] });
+      // 臉皮：額頭、兩頰（下巴另外做成會動的一塊）
+      // 額頭與兩頰用扁球拼，臉的輪廓才是圓的（嘴巴窗口 y 1.1～2.0 留空）
+      s.sph(1.32, 0, 2.62, 0.35, FACE, { w: 18, h: 12, s: [1, 0.48, 0.42] });
+      s.box(2.3, 0.3, 0.5, 0, 2.15, 0.55, FACE);
+      s.sph(0.5, -1.2, 1.6, 0.4, FACE, { s: [0.55, 1.1, 0.8] });
+      s.sph(0.5, 1.2, 1.6, 0.4, FACE, { s: [0.55, 1.1, 0.8] });
       s.box(2.12, 0.9, 0.02, 0, 1.55, 0.31, INK);
-      s.box(2.62, 0.14, 1.42, 0, 0.07, 0, GOLD_D);
-      s.box(2.62, 0.12, 1.42, 0, 2.3, 0, GOLD_D);
-      s.cyl(1.25, 1.25, 1.3, 0, 2.3, 0, RED_D, { n: 16, r: [Math.PI / 2, 0, 0] });
-      // 窗框（金）與轉輪隔板
-      s.box(2.26, 0.08, 0.1, 0, 2.02, 0.84, GOLD); s.box(2.26, 0.08, 0.1, 0, 1.08, 0.84, GOLD);
-      s.box(0.08, 1.02, 0.1, -1.1, 1.55, 0.84, GOLD); s.box(0.08, 1.02, 0.1, 1.1, 1.55, 0.84, GOLD);
+      // 上嘴唇與嘴角
+      s.box(2.34, 0.17, 0.16, 0, 2.06, 0.84, RED);
+      s.sph(0.16, -1.13, 1.55, 0.82, RED); s.sph(0.16, 1.13, 1.55, 0.82, RED);
+      s.box(0.12, 0.9, 0.14, -1.1, 1.55, 0.83, RED); s.box(0.12, 0.9, 0.14, 1.1, 1.55, 0.83, RED);
+      // 上排牙齒（一顆缺牙比較好笑）
+      for (const x of [-0.82, -0.5, 0.5, 0.82]) s.box(0.24, 0.12, 0.06, x, 1.93, 0.86, CREAM);
+      // 轉輪隔板
       s.box(0.07, 0.9, 0.5, -0.36, 1.55, 0.5, GOLD_D); s.box(0.07, 0.9, 0.5, 0.36, 1.55, 0.5, GOLD_D);
-      // 中獎線
+      // 中獎線（嘴角兩側的小紅箭）
       s.box(0.12, 0.05, 0.06, -1.0, 1.55, 0.9, COL.angry, { jit: 0 }); s.box(0.12, 0.05, 0.06, 1.0, 1.55, 0.9, COL.angry, { jit: 0 });
-      // 出幣口與托盤
-      s.box(1.0, 0.28, 0.1, 0, 0.5, 0.82, INK);
-      s.box(1.5, 0.14, 0.6, 0, 0.28, 1.0, GOLD);
-      s.box(1.3, 0.06, 0.45, 0, 0.36, 1.03, GOLD_D);
-      for (let i = 0; i < 6; i++) s.cyl(0.08, 0.08, 0.03, -0.45 + i * 0.18, 0.41, 1.0 + (i % 2) * 0.1, GOLD, { n: 10, r: [0.2, 0, 0.1 * i] });
-      // 招牌板（圓頂上方）
-      s.box(2.0, 0.6, 0.16, 0, 3.85, 0.1, CREAM);
-      s.box(2.12, 0.08, 0.2, 0, 4.17, 0.1, GOLD); s.box(2.12, 0.08, 0.2, 0, 3.53, 0.1, GOLD);
-      s.box(0.12, 0.3, 0.12, -0.7, 3.4, 0.1, GOLD_D); s.box(0.12, 0.3, 0.12, 0.7, 3.4, 0.1, GOLD_D);
-      // 招牌上的橘子跟小卡皮
-      s.sph(0.2, -0.55, 3.85, 0.21, COL.orange); s.sph(0.07, -0.47, 4.06, 0.21, COL.leaf, { s: [1.3, 0.5, 0.8] });
-      s.sph(0.2, 0.55, 3.82, 0.21, COL.fur, { s: [1.1, 0.9, 0.9] }); s.box(0.2, 0.11, 0.1, 0.55, 3.77, 0.37, COL.snout);
-      s.sph(0.03, 0.48, 3.88, 0.37, COL.eye); s.sph(0.03, 0.62, 3.88, 0.37, COL.eye);
-      s.box(0.38, 0.38, 0.06, 0, 3.85, 0.21, RED);
-      s.sph(0.09, 0, 3.85, 0.26, GOLD);
-      // 腳
-      for (const x of [-1.05, 1.05]) for (const z of [-0.45, 0.45]) s.cyl(0.1, 0.13, 0.12, x, -0.06, z, GOLD_D);
-      // 拉桿底座
-      s.cyl(0.18, 0.18, 0.22, 1.36, 1.3, 0, GOLD_D, { r: [0, 0, Math.PI / 2] });
+      // 腮紅、眼妝（直的菱形）
+      s.sph(0.24, -0.95, 2.3, 0.78, CHEEK, { s: [1, 0.7, 0.25] }); s.sph(0.24, 0.95, 2.3, 0.78, CHEEK, { s: [1, 0.7, 0.25] });
+      for (const x of [-0.52, 0.52]) {
+        s.box(0.12, 0.12, 0.03, x, 3.0, 0.76, RED_D, { r: [0, 0, Math.PI / 4] });
+        s.box(0.1, 0.1, 0.03, x, 2.33, 0.8, RED_D, { r: [0, 0, Math.PI / 4] });
+      }
+      // 綠色捲髮：兩側各一叢
+      for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) {
+        s.sph(0.32 - k * 0.02, sx * (1.45 + (k % 2) * 0.14), 2.0 + k * 0.24, -0.55 - (k % 3) * 0.12, HAIR, { w: 8, h: 6 });
+      }
+      // 弄臣帽：帽圈＋圓帽身＋左右兩根尖角，尖端掛金鈴
+      s.cyl(1.16, 1.2, 0.26, 0, 3.32, -0.9, GOLD_D, { n: 20 });
+      s.sph(1.12, 0, 3.47, -0.9, RED_D, { s: [1, 0.55, 0.9] });
+      for (const sx of [-1, 1]) {
+        const a = sx * 0.95, h = 1.5, cx = sx * 0.62, cy = 4.02;
+        s.cone(0.5, h, cx, cy, -0.9, sx < 0 ? RED : GOLD_D, { n: 10, r: [0, 0, a] });
+        s.sph(0.17, cx - Math.sin(a) * h * 0.5, cy + Math.cos(a) * h * 0.5, -0.9, GOLD);
+      }
+      // 荷葉領：一圈紅白相間的扁球，前面一個金色領結
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * TAU;
+        s.sph(0.38, Math.sin(a) * 1.25, 0.28, -0.3 + Math.cos(a) * 1.0, i % 2 ? RED : CREAM, { s: [1, 0.45, 1] });
+      }
+      s.box(0.36, 0.26, 0.14, -0.22, 0.3, 0.85, GOLD, { r: [0, 0, 0.3] }); s.box(0.36, 0.26, 0.14, 0.22, 0.3, 0.85, GOLD, { r: [0, 0, -0.3] });
+      s.sph(0.1, 0, 0.3, 0.92, GOLD_D);
+      // 前面捧著的金幣盤
+      s.box(1.5, 0.14, 0.6, 0, -0.1, 1.15, GOLD);
+      s.box(1.3, 0.06, 0.45, 0, -0.02, 1.18, GOLD_D);
+      for (let i = 0; i < 6; i++) s.cyl(0.08, 0.08, 0.03, -0.45 + i * 0.18, 0.03, 1.15 + (i % 2) * 0.1, GOLD, { n: 10, r: [0.2, 0, 0.1 * i] });
+      // 拉桿底座（右耳的位置）
+      s.cyl(0.2, 0.2, 0.5, 1.82, 1.5, -0.15, GOLD_D, { r: [0, 0, Math.PI / 2] });
     }, mat));
-    // 燈泡：兩組交錯閃爍
+    // 下巴：下嘴唇＋下巴，講話時往下開
+    this.jaw.position.set(0, 1.1, 0.55);
+    this.jaw.add(mesh(s => {
+      s.box(2.3, 0.25, 0.5, 0, -0.1, 0, FACE);
+      s.sph(1.2, 0, -0.32, -0.15, FACE, { w: 16, h: 10, s: [1, 0.38, 0.6] });
+      s.box(2.34, 0.17, 0.16, 0, 0, 0.29, RED);
+    }, mat));
+    this.root.add(this.jaw);
+    // 眼睛：眼白＋會亂看的瞳孔；整組可眨眼
+    this.eyes.position.set(0, 2.66, 0.78);
+    this.eyes.add(mesh(s => { for (const x of [-0.52, 0.52]) s.sph(0.24, x, 0, 0, CREAM, { s: [1, 1.1, 0.45] }); }, mat));
+    for (const x of [-0.52, 0.52]) {
+      const p = new THREE.Group(); p.position.set(x, 0, 0.1);
+      p.add(mesh(s => { s.sph(0.11, 0, 0, 0, INK); s.sph(0.035, 0.035, 0.04, 0.08, CREAM); }, mat));
+      this.eyes.add(p); this.pupils.push(p);
+    }
+    this.root.add(this.eyes);
+    // 眉毛：講話、中獎時會挑起來
+    for (const sx of [-1, 1]) {
+      const b = new THREE.Group(); b.position.set(sx * 0.52, 3.0, 0.8);
+      b.add(mesh(s => s.box(0.42, 0.07, 0.05, 0, 0, 0, INK, { r: [0, 0, sx * -0.25] }), mat));
+      this.root.add(b); this.brows.push(b);
+    }
+    // 大紅鼻子（拉桿時會彈一下）
+    this.nose.position.set(0, 2.36, 0.92);
+    this.nose.add(mesh(s => { s.sph(0.25, 0, 0, 0, NOSE); s.sph(0.06, -0.08, 0.1, 0.18, hex(0xffb3b3)); }, shiny));
+    this.root.add(this.nose);
+    // 燈泡：沿著帽圈前半圈，兩組交錯閃爍
     this.bulbsA = new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffb300, emissiveIntensity: 1, roughness: 0.4 });
     this.bulbsB = this.bulbsA.clone();
     const bulbs = (odd: boolean) => mesh(s => {
-      let k = 0;
       for (let i = 0; i <= 12; i++) {
-        const a = Math.PI * (i / 12);
-        if ((k++ % 2 === 1) === odd) s.sph(0.07, Math.cos(a) * 1.18, 2.3 + Math.sin(a) * 1.18 * 0.62 + 0.04, 0.68, CREAM);
+        if ((i % 2 === 1) !== odd) continue;
+        const a = -1.35 + (i / 12) * 2.7;
+        s.sph(0.07, Math.sin(a) * 1.2, 3.32, -0.9 + Math.cos(a) * 1.2, CREAM);
       }
-      for (let i = 0; i < 8; i++) if ((k++ % 2 === 1) === odd) s.sph(0.06, -0.9 + i * 0.257, 4.17, 0.22, CREAM);
     }, odd ? this.bulbsB : this.bulbsA, false);
     this.root.add(bulbs(false), bulbs(true));
     // 三個轉輪：軸心沿 X，圖案貼在圓周上
@@ -148,7 +213,7 @@ class Machine {
       this.root.add(g);
     }
     // 拉桿（繞底座轉）
-    this.lever.position.set(1.48, 1.3, 0);
+    this.lever.position.set(2.08, 1.5, -0.15);
     this.lever.add(mesh(s => {
       s.cyl(0.045, 0.045, 1.05, 0, 0.52, 0, COL.stone);
       s.sph(0.17, 0, 1.08, 0, RED);
@@ -205,6 +270,26 @@ class Machine {
     this.root.position.y = amp * 0.6 * Math.abs(Math.sin(now * 61));
     this.root.rotation.z = amp * 0.35 * Math.sin(now * 47);
     this.root.rotation.y = Math.sin(now * 0.6) * 0.06;
+    // 講話：下巴開合
+    this.talk = Math.max(0, this.talk - dt);
+    const mouth = this.talk > 0 ? Math.abs(Math.sin(now * 17)) * 0.14 : 0;
+    this.jaw.position.y += (1.1 - mouth - this.jaw.position.y) * Math.min(1, dt * 20);
+    // 眨眼（隨機 2～5 秒一次）
+    this.blinkT -= dt;
+    if (this.blinkT < -0.12) this.blinkT = 2 + Math.random() * 3;
+    this.eyes.scale.y = this.blinkT < 0 ? 0.12 : 1;
+    // 瞳孔亂看：轉動時盯著轉輪，平常每隔一陣子換方向
+    this.lookT -= dt;
+    if (this.lookT <= 0) { this.lookT = 0.6 + Math.random() * 1.6; this.look.tx = (Math.random() - 0.5) * 0.14; this.look.ty = (Math.random() - 0.5) * 0.1; }
+    const tx = spinning ? Math.sin(now * 9) * 0.07 : this.look.tx, ty = spinning ? -0.06 : this.look.ty;
+    this.look.x += (tx - this.look.x) * Math.min(1, dt * 10); this.look.y += (ty - this.look.y) * Math.min(1, dt * 10);
+    for (const p of this.pupils) p.position.set(p.position.x > 0 ? 0.52 + this.look.x : -0.52 + this.look.x, this.look.y, 0.1);
+    // 眉毛：講話或中獎時挑高
+    const lift = (this.talk > 0 ? 0.06 : 0) + (this.party > 0 ? 0.08 * Math.abs(Math.sin(now * 12)) : 0);
+    this.brows.forEach(b => { b.position.y = 3.0 + lift; });
+    // 鼻子：拉桿那一下彈一下
+    const boing = lt < 0.4 ? Math.sin(lt / 0.4 * Math.PI) * 0.35 : 0;
+    this.nose.scale.set(1 + boing, 1 - boing * 0.6, 1 + boing);
     return spinning;
   }
 }
@@ -233,6 +318,8 @@ export class SlotMachineUI {
   /** 轉動中顯示的金幣（停下才揭曉中獎金額） */
   private shownCoins: number | null = null;
   private spinAt = 0;
+  private sayEl!: HTMLElement;
+  private idleT = 0;
 
   constructor() {
     this.el.id = 'slot'; this.el.hidden = true; this.el.classList.add('out');
@@ -247,6 +334,8 @@ export class SlotMachineUI {
 #slot .coins{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px;color:var(--yellow)}
 #slot .coins .svg-ico{filter:var(--icon-shadow)}
 #slot canvas{width:min(86vw,340px);height:min(96vw,380px);touch-action:none;cursor:pointer;filter:drop-shadow(0 10px 24px rgba(0,0,0,.55))}
+#slot .say{margin:0;min-height:26px;font-size:17px;font-weight:600;font-style:italic;color:var(--label-1);letter-spacing:.04em;transition:opacity .2s var(--ease)}
+#slot .say.hush{opacity:0}
 #slot .msg{min-height:52px;margin:0;font-size:17px;font-weight:600;line-height:1.45;max-width:340px;display:flex;align-items:center;justify-content:center}
 #slot .msg.good{color:var(--green)}#slot .msg.bad{color:var(--red)}#slot .msg.big{color:var(--tint);text-shadow:var(--tint-glow);font-size:22px}
 #slot .row{display:flex;gap:var(--s4);align-items:center;justify-content:center}
@@ -260,9 +349,10 @@ export class SlotMachineUI {
 `;
     document.head.appendChild(css);
     this.el.innerHTML = `
-      <h2>卡皮<em>拉霸機</em></h2>
+      <h2>瘋狂<em>小丑拉霸</em></h2>
       <p class="sub"></p>
       <span class="coins"></span>
+      <p class="say"></p>
       <div class="cv"></div>
       <p class="msg">點拉桿或按下面的按鈕試試手氣</p>
       <div class="row">
@@ -271,10 +361,15 @@ export class SlotMachineUI {
       </div>`;
     this.el.querySelector('.cv')!.appendChild(this.canvas);
     this.msgEl = this.el.querySelector('.msg')!;
+    this.sayEl = this.el.querySelector('.say')!;
     this.coinEl = this.el.querySelector('.coins')!;
     this.spinBtn = this.el.querySelector('.spin')!;
     this.spinBtn.addEventListener('click', () => this.spin());
-    this.el.querySelector('.quit')!.addEventListener('click', () => { if (!this.busy) this.close(true); });
+    this.el.querySelector('.quit')!.addEventListener('click', () => {
+      if (this.busy) return;
+      this.say(pickLine('bye'));
+      setTimeout(() => this.close(true), 650);
+    });
     this.canvas.addEventListener('pointerdown', e => { e.preventDefault(); this.spin(); });
     document.body.appendChild(this.el);
     this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x403040, 1.6));
@@ -300,6 +395,8 @@ export class SlotMachineUI {
     this.busy = false; this.pending = null;
     this.setMsg('點拉桿或按下面的按鈕試試手氣');
     this.isOpen = true;
+    this.idleT = 6;
+    setTimeout(() => this.say(pickLine('open')), 350);
     this.el.hidden = false;
     requestAnimationFrame(() => this.el.classList.remove('out'));
     this.resize();
@@ -332,8 +429,8 @@ export class SlotMachineUI {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.setSize(w, h, false);
     this.cam.aspect = w / h;
-    this.cam.position.set(0, 2.5, 10.4);
-    this.cam.lookAt(0, 2.0, 0);
+    this.cam.position.set(0, 2.7, 11.6);
+    this.cam.lookAt(0, 2.15, 0);
     this.cam.updateProjectionMatrix();
   }
 
@@ -378,6 +475,7 @@ export class SlotMachineUI {
     faces.forEach((f, i) => m.spinTo(i, f, now + 0.12, 0.9 + i * 0.38));
     this.pending = { r, text: this.describe(s, r) };
     this.setMsg('轉轉轉…');
+    this.say(pickLine('spin'));
     this.refresh();
   }
 
@@ -402,6 +500,14 @@ export class SlotMachineUI {
     return '';
   }
 
+  /** 小丑講一句話：文字顯示在小丑上方，下巴跟著開合 */
+  say(text: string) {
+    this.sayEl.textContent = `「${text}」`;
+    this.sayEl.classList.remove('hush');
+    if (this.m) this.m.talk = Math.min(2.2, 0.35 + text.length * 0.09);
+    this.idleT = 6 + Math.random() * 4;
+  }
+
   /** 轉輪立刻停到結果（動畫出錯或轉太久時的保險） */
   private finishNow() {
     if (this.m) for (const R of this.m.reels) if (R.dur > 0) { R.ang = R.to % TAU; R.g.rotation.x = R.ang; R.dur = 0; }
@@ -414,6 +520,8 @@ export class SlotMachineUI {
     const now = tMs / 1000;
     if (!this.m) return;
     const spinning = this.m.update(now, dt);
+    // 閒著太久小丑會自言自語
+    if (!this.busy) { this.idleT -= dt; if (this.idleT <= 0) this.say(pickLine('idle')); }
     if (this.busy && now - this.spinAt > 4) this.finishNow();
     if (this.busy && !spinning && this.m.leverT > 0.3 && this.pending) this.reveal();
     if (this.renderer) this.renderer.render(this.scene, this.cam);
@@ -430,6 +538,7 @@ export class SlotMachineUI {
       const kind = r.prize === 'monster' ? 'bad' : r.prize === 'nothing' ? '' : 'good';
       if (r.prize === 'tower') this.m.party = 1.6;
       this.setMsg(text, kind);
+      this.say(pickLine(r.prize === 'monster' ? 'bad' : r.prize === 'nothing' ? 'nothing' : 'good'));
       this.onResult(r, text);
       this.refresh();
       const s = this.sim?.();
