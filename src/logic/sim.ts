@@ -29,10 +29,10 @@ export const defaultData: GameData = {
   towers: towersData, enemies: enemiesData, waves: wavesData, roster: rosterData, map: mapData, levels: levelsData, slots: slotsData,
 };
 
-/** 拉霸機獎項：nothing 銘謝惠顧、coins 水滴幣、orange 補橘子、upgrade 免費升一座塔、buff 下一波強化一隻怪、jackpot 大獎 */
+/** 拉霸機獎項：nothing 銘謝惠顧、coins 金幣、orange 補橘子、upgrade 免費升一座塔、buff 下一波強化一隻怪、jackpot 大獎 */
 export type SlotPrize = 'nothing' | 'coins' | 'orange' | 'upgrade' | 'buff' | 'jackpot';
 export const SLOT_PRIZES: SlotPrize[] = ['nothing', 'coins', 'orange', 'upgrade', 'buff', 'jackpot'];
-/** 一次拉霸的結果：prize＝抽到的獎、got＝實際給的（升級沒塔可升、橘子已滿時改給水滴幣） */
+/** 一次拉霸的結果：prize＝抽到的獎、got＝實際給的（升級沒塔可升、橘子已滿時改給金幣） */
 export interface SlotResult {
   prize: SlotPrize; got: SlotPrize; coins: number; oranges: number; towerId: number | null;
   /** 抽到髒卡皮時是哪一種強化：hp 血量變多、count 多出幾隻、speed 跑更快 */
@@ -182,7 +182,7 @@ export class Sim {
   dev: { god: boolean; boss: EnemyType | null } = { god: false, boss: null };
   /** 每隻 Boss 的戰果紀錄（製作人模式看 Boss 難度用） */
   bossLog: BossRecord[] = [];
-  /** 拉霸機是否開著（每波結束出現；自行取消或水滴幣不足才關） */
+  /** 拉霸機是否開著（每波結束出現；自行取消或金幣不足才關） */
   slotOpen = false;
   /** 下一波累積的強化（拉霸機抽到髒卡皮）：血量變多幾隻、多出幾批、加速幾隻 */
   slotCurse: Record<SlotCurse, number> = { hp: 0, count: 0, speed: 0 };
@@ -246,7 +246,7 @@ export class Sim {
   private get autoCfg() { const a = this.d.waves.auto; return a?.enabled ? a : null; }
   private armNext(delay: number) { this.nextIn = this.autoCfg ? delay : -1; }
 
-  /** 提早叫下一波：剩幾秒就給（秒數 × earlyBonusPerSec）水滴幣，回傳獎勵 */
+  /** 提早叫下一波：剩幾秒就給（秒數 × earlyBonusPerSec）金幣，回傳獎勵 */
   callEarly(): number {
     if (this.phase !== 'build') return 0;
     const a = this.autoCfg;
@@ -445,7 +445,7 @@ export class Sim {
   // ---------- 惡搞拉霸機 ----------
   /** 拉一次的費用；data/slots.json 沒開時回傳 null */
   get slotCost(): number | null { const c = this.d.slots; return c?.enabled ? c.cost : null; }
-  /** 拉一次：扣費、抽獎、立刻給獎；水滴幣不夠下一次就自動關掉。不能拉時回傳 null */
+  /** 拉一次：扣費、抽獎、立刻給獎；金幣不夠下一次就自動關掉。不能拉時回傳 null */
   spin(): SlotResult | null {
     const cost = this.slotCost;
     if (!this.slotOpen || cost == null || this.phase !== 'build' || this.coins < cost) return null;
@@ -849,7 +849,7 @@ export class Sim {
       const [base, per] = this.d.waves.waveBonus;
       const bonus = base + per * this.wave;
       this.coins += bonus; this.stats.coinsEarned += bonus;
-      // 水井：每守住一波湧出水滴幣；湧泉分支補橘子
+      // 水井：每守住一波湧出金幣；湧泉分支補橘子
       for (const t of this.towers) {
         if (this.d.towers[t.type].kind !== 'income') continue;
         const st = this.towerStats(t), heal = Math.min(st.heal ?? 0, this.maxHp - this.hp);

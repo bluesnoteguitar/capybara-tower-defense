@@ -179,7 +179,7 @@ describe('連續波次（Cinderwatch nextIn）', () => {
     expect(s.phase).toBe('build'); expect(s.nextIn).toBeCloseTo(s.d.waves.auto.nextDelay, 1);
     stepFor(s, s.d.waves.auto.nextDelay + 0.2); expect(s.wave).toBe(2);
   });
-  it('提早叫波：剩餘秒數 × 3 的水滴幣', () => {
+  it('提早叫波：剩餘秒數 × 3 的金幣', () => {
     const s = new Sim(3); stepFor(s, 10);
     const c = s.coins, remain = s.nextIn;
     const bonus = s.callEarly();

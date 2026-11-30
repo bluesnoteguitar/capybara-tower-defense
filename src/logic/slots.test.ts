@@ -26,7 +26,7 @@ describe('惡搞拉霸機', () => {
     expect(s.slotOpen).toBe(false);
   });
 
-  it('每次扣 5 水滴幣；水滴幣不夠就關掉、不能再拉', () => {
+  it('每次扣 5 金幣；金幣不夠就關掉、不能再拉', () => {
     const s = new Sim(3, only('nothing'));
     endWave(s);
     s.coins = 12;
@@ -47,7 +47,7 @@ describe('惡搞拉霸機', () => {
     expect(s.spin()).toBeNull();
   });
 
-  it('水滴幣獎、大獎直接加錢', () => {
+  it('金幣獎、大獎直接加錢', () => {
     const s = new Sim(3, only('coins'));
     endWave(s);
     const c = s.coins;
@@ -60,7 +60,7 @@ describe('惡搞拉霸機', () => {
     expect(j.coins).toBe(c2 - 5 + 40);
   });
 
-  it('橘子獎補 1 顆；橘子滿了改給水滴幣', () => {
+  it('橘子獎補 1 顆；橘子滿了改給金幣', () => {
     const s = new Sim(3, only('orange'));
     endWave(s);
     s.hp = s.maxHp - 3;
@@ -73,7 +73,7 @@ describe('惡搞拉霸機', () => {
     expect(s.coins).toBe(c - 5 + 5);
   });
 
-  it('升級獎免費升一座塔；沒塔可升改給水滴幣', () => {
+  it('升級獎免費升一座塔；沒塔可升改給金幣', () => {
     const s = new Sim(3, only('upgrade'));
     s.build(0, 'watergun');
     const t = s.towers[0], spent = t.spent;
@@ -171,7 +171,7 @@ describe('惡搞拉霸機', () => {
     expect(seq()).toBe(seq());
   });
 
-  it('水滴幣不到 5 時波次結束不出現拉霸機', () => {
+  it('金幣不到 5 時波次結束不出現拉霸機', () => {
     const s = new Sim(3);
     s.startWave(); s.coins = -999; // 結算後仍不到 5
     (s as any).spawnQueue = []; s.enemies = []; s.step(1 / 60);

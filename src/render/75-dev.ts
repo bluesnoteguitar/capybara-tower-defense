@@ -178,13 +178,13 @@ export class DevPanel {
     const s = this.sim(), c = this.cfg;
     const btn = (a: string, v: string | number, label: string, on: boolean) => `<button data-a="${a}" data-v="${v}" class="${on ? 'on' : ''}">${esc(label)}</button>`;
     const rows = this.log.map((r, i) => `<tr><td>${this.log.length - i}</td><td>${esc(r.mapName)}${r.level >= BIOMES.length ? `（第 ${Math.floor(r.level / BIOMES.length) + 1} 輪）` : ''}</td><td>${esc(s.d.enemies[r.type]?.name ?? r.type)}</td>
-      <td class="${r.result}">${r.result === 'clean' ? '洗乾淨' : `撞樹（剩 ${pct(r.hpLeft)}）`}</td><td>${r.time.toFixed(1)}s</td><td>${pct(r.maxPath)}</td><td>${r.towers} 座／${icon('drop', 12)}${r.towerSpent}</td><td>${r.press.toFixed(2)}×${r.god ? '・無敵' : ''}</td></tr>`).join('');
+      <td class="${r.result}">${r.result === 'clean' ? '洗乾淨' : `撞樹（剩 ${pct(r.hpLeft)}）`}</td><td>${r.time.toFixed(1)}s</td><td>${pct(r.maxPath)}</td><td>${r.towers} 座／${icon('coin', 12)}${r.towerSpent}</td><td>${r.press.toFixed(2)}×${r.god ? '・無敵' : ''}</td></tr>`).join('');
     this.box.innerHTML = `<h3>${icon('gear', 18)} 製作人模式</h3>
       <div class="r"><span>地圖</span>${BIOMES.map((b, i) => btn('biome', i, `${i + 1} ${b.name}`, c.biome === i)).join('')}</div>
       <div class="r"><span>輪次</span>${[0, 1, 2].map(i => btn('round', i, `第 ${i + 1} 輪`, c.round === i)).join('')}<small style="color:var(--label-2);font-size:12px">（越後面怪越硬）</small></div>
       <div class="r"><span>Boss</span>${btn('boss', '', '依地圖', !c.boss)}${this.bossList(s).map(b => btn('boss', b.id, b.name, c.boss === b.id)).join('')}</div>
       <div class="r"><span>難度</span>${[0.6, 1, 1.5, 2.2].map(p => btn('press', p, `${p}×`, c.press === p)).join('')}</div>
-      <div class="r"><span>其他</span>${btn('god', 0, c.god ? '無敵：開' : '無敵：關', c.god)}<button data-a="coins" data-v="0">+1000 ${icon('drop', 12)}</button>${btn('unlock', 0, c.unlockAll ? '全塔可選：開' : '全塔可選：關', c.unlockAll)}${btn('book', 0, c.bookAll ? '圖鑑全開：開' : '圖鑑全開：關', c.bookAll)}${[1, 3, 5, 8].map(v => btn('speed', v, `${v}×`, c.speed === v)).join('')}</div>
+      <div class="r"><span>其他</span>${btn('god', 0, c.god ? '無敵：開' : '無敵：關', c.god)}<button data-a="coins" data-v="0">+1000 ${icon('coin', 12)}</button>${btn('unlock', 0, c.unlockAll ? '全塔可選：開' : '全塔可選：關', c.unlockAll)}${btn('book', 0, c.bookAll ? '圖鑑全開：開' : '圖鑑全開：關', c.bookAll)}${[1, 3, 5, 8].map(v => btn('speed', v, `${v}×`, c.speed === v)).join('')}</div>
       <div class="r"><button class="go" data-a="go" data-v="10">${icon('play', 15)} 套用並直接打 Boss（第 10 波）</button><button class="go" data-a="go" data-v="1">從第 1 波開始</button><button data-a="close">收起面板</button><button class="off" data-a="off">關閉製作人模式</button></div>
       <div class="live"></div>
       <div class="r"><b>Boss 戰果紀錄</b><button data-a="clear">清除</button></div>

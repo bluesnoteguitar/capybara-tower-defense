@@ -8,11 +8,11 @@ import { icon } from './71-icons';
 import type { Sim, SlotResult, SlotPrize } from '../logic/sim';
 
 /** 轉輪上的五種圖案；每個轉輪 10 格，每種出現兩次 */
-type Sym = 'drop' | 'orange' | 'tower' | 'capy' | 'star';
-const SYMS: Sym[] = ['drop', 'orange', 'tower', 'capy', 'star'];
+type Sym = 'coin' | 'orange' | 'tower' | 'capy' | 'star';
+const SYMS: Sym[] = ['coin', 'orange', 'tower', 'capy', 'star'];
 const FACES = 10;
 const STEP = TAU / FACES;
-const PRIZE_SYM: Record<Exclude<SlotPrize, 'nothing'>, Sym> = { coins: 'drop', orange: 'orange', upgrade: 'tower', buff: 'capy', jackpot: 'star' };
+const PRIZE_SYM: Record<Exclude<SlotPrize, 'nothing'>, Sym> = { coins: 'coin', orange: 'orange', upgrade: 'tower', buff: 'capy', jackpot: 'star' };
 const REEL_R = 0.8;
 
 const GOLD = COL.pharaohGold, GOLD_D = hex(0xc98a12), RED = COL.slotRed, RED_D = COL.slotRedD;
@@ -21,10 +21,14 @@ const CREAM = hex(0xfff6e0), INK = hex(0x2a1d16);
 /** 轉輪上的小圖案（朝 +z 面向玩家，中心在原點） */
 function symbolMesh(sym: Sym, mat: THREE.Material) {
   return mesh(s => {
-    if (sym === 'drop') {
-      s.sph(0.13, 0, -0.03, 0, COL.water, { w: 10, h: 8 });
-      s.cone(0.115, 0.17, 0, 0.12, 0, COL.water, { n: 10 });
-      s.sph(0.035, -0.045, 0.0, 0.1, COL.waterW);
+    if (sym === 'coin') {
+      // 一疊金幣：前面一枚立著，後面兩枚斜靠
+      const R = [Math.PI / 2, 0, 0] as [number, number, number];
+      s.cyl(0.15, 0.15, 0.05, 0, 0, 0.02, GOLD, { n: 14, r: R });
+      s.cyl(0.11, 0.11, 0.02, 0, 0, 0.055, GOLD_D, { n: 14, r: R });
+      s.box(0.035, 0.12, 0.02, 0, 0, 0.07, GOLD, { jit: 0 });
+      s.cyl(0.12, 0.12, 0.04, -0.12, -0.06, -0.05, GOLD_D, { n: 12, r: [Math.PI / 2, 0, 0.5] });
+      s.cyl(0.12, 0.12, 0.04, 0.12, -0.06, -0.05, GOLD_D, { n: 12, r: [Math.PI / 2, 0, -0.5] });
     } else if (sym === 'orange') {
       s.sph(0.15, 0, -0.01, 0, COL.orange, { w: 10, h: 8 });
       s.cyl(0.015, 0.015, 0.06, 0, 0.16, 0, COL.woodD);
@@ -93,7 +97,7 @@ class Machine {
       s.box(1.0, 0.28, 0.1, 0, 0.5, 0.82, INK);
       s.box(1.5, 0.14, 0.6, 0, 0.28, 1.0, GOLD);
       s.box(1.3, 0.06, 0.45, 0, 0.36, 1.03, GOLD_D);
-      for (let i = 0; i < 6; i++) s.cyl(0.08, 0.08, 0.03, -0.45 + i * 0.18, 0.41, 1.0 + (i % 2) * 0.1, COL.water, { n: 10, r: [0.2, 0, 0.1 * i] });
+      for (let i = 0; i < 6; i++) s.cyl(0.08, 0.08, 0.03, -0.45 + i * 0.18, 0.41, 1.0 + (i % 2) * 0.1, GOLD, { n: 10, r: [0.2, 0, 0.1 * i] });
       // 招牌板（圓頂上方）
       s.box(2.0, 0.6, 0.16, 0, 3.85, 0.1, CREAM);
       s.box(2.12, 0.08, 0.2, 0, 4.17, 0.1, GOLD); s.box(2.12, 0.08, 0.2, 0, 3.53, 0.1, GOLD);
@@ -225,7 +229,7 @@ export class SlotMachineUI {
   private coinEl!: HTMLElement;
   private spinBtn!: HTMLButtonElement;
   private pulls = 0;
-  /** 轉動中顯示的水滴幣（停下才揭曉中獎金額） */
+  /** 轉動中顯示的金幣（停下才揭曉中獎金額） */
   private shownCoins: number | null = null;
   private spinAt = 0;
 
@@ -239,7 +243,7 @@ export class SlotMachineUI {
 #slot h2{margin:0;font-size:22px;font-weight:700;letter-spacing:.06em}
 #slot h2 em{font-style:normal;color:var(--tint);text-shadow:var(--tint-glow)}
 #slot .sub{margin:0;font-size:13px;color:var(--label-2)}
-#slot .coins{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px;color:var(--teal)}
+#slot .coins{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px;color:var(--yellow)}
 #slot .coins .svg-ico{filter:var(--icon-shadow)}
 #slot canvas{width:min(86vw,340px);height:min(96vw,380px);touch-action:none;cursor:pointer;filter:drop-shadow(0 10px 24px rgba(0,0,0,.55))}
 #slot .msg{min-height:52px;margin:0;font-size:17px;font-weight:600;line-height:1.45;max-width:340px;display:flex;align-items:center;justify-content:center}
@@ -289,7 +293,7 @@ export class SlotMachineUI {
       this.scene.add(this.m.root);
     }
     const cost = getSim().slotCost ?? 1;
-    (this.el.querySelector('.sub') as HTMLElement).textContent = `每拉一次 ${cost} 水滴・三個一樣才有獎・小心髒卡皮`;
+    (this.el.querySelector('.sub') as HTMLElement).textContent = `每拉一次 ${cost} 金幣・三個一樣才有獎・小心髒卡皮`;
     this.spinBtn.innerHTML = `${icon('play', 20)} 拉一次・${cost}`;
     this.pulls = 0;
     this.busy = false; this.pending = null;
@@ -310,7 +314,7 @@ export class SlotMachineUI {
     this.raf = requestAnimationFrame(loop);
   }
 
-  /** byUser：玩家按「不玩了」（要告訴規則層收起）；false＝規則層已經收起（水滴幣不夠） */
+  /** byUser：玩家按「不玩了」（要告訴規則層收起）；false＝規則層已經收起（金幣不夠） */
   close(byUser: boolean) {
     if (!this.isOpen) return;
     if (byUser) this.sim?.().closeSlot();
@@ -340,7 +344,7 @@ export class SlotMachineUI {
   private refresh() {
     const s = this.sim?.();
     if (!s) return;
-    this.coinEl.innerHTML = `${icon('drop', 16)} 水滴幣 ${this.shownCoins ?? s.coins}`;
+    this.coinEl.innerHTML = `${icon('coin', 16)} 金幣 ${this.shownCoins ?? s.coins}`;
     const cost = s.slotCost ?? 1;
     this.spinBtn.disabled = this.busy || s.coins < cost;
   }
@@ -380,12 +384,12 @@ export class SlotMachineUI {
     const P = s.d.slots.prizes;
     switch (r.prize) {
       case 'nothing': return ['銘謝惠顧', '差一點點！', '卡皮在偷笑…', '再來一次？'][this.pulls % 4];
-      case 'coins': return `水滴幣 +${r.coins}`;
-      case 'jackpot': return `大獎！水滴幣 +${r.coins}`;
-      case 'orange': return r.oranges > 0 ? `橘子 +${r.oranges}` : `橘子已經滿了，改給水滴幣 +${r.coins}`;
+      case 'coins': return `金幣 +${r.coins}`;
+      case 'jackpot': return `大獎！金幣 +${r.coins}`;
+      case 'orange': return r.oranges > 0 ? `橘子 +${r.oranges}` : `橘子已經滿了，改給金幣 +${r.coins}`;
       case 'upgrade': {
         const t = r.towerId != null ? s.towers.find(q => q.id === r.towerId) : null;
-        return t ? `「${s.d.towers[t.type].name}」免費升到 Lv${t.level + 1}！` : `沒有塔可以升，改給水滴幣 +${r.coins}`;
+        return t ? `「${s.d.towers[t.type].name}」免費升到 Lv${t.level + 1}！` : `沒有塔可以升，改給金幣 +${r.coins}`;
       }
       case 'buff': {
         const K = P.buff.kinds;
@@ -413,7 +417,7 @@ export class SlotMachineUI {
     if (this.renderer) this.renderer.render(this.scene, this.cam);
   }
 
-  /** 揭曉結果：顯示文字、恢復按鈕；水滴幣不夠就收起 */
+  /** 揭曉結果：顯示文字、恢復按鈕；金幣不夠就收起 */
   private reveal() {
     if (!this.pending || !this.m) return;
     {
@@ -428,7 +432,7 @@ export class SlotMachineUI {
       this.refresh();
       const s = this.sim?.();
       if (s && !s.slotOpen) {
-        this.setMsg(`${text}・水滴幣不夠，拉霸機收起來了`, kind);
+        this.setMsg(`${text}・金幣不夠，拉霸機收起來了`, kind);
         setTimeout(() => this.close(false), 1600);
       }
     }

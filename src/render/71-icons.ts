@@ -7,6 +7,7 @@ export type IconName =
   | 'soundOff'
   | 'fit'
   | 'drop'
+  | 'coin'
   | 'orange'
   | 'crown'
   | 'lock'
@@ -29,6 +30,7 @@ const PATHS: Record<IconName, string> = {
   soundOn: '<polygon points="11,5 6,9 2,9 2,15 6,15 11,19"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
   soundOff: '<polygon points="11,5 6,9 2,9 2,15 6,15 11,19"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>',
   fit: '<polyline points="15,3 21,3 21,9"/><polyline points="9,21 3,21 3,15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
+  coin: '<circle cx="12" cy="12" r="9" fill="#ffd60a" stroke="#c98a12"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#c98a12" stroke-width="1.6"/><path d="M12 9v6" stroke="#c98a12" stroke-width="1.8"/>',
   drop: '<path d="M12 2.5C12 2.5 5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z" fill="#64d2ff" stroke="#64d2ff"/>',
   orange: '<circle cx="12" cy="13.5" r="7.5" fill="#ff9f0a" stroke="#ff9f0a"/><path d="M12 6c0-2 1.5-3.5 4-3.5-0.5 2-2 3.5-4 3.5z" fill="#30d158" stroke="#30d158"/>',
   crown: '<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z"/><line x1="4" y1="21" x2="20" y2="21"/>',

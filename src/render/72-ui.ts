@@ -110,7 +110,7 @@ export class UI {
       const btn = this.dock.querySelector('.go')?.getBoundingClientRect();
       const b = s.callEarly();
       if (b > 0) {
-        this.toast(`提早叫波 +${b} 水滴`);
+        this.toast(`提早叫波 +${b} 金幣`);
         if (btn) this.flyCoins(btn.left + btn.width / 2, btn.top + btn.height / 2, b);
       }
       this.closeMenu();
@@ -190,7 +190,7 @@ export class UI {
       const bossMark = s.wave === s.totalWaves || (s.wave === s.totalWaves - 1 && s.phase === 'build') ? `・${icon('crown', 14)} Boss` : '';
       const mapText = (s.levelName.length > 3 || s.level >= 9 || bossMark) ? `地圖 ${s.level + 1}・${esc(s.levelName)}` : `第 ${s.level + 1} 張地圖・${esc(s.levelName)}`;
       this.hud.innerHTML = `<div class="hl"><b>第 ${Math.max(1, s.wave)}<small>/${s.totalWaves}</small> 波</b><span>${mapText}${bossMark}</span><span class="press">難度 ${s.press.toFixed(2)}×${s.press > 1.05 ? ' ▲' : s.press < 0.95 ? ' ▼' : ''}</span></div>
-        <div class="hr"><b class="coin">${icon('drop', 20)}${shownCoins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
+        <div class="hr"><b class="coin">${icon('coin', 20)}${shownCoins}</b><span class="hp">${icon('orange', 16)} ${s.oranges}/${s.maxHp}</span>
         <div class="icons"><button class="ic${this.paused ? ' on' : ''}" data-a="pause" aria-label="暫停">${icon(this.paused ? 'play' : 'pause', 18)}</button><button class="ic" data-a="speed" aria-label="切換速度">${this.speed}×</button><button class="ic${muted ? ' on' : ''}" data-a="mute" aria-label="${muted ? '開啟音效' : '靜音'}">${icon(muted ? 'soundOff' : 'soundOn', 18)}</button><button class="ic" data-a="view" aria-label="回到全圖">${icon('fit', 18)}</button></div></div>`;
       if (rem >= 0) { this.remEl.textContent = `剩 ${rem} 隻`; this.remEl.hidden = false; }
       else this.remEl.hidden = true;
@@ -212,7 +212,7 @@ export class UI {
         ? `<span class="pill paused">${icon('pause', 15)} 暫停中・可以慢慢蓋塔</span><div class="pause-col"><button data-a="resume"><span class="row-in">${icon('play', 15)} 繼續</span></button><button class="ap-btn" data-a="autoPause">建塔時自動暫停：<span class="${this.autoPause ? 'on' : ''}">${this.autoPause ? '開' : '關'}</span></button><button class="quit" data-a="quit"><span class="row-in">${icon('flag', 15)} 放棄重來</span></button></div>`
         : '';
       this.dock.innerHTML = pause + (this.paused ? '' : s.phase === 'build'
-        ? `<button class="go" data-a="wave"><span class="row-in">${icon('play', 18)} 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・${icon('crown', 15)} ${esc(s.d.enemies[s.bossType].name)}` : ''}</span>${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus} ${icon('drop', 12)}</small>` : ''}</button>`
+        ? `<button class="go" data-a="wave"><span class="row-in">${icon('play', 18)} 第 ${s.wave + 1} 波${s.wave + 1 === s.totalWaves ? `・${icon('crown', 15)} ${esc(s.d.enemies[s.bossType].name)}` : ''}</span>${s.nextIn > 0 ? `<small>${t} 秒後自動開始・現在叫 +${bonus} ${icon('coin', 12)}</small>` : ''}</button>`
         : s.phase === 'wave' ? `<span class="pill">第 ${s.wave} 波進行中</span>` : busy ? `<span class="pill">${icon('map', 16)} 換下一張地圖・更難了！</span>` : '');
       this.menu.innerHTML = this.selected == null ? '' : this.menuHtml(s, sel);
     }
@@ -243,30 +243,30 @@ export class UI {
       const P = this.pending, pd = P ? s.d.towers[P] : null, pc = P ? s.buildCost(P) : 0;
       const dirs = '';
       const info = pd
-        ? `<p class="info"><b>${esc(pd.name)}</b>${esc(pd.desc)}<span>${esc(this.statLine(pd.kind, pd.levels[0]))}</span>${dirs}<em>${s.coins >= pc ? `再點一次蓋下去・${icon('drop', 13)} ${pc}` : `還差 ${icon('drop', 13)} ${pc - s.coins}`}</em></p>`
+        ? `<p class="info"><b>${esc(pd.name)}</b>${esc(pd.desc)}<span>${esc(this.statLine(pd.kind, pd.levels[0]))}</span>${dirs}<em>${s.coins >= pc ? `再點一次蓋下去・${icon('coin', 13)} ${pc}` : `還差 ${icon('coin', 13)} ${pc - s.coins}`}</em></p>`
         : `<p class="info"><b>選一座塔</b>點一下看功能和射程，再點一次蓋下去。</p>`;
       return `<p class="hd">在這裡蓋塔</p><div class="row">${s.loadout.map((t, i) => {
         const c = s.buildCost(t);
-        return `<button class="tw t-${t}${P === t ? ' on' : ''}" data-a="build" data-v="${t}" ${s.coins < c && P === t ? 'disabled' : ''} aria-label="${esc(s.d.towers[t].name)}"><i>${i + 1}</i>${towerIcon(t)}<small class="${s.coins < c ? 'no' : ''}">${icon('drop', 12)}${c}</small></button>`;
+        return `<button class="tw t-${t}${P === t ? ' on' : ''}" data-a="build" data-v="${t}" ${s.coins < c && P === t ? 'disabled' : ''} aria-label="${esc(s.d.towers[t].name)}"><i>${i + 1}</i>${towerIcon(t)}<small class="${s.coins < c ? 'no' : ''}">${icon('coin', 12)}${c}</small></button>`;
       }).join('')}</div>${info}`;
     }
     const d = s.d.towers[sel.type], st = s.towerStats(sel), c = s.upgradeCost(sel);
     const brName = sel.branch >= 0 ? `・${d.branches[sel.branch].name}` : '';
     if (s.needsBranch(sel)) {
       const cards = d.branches.map((b: any, i: number) =>
-        `<button class="br-card" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}><b>${esc(b.name)}</b><span>${esc(b.desc)}</span><span class="stat">${esc(this.statLine(d.kind, b))}</span><small>${icon('drop', 12)}${b.cost}</small></button>`,
+        `<button class="br-card" data-a="up" data-v="${i}" ${s.coins < b.cost ? 'disabled' : ''}><b>${esc(b.name)}</b><span>${esc(b.desc)}</span><span class="stat">${esc(this.statLine(d.kind, b))}</span><small>${icon('coin', 12)}${b.cost}</small></button>`,
       ).join('');
       return `<p class="ti">${towerIcon(sel.type, 22)}<b>${esc(d.name)}</b> Lv${sel.level + 1}<span>${esc(this.statLine(d.kind, st))}</span></p>
         <div class="br-grid">${cards}</div>
-        <div class="row"><button class="sell" data-a="sell"><b>賣</b><small>${icon('drop', 12)}${s.sellValue(sel)}</small></button></div>
+        <div class="row"><button class="sell" data-a="sell"><b>賣</b><small>${icon('coin', 12)}${s.sellValue(sel)}</small></button></div>
         <p class="note">升到 Lv3 要二選一，選了就不能改</p>`;
     }
     const ups = c != null
-      ? `<button class="up" data-a="up" ${s.coins < c ? 'disabled' : ''}><b>升 Lv${sel.level + 2}</b><small>${icon('drop', 12)}${c}</small></button>`
+      ? `<button class="up" data-a="up" ${s.coins < c ? 'disabled' : ''}><b>升 Lv${sel.level + 2}</b><small>${icon('coin', 12)}${c}</small></button>`
       : `<button class="up" disabled><b>滿級</b><small>Lv3</small></button>`;
     const rallyBtn = '';
     return `<p class="ti">${towerIcon(sel.type, 22)}<b>${esc(d.name)}</b> Lv${sel.level + 1}${esc(brName)}<span>${esc(this.statLine(d.kind, st))}</span><span>${esc(sel.branch >= 0 ? d.branches[sel.branch].desc : d.desc)}</span></p>
-      <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>${icon('drop', 12)}${s.sellValue(sel)}</small></button></div>${rallyBtn}`;
+      <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>${icon('coin', 12)}${s.sellValue(sel)}</small></button></div>${rallyBtn}`;
   }
 
   private isMultiLane(s: Sim, x: number, y: number, type: TowerType, range: number, opts: number[]) {
@@ -317,7 +317,7 @@ export class UI {
     if (kind === 'chain') return `泡泡${st.damage}・彈${st.jumps}次・減速${Math.round(st.slow * 100)}%`;
     if (kind === 'pulse') return `灑水${st.damage}・半徑${st.range}・${st.interval}秒${st.slow ? `・減速${Math.round(st.slow * 100)}%` : ''}`;
     if (kind === 'beam') return `水柱${st.damage}${st.trueDamage ? '(穿甲)' : ''}・${st.beams ?? 1}道・${st.interval}秒`;
-    if (kind === 'income') return `每波+${st.income}水滴${st.heal ? `・補${st.heal}橘子` : ''}`;
+    if (kind === 'income') return `每波+${st.income}金幣${st.heal ? `・補${st.heal}橘子` : ''}`;
     if (kind === 'support') return `加速${Math.round(st.boost * 100)}%・範圍${st.range}${st.burn ? `・燙傷${st.burn}/秒` : ''}`;
     return `${st.soldiers}勇士・血${st.hp}・打${st.damage}・${st.respawn}秒${st.bossSlow ? '・拖Boss' : ''}`;
   }
@@ -359,7 +359,7 @@ export class UI {
     setTimeout(() => { el.remove(); this.nextToast(); }, t.ms);
   }
 
-  // ── 水滴飛到右上角（Cinderwatch 72-ui coinFrom 改寫） ──
+  // ── 金幣飛到右上角（Cinderwatch 72-ui coinFrom 改寫） ──
   private flyingCoins: { el: HTMLElement; sx: number; sy: number; cx: number; cy: number; t: number; T: number; value: number; scale: number }[] = [];
   private get pendingCoins() { let s = 0; for (const q of this.flyingCoins) s += q.value; return s; }
   private bumpCoin() {
@@ -386,7 +386,7 @@ export class UI {
       if (val <= 0) continue;
       const el = document.createElement('div');
       el.className = 'coin-fly';
-      el.innerHTML = icon('drop', 16);
+      el.innerHTML = icon('coin', 16);
       const scale = amount > 20 ? 1.2 : 1;
       el.style.transform = `translate(${sx}px,${sy}px) scale(${scale})`;
       this.floats.appendChild(el);
