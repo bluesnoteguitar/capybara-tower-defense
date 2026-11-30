@@ -113,20 +113,20 @@ describe('拉霸機：四種加成', () => {
     expect(s.drainEvents().some(e => e.t === 'regen')).toBe(true);
   });
 
-  it('怪物血量：之後每一波普通怪 +20%，Boss 不受影響', () => {
+  it('怪物血量：之後每一波普通怪 +40%，Boss 不受影響', () => {
     const a = new Sim(3), b = new Sim(3, only('monster', 'hp'));
     endWave(a); a.closeSlot(); endWave(b); b.spin(); b.closeSlot();
     a.startWave(); b.startWave();
     const qa = (a as any).spawnQueue, qb = (b as any).spawnQueue;
-    expect(qb[0].hpMul).toBeCloseTo(qa[0].hpMul * 1.2);
+    expect(qb[0].hpMul).toBeCloseTo(qa[0].hpMul * 1.4);
   });
 
-  it('怪物跑速：普通怪 +8%', () => {
+  it('怪物跑速：普通怪 +16%', () => {
     const s = new Sim(3, only('monster', 'speed'));
     endWave(s); s.spin(); s.closeSlot();
     s.startWave();
     for (let i = 0; i < 600 && !s.enemies.length; i++) s.step(1 / 60);
-    expect(s.enemies[0].spd).toBeCloseTo(1.08);
+    expect(s.enemies[0].spd).toBeCloseTo(1.16);
   });
 
   it('怪物數量：出怪預算變多，怪變多', () => {
