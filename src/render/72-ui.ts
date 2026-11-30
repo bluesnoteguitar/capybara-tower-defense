@@ -56,6 +56,8 @@ export class UI {
   private hint = $('hint');
   private lastPhase = '';
   onRestart = () => {};
+  /** 輸了在同一張地圖重來 */
+  onRetry = () => {};
   onResetView = () => {};
   onSelectChange: (slot: number | null) => void = () => {};
   /** 由主迴圈提供：第 i 個塔位頂面、與路徑距離 dist 在螢幕上的位置 */
@@ -119,6 +121,7 @@ export class UI {
     else if (a === 'pause') this.togglePause();
     else if (a === 'autoPause') { this.autoPause = !this.autoPause; saveAutoPause(this.autoPause); }
     else if (a === 'mute') toggleUserMute();
+    else if (a === 'retry') { this.quitConfirm = false; this.autoPaused = false; this.onRetry(); }
     else if (a === 'restart') { this.quitConfirm = false; this.autoPaused = false; this.onRestart(); }
     else if (a === 'resume') { this.paused = false; this.autoPaused = false; this.quitConfirm = false; }
     else if (a === 'cancelQuit') { this.quitConfirm = false; }
@@ -331,7 +334,8 @@ export class UI {
   private end(s: Sim) {
     this.overlay.innerHTML = `<div class="box"><h2>${icon('leaf', 30)} 橘子被撞光了…</h2>
       <p>${esc(s.levelName)}・第 ${s.wave}/${s.totalWaves} 波<br>守住 ${s.levelsCleared} 張地圖・洗乾淨 ${s.stats.cleaned} 隻・漏掉 ${s.stats.leaked} 隻</p>
-      <button class="go" data-a="restart">重新挑塔再戰</button></div>`;
+      <button class="go" data-a="retry">在這張地圖重來</button>
+      <button data-a="restart">回到第 1 張地圖・重新挑塔</button></div>`;
   }
 
   private toasts: { text: string; ms: number; thumb?: string }[] = [];
