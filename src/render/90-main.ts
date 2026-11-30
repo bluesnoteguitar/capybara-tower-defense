@@ -14,6 +14,7 @@ import { Actors } from './61-actors';
 import { Weather } from './41-weather';
 import { UI } from './72-ui';
 import { DevPanel } from './75-dev';
+import { TitleScreen } from './76-title';
 import * as audio from '../audio/80-audio';
 
 export function startGame() {
@@ -382,7 +383,8 @@ export function startGame() {
     loadout.show(meta, lastLoadout, lo => { lastLoadout = lo; store.set('capy-loadout', JSON.stringify(lo)); startRun(lo, carry); });
   };
   ui.onRestart = () => pickTowers(sim.phase === 'lost' ? sim.nextRunPress() : 1);
-  if (!flags.wave && !flags.ff) pickTowers();
+  // 開啟網頁先看到進入遊戲畫面（遊戲名稱＋三句簡介），按下才進到挑塔
+  if (!flags.wave && !flags.ff) { ui.paused = true; new TitleScreen().show(() => pickTowers()); }
 
   let last = performance.now(), acc = 0;
   function frame(now: number) {
