@@ -1,10 +1,10 @@
 # 卡皮巴拉守橘塔防 Capybara Tower Defense
 
-> A portrait-first 3D isometric tower defense in a single HTML file, built procedurally with Three.js and TypeScript with zero external image or audio assets. Defend the orange tree across five biomes against 18 mud-loving capybara variants and five signature bosses using eight upgradable water towers. Includes dynamic wave pressure, an interactive 3D bestiary, and touch-friendly controls.
+> A portrait-first 3D isometric tower defense in a single HTML file, built procedurally with Three.js and TypeScript with zero external image or audio assets. Defend the orange tree across five biomes against 18 mud-loving capybara variants and five signature bosses using eight upgradable water towers. Waves grow visibly stronger, a mischievous between-wave slot machine lets you gamble gold for upgrades or tougher enemies, and an interactive 3D bestiary tracks every capybara you have scrubbed clean.
 
 用 Three.js 3D 程式產生的手機直式網頁塔防：守住橘子樹，用水系塔把髒兮兮的卡皮巴拉通通洗香香。
 
-**[在瀏覽器裡玩](https://bluesnoteguitar.github.io/capybara-tower-defense/)** · [看 20 秒遊戲畫面](https://bluesnoteguitar.github.io/capybara-tower-defense/media/gameplay-20s.mp4)
+**[在瀏覽器裡玩](https://bluesnoteguitar.github.io/capybara-tower-defense/)** · [看 20 秒遊戲畫面](https://bluesnoteguitar.github.io/capybara-tower-defense/media/gameplay-20s.mp4) · [提供意見給作者](https://forms.gle/K4Y7RH1Bmv9ZE2wx9)
 
 ![戰鬥畫面](media/screenshot.jpg)
 
@@ -14,18 +14,23 @@
 - **18 隻卡皮巴拉怪物（13 種小怪＋5 隻 Boss），6 種體型與各自習性**：四足（`quad`）、雙足站立（`biped`）、跳躍（`hopper`）、飛行（`flyer`）、肚皮滑行（`slider`）與鑽地（`burrower`），包含會越跑越快的暴躁卡皮、自爆濺泥的泥彈卡皮、替同伴加速的啦啦隊卡皮、沒持續洗就會回血的泡湯大卡皮等。
 - **5 張地圖與專屬 Boss**：灰燼山道（泥潭巨無霸 歐卡皮卡）、霜落雪原（雪原巨卡皮）、沼澤（卡皮女王）、烈日沙漠（沙丘法老卡皮），最終魔王關是唯一的夜晚地圖熔岩傷痕（熔岩巨像卡皮）。每張地圖第 10 波 Boss 登場時皆有 2 秒特寫鏡頭、專屬招牌動作與首次技能演出。
 - **開局挑 4 座塔＋新塔解鎖＋怪物圖鑑**：每局開局從已解鎖塔種挑出 4 座出戰；達成解鎖條件後獲得新塔；圖鑑收錄 18 隻怪物的即時 3D 旋轉頭像、數值與世界觀介紹。
-- **動態難度與戰場舒適設計**：依玩家表現動態調整波次壓力；支援建塔時自動暫停與鏡頭特寫、雙指縮放可放大到貼近怪物；最終關熔岩傷痕為夜晚地圖，配備火炬照明與怪物輪廓光。
+- **一波比一波強＋動態難度**：怪物血量每波成長 15%（第 10 波約為第 1 波的 2.35 倍），體型也逐波變大；開波時橫幅直接顯示「第 N 波・怪物血量 ×X」。同時依玩家表現動態調整壓力：每波零漏怪就加壓、漏怪太多就放水。
+- **惡搞拉霸機**：每波結束跳出一台程式產生的立體深紅拉霸機，每拉一次 5 金幣，三個一樣才有獎——金幣、補橘子、免費升級一座塔或大獎；抽到三個髒卡皮則下一波怪物變強（血量 ×4、多來 6 隻或跑 1.8 倍快）。按「不玩了」或金幣不足才收起，開著時戰場暫停。
+- **戰場舒適設計**：建塔時自動暫停並特寫塔位、雙指縮放可放大到貼近怪物；最終關熔岩傷痕為夜晚地圖，配備火炬照明與怪物輪廓光；開啟網頁先看到遊戲簡介與「提供意見給作者」連結。
 - **微縮模型畫面風格，全部程式產生沒有素材檔**：場景以約半解析度繪製，加上有序抖色、移軸景深、暗角與底片顆粒；所有 3D 模型、貼圖、介面圖示與合成音效皆由程式即時產生，最終打包為單一 `dist/index.html`。
 
 ![五張地圖](media/biomes.jpg)
 
 ![五隻 Boss 出場特寫](media/bosses.jpg)
 
-### 怪物圖鑑與 Lv3 雙分支
+### 怪物圖鑑、Lv3 雙分支與拉霸機
 
 ![怪物圖鑑](media/bestiary.jpg)
 
-![Lv3 雙分支升級](media/branches.jpg)
+<p>
+  <img src="media/branches.jpg" alt="Lv3 雙分支升級" width="49%">
+  <img src="media/slot.jpg" alt="每波結束的惡搞拉霸機" width="49%">
+</p>
 
 ## 操作方式
 
@@ -39,6 +44,7 @@
 | 點選建塔選單中的塔 | 預覽射程圈與數值；再點一次建造（勇士澡堂可直接點白色走道大圈建造） |
 | 點擊已建好的塔 | 開啟升級／賣出選單（賣出需點兩下確認；勇士澡堂可點「移動集合點」） |
 | 點擊「第 N 波」按鈕 | 提早叫出下一波並獲得額外金幣 |
+| 波次結束的拉霸機 | 點拉桿或「拉一次」花 5 金幣抽獎；「不玩了」收起並繼續倒數 |
 | 單指拖曳地面 | 平移鏡頭視角 |
 | 雙指開合 | 縮放鏡頭 |
 | 快速點兩下地面 | 回到全圖預設視角 |
@@ -90,7 +96,7 @@ npm run shot -- "?seed=1&wave=10" out.png --mobile  # 無頭手機直式截圖
 
 | 路徑 | 內容 |
 | --- | --- |
-| `data/` | 遊戲唯一數值來源（`towers.json`、`enemies.json`、`waves.json`、`levels.json`、`map.json`、`roster.json`） |
+| `data/` | 遊戲唯一數值來源（`towers.json`、`enemies.json`、`waves.json`、`levels.json`、`map.json`、`roster.json`、`slots.json` 拉霸機費用與獎項機率） |
 | `src/logic/` | 純規則層（固定 1/60s 步進、不依賴 Three.js）：`sim.ts`、`sim-rng.ts`、`layout.ts`、`waves.ts`、`meta.ts`、`commander.ts`、`bot.ts` 與測試 |
 | `src/render/00-util.ts` | 數學工具、亂數與 `COL` 色票 |
 | `src/render/10-gfx.ts` | 程式紋理、`Soup` 低多邊形幾何建構器 |
@@ -100,6 +106,7 @@ npm run shot -- "?seed=1&wave=10" out.png --mobile  # 無頭手機直式截圖
 | `src/render/50-rig.ts` | 角色骨架 `Capy` 與 `Scrubber`（6 種體型、動畫與 Boss 特寫動作） |
 | `src/render/60-towers.ts`、`61-actors.ts` | 塔模型、敵人／勇士同步、頭上血條與事件特效 |
 | `src/render/71-icons.ts`、`72-ui.ts`、`73-loadout.ts`、`74-portrait.ts`、`75-dev.ts` | 向量圖示、戰鬥 HUD、開局挑塔與怪物圖鑑、即時 3D 頭像、製作人面板 |
+| `src/render/76-title.ts`、`77-slot.ts` | 進入遊戲畫面（簡介＋意見連結）、每波結束的立體拉霸機 |
 | `src/render/90-main.ts` | 主迴圈、攝影機控制、手勢與螢幕常亮管理 |
 | `src/audio/80-audio.ts` | Web Audio API 程式合成音效與環境聲景 |
 | `tools/` | 平衡模擬（`balance.ts`）、參數掃描（`sweep.ts`）與無頭截圖（`shot.mjs`） |
@@ -107,16 +114,21 @@ npm run shot -- "?seed=1&wave=10" out.png --mobile  # 無頭手機直式截圖
 
 ## 開發方式
 
-本專案採三人協作流程：**製作人 JobSu** 決定方向與審核美術／耐玩度；**PM（Claude）** 負責規格、架構、平衡與 PR 審查合併；**實作（Antigravity）** 依任務卡白名單實作、驗收並提交 PR。
+本專案採 AI 協作流程：**製作人 JobSu** 決定方向與審核美術／耐玩度；**PM（Claude）** 負責規格、架構、平衡、PR 審查合併，小型功能也直接實作；**實作（Antigravity）** 依任務卡白名單實作、驗收並提交 PR。每個改動都走分支＋PR，GitHub Actions 跑完測試與打包（綠燈）才合併，合併後自動發布到 GitHub Pages。
 
 ```mermaid
 flowchart LR
-  P["製作人 JobSu (方向與驗收)"] --> PM["PM Claude (規格與任務卡)"]
+  P["製作人 JobSu (方向與驗收)"] --> PM["PM Claude (規格、任務卡、直接實作)"]
   PM --> AG["實作 Antigravity (開發與自測)"]
   AG --> PR["GitHub PR + Actions CI"]
+  PM --> PR
   PR --> PM
-  PM --> Main["合併至 main 並發布 Pages"]
+  PM --> Main["合併至 main 並自動發布 Pages"]
 ```
+
+## 意見回饋
+
+玩過覺得太難、太簡單、哪裡不順或想要什麼新功能，歡迎填 **[玩家意見表單](https://forms.gle/K4Y7RH1Bmv9ZE2wx9)**（不用登入）；有 GitHub 帳號也可以直接開 [Issue](https://github.com/bluesnoteguitar/capybara-tower-defense/issues/new?template=feedback.yml)。
 
 ## 致謝與授權
 
