@@ -16,6 +16,7 @@ import { UI } from './72-ui';
 import { DevPanel } from './75-dev';
 import { TitleScreen } from './76-title';
 import { SlotMachineUI } from './77-slot';
+import { VictoryScreen } from './78-victory';
 import * as audio from '../audio/80-audio';
 
 export function startGame() {
@@ -398,6 +399,11 @@ export function startGame() {
   // 惡搞拉霸機：每波結束跳出來，開著的時候戰場暫停
   const slot = new SlotMachineUI();
   let slotWait = -1;
+  // 通關：五張地圖第一次全部守住時，暫停戰場、跳出恭喜畫面與分享卡
+  const victory = new VictoryScreen();
+  let victoryWait = -1, victoryTime = 0;
+  victory.onContinue = () => { victoryWait = -1; };
+  victory.onRestart = () => { victoryWait = -1; pickTowers(1); };
   // 結果文字直接顯示在拉霸機下方；這裡只放音效
   slot.onResult = r => audio.play(r.prize === 'nothing' ? 'card' : r.prize === 'monster' ? 'warn' : 'coin');
   // 開啟網頁先看到進入遊戲畫面（遊戲名稱＋三句簡介），按下才進到挑塔
@@ -407,7 +413,7 @@ export function startGame() {
   function frame(now: number) {
     const dtMs = Math.min(100, now - last); last = now;
     // 暫停或 Boss 出場特寫：規則層步進停住
-    const run = (ui.paused || bossIntro || slot.isOpen) ? 0 : ui.speed;
+    const run = (ui.paused || bossIntro || slot.isOpen || victory.isOpen || victoryWait >= 0) ? 0 : ui.speed;
     acc += (dtMs / 1000) * run;
     const step = 1 / 60;
     let steps = 0;
@@ -484,6 +490,9 @@ export function startGame() {
         } else if (ev.t === 'income' && ev.amount > 0) {
           const [sx, sy] = toScreen(toWorld(ev.x, ev.y));
           ui.flyCoins(sx, sy, ev.amount);
+        } else if (ev.t === 'victory') {
+          victoryWait = 1.2; victoryTime = ev.time; // 先讓「守住了」的橫幅跑一下
+          audio.play('wave'); setTimeout(() => audio.play('coin'), 250); setTimeout(() => audio.play('coin'), 450);
         } else if (ev.t === 'slotOpen') {
           if (!flags.ff) slotWait = 0.9; // 等結算金幣飛完再跳出來
         } else if (ev.t === 'regen') {
@@ -524,6 +533,10 @@ export function startGame() {
         ui.toast(`新塔解鎖：${sim.d.towers[t].name}！下一局開局時可以選`, 4200);
         meta = { ...meta, announced: [...meta.announced, t] };
       }
+    }
+    if (victoryWait >= 0 && !victory.isOpen) {
+      victoryWait -= dtMs / 1000;
+      if (victoryWait < 0) { victoryWait = 0; ui.forceCloseMenu(); if (slot.isOpen) slot.close(true); victory.show(sim, victoryTime); }
     }
     if (slotWait >= 0) {
       slotWait -= dtMs / 1000;

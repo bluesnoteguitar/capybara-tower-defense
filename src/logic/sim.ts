@@ -134,6 +134,7 @@ export type SimEvent =
   | { t: 'beam'; id: number; x0: number; y0: number; x1: number; y1: number }
   | { t: 'income'; id: number; x: number; y: number; amount: number; heal: number }
   | { t: 'retry'; level: number }
+  | { t: 'victory'; time: number }
   | { t: 'regen'; amount: number }
   | { t: 'slotOpen' }
   | { t: 'slot'; result: SlotResult }
@@ -154,6 +155,8 @@ export class Sim {
   level = 0;
   /** 本次遊玩守住了幾張地圖 */
   levelsCleared = 0;
+  /** 這一輪在同一張地圖重來了幾次（通關畫面顯示） */
+  retries = 0;
   map: MapDef;
   readonly seed: number;
   time = 0;
@@ -284,6 +287,8 @@ export class Sim {
     const ph = P?.enabled ? 1 - (P.hpWeight ?? 0) + (P.hpWeight ?? 0) * this.press : 1;
     return (1 + this.d.waves.hpPerWave * (w - 1)) * ph;
   }
+  /** 一輪有幾張地圖（守住這麼多張＝通關） */
+  get mapCount(): number { return this.d.levels?.names?.length ?? 5; }
   /** 這張地圖的難度星等（第幾張地圖＝幾顆星，第二輪起 5 顆）：換地圖橫幅顯示 */
   get mapStars(): number { return Math.min(5, this.level + 1); }
   /** 這張地圖的難度倍率（怪物血量、預算、近戰傷害） */
@@ -870,6 +875,8 @@ export class Sim {
       if (this.wave >= this.totalWaves) {
         this.levelsCleared++;
         this.events.push({ t: 'levelClear', level: this.level });
+        // 第一次把所有地圖都守住＝通關（之後的第二輪不再發）
+        if (this.levelsCleared === this.mapCount) this.events.push({ t: 'victory', time: this.time });
         this.setPhase('clear');
       } else {
         this.setPhase('build'); this.armNext(this.autoCfg?.nextDelay ?? -1);
@@ -1063,6 +1070,7 @@ export class Sim {
     this.hp = this.maxHp;
     this.wave = 0;
     this.nextIn = this.autoCfg ? this.autoCfg.firstDelay : -1;
+    this.retries++;
     this.events.push({ t: 'retry', level: this.level });
     this.setPhase('build');
     return true;
