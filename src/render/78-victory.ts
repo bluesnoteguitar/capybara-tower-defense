@@ -18,7 +18,7 @@ export function fmtTime(sec: number) {
 
 /** 分享文字（不放 emoji，連結另外帶） */
 export function shareText(st: { time: number; cleaned: number; retries: number }) {
-  return `我在《${GAME_NAME}》守住了五張地圖！花了 ${fmtTime(st.time)}、洗乾淨 ${st.cleaned} 隻卡皮巴拉${st.retries ? `、重來 ${st.retries} 次` : '、一次都沒重來'}。你也來守橘子樹看看：`;
+  return `我在《${GAME_NAME}》守住了五張地圖！花了 ${fmtTime(st.time)}、洗乾淨 ${st.cleaned} 隻卡皮巴拉${st.retries ? `、重來 ${st.retries} 次` : '、一次都沒重來'}。\n邀請你一起來玩，點下面的連結就能直接在手機或電腦上玩（免安裝）：`;
 }
 
 const loadImg = (src: string) => new Promise<HTMLImageElement>((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
@@ -73,7 +73,7 @@ async function drawCard(sim: Sim, time: number): Promise<HTMLCanvasElement> {
   const st = `${fmtTime(time)}・洗乾淨 ${sim.stats.cleaned} 隻・${sim.retries ? `重來 ${sim.retries} 次` : '零重來'}`;
   text(st, W / 2, 1150, 40, '#ffffff', 700);
   // 連結
-  text('你也來守橘子樹', W / 2, 1232, 36, '#3b2a20', 700);
+  text('邀請你一起玩！點連結就能玩（免安裝）', W / 2, 1232, 36, '#3b2a20', 700);
   text(GAME_URL.replace(/^https:\/\//, '').replace(/\/$/, ''), W / 2, 1318, 30, '#3b2a20', 600);
   return cv;
 }
@@ -110,6 +110,8 @@ export class VictoryScreen {
 #victory .row{display:flex;flex-wrap:wrap;justify-content:center;gap:0 var(--s4);font-size:15px;font-weight:600}
 #victory .row button{color:var(--label-2)}
 #victory .next{font-size:17px;font-weight:700}
+#victory .link{margin:0;font-size:13px;color:var(--label-2);line-height:1.6}
+#victory .link a{color:var(--label-1);font-size:14px;font-weight:600;word-break:break-all}
 #victory .note{min-height:20px;margin:0;font-size:13px;color:var(--green)}
 #victory .confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #victory .confetti i{position:absolute;top:-24px;width:9px;height:15px;border-radius:2px;opacity:.95;animation:vfall linear forwards}
@@ -141,10 +143,11 @@ export class VictoryScreen {
         <span><b>${sim.stats.coinsEarned}</b>累計金幣</span>
       </div>
       <img class="card" alt="分享卡預覽">
-      <button class="share" data-v="share">${icon('play', 20)} 分享給朋友</button>
+      <button class="share" data-v="share">${icon('play', 20)} 分享給朋友玩</button>
+      <p class="link">遊戲連結（朋友點開就能玩，免安裝）<br><a href="${GAME_URL}" target="_blank" rel="noopener">${GAME_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}</a></p>
       <div class="row">
-        <button data-v="line">用 LINE 分享</button>
-        <button data-v="copy">複製連結</button>
+        <button data-v="line">用 LINE 傳給朋友玩</button>
+        <button data-v="copy">複製遊戲連結</button>
         <button data-v="save">存成圖片</button>
       </div>
       <p class="note"></p>
@@ -169,10 +172,10 @@ export class VictoryScreen {
 
   private async copy() {
     const t = `${shareText(this.stats)}\n${GAME_URL}`;
-    try { await navigator.clipboard.writeText(t); this.note('已複製，貼給朋友就好'); return; } catch { /* 改用舊方法 */ }
+    try { await navigator.clipboard.writeText(t); this.note('已複製遊戲連結，貼給朋友就能玩'); return; } catch { /* 改用舊方法 */ }
     const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); this.note('已複製，貼給朋友就好'); } catch { this.note('這個瀏覽器不能自動複製，請手動複製網址'); }
+    try { document.execCommand('copy'); this.note('已複製遊戲連結，貼給朋友就能玩'); } catch { this.note('這個瀏覽器不能自動複製，請長按上面的遊戲連結複製'); }
     ta.remove();
   }
 
@@ -199,7 +202,7 @@ export class VictoryScreen {
       return;
     }
     if (v === 'share') {
-      const data: ShareData = { title: GAME_NAME, text: shareText(this.stats), url: GAME_URL };
+      const data: ShareData = { title: `一起來玩《${GAME_NAME}》`, text: shareText(this.stats), url: GAME_URL };
       try {
         const b = await this.blob();
         const file = b ? new File([b], 'capybara-tower-defense-clear.png', { type: 'image/png' }) : null;
