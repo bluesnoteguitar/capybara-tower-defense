@@ -347,7 +347,6 @@ export function startGame() {
   });
   const toScreen = (p: THREE.Vector3) => { const v = p.clone().project(cam), r = renderer.domElement.getBoundingClientRect(); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
   ui.slotScreen = i => toScreen(terrain.slots[i].clone().setY(terrain.slotTop[i]));
-  ui.distScreen = dist => { const q = sim.posAt(dist), w = toWorld(q.x, q.y); return toScreen(w.setY(terrain.heightAt(w.x, w.z) + 0.04)); };
   const wireActors = () => { actors.cam = cam; actors.onNotice = t => ui.toast(t, 4200); actors.onFloat = (p, text, kind) => { const [x, y] = toScreen(p); ui.float(x, y, text, kind); }; };
   wireActors();
   // ── 局外紀錄（圖鑑、解鎖）：存在這台裝置；存不了（無痕模式等）就只在這次遊玩有效 ──
@@ -570,8 +569,7 @@ export function startGame() {
       post.mat.uniforms.uExpo.value = terrain.biome.expo + 0.55 * (introFlash / 0.2);
     }
     const sel = ui.selected;
-    const rallyT = ui.rallyTowerId != null ? sim.towers.find(q => q.id === ui.rallyTowerId) ?? null : null;
-    const activeSlot = sel ?? rallyT?.slot ?? null;
+    const activeSlot = sel;
     const wasRangeVis = rangeRing.visible;
     selRing.visible = rangeRing.visible = false;
     if (activeSlot != null) {
@@ -580,7 +578,7 @@ export function startGame() {
         selRing.visible = true; selRing.position.set(p.x, terrain.slotTop[sel] + 0.01, p.z);
         selRing.scale.setScalar(1 + Math.sin(now / 200) * 0.04);
       }
-      const t = sim.towerAt(activeSlot) ?? rallyT;
+      const t = sim.towerAt(activeSlot);
       // 射程圈：已蓋的塔，或建塔選單裡正在看的那一種；勇士澡堂畫在選中的集合點並平滑移動
       const type = t?.type ?? ui.pending;
       if (type) {
@@ -588,7 +586,7 @@ export function startGame() {
         rangeRing.visible = true; rangeRing.scale.setScalar(st.range / 80);
         if (sim.d.towers[type].kind === 'barracks') {
           const [sx, sy] = sim.map.slots[activeSlot];
-          const dist = t ? t.rallyDist : (ui.pendingRally ?? sim.rallyOptionsAt(sx, sy, type)[0] ?? sim.nearestDist(sx, sy));
+          const dist = t ? t.rallyDist : sim.rallyFor(sx, sy);
           const q = sim.posAt(dist), w = toWorld(q.x, q.y), ty = terrain.heightAt(w.x, w.z) + 0.02;
           if (!wasRangeVis) rangeRing.position.set(w.x, ty, w.z);
           else rangeRing.position.set(damp(rangeRing.position.x, w.x, 18, rdt), damp(rangeRing.position.y, ty, 18, rdt), damp(rangeRing.position.z, w.z, 18, rdt));

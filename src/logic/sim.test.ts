@@ -501,126 +501,27 @@ describe('A14 本波剩餘怪物數', () => {
   });
 });
 
-describe('A16 勇士澡堂集合點', () => {
-  const findMultiLaneSeed = (logStats = false) => {
-    let first: { seed: number; slot: number } | null = null;
-    let countTwoLane = 0;
-    let countBoosted = 0;
-    for (let seed = 1; seed <= 50; seed++) {
+describe('A16 勇士澡堂集合點（自動決定）', () => {
+  it('蓋澡堂時集合點＝rallyFor 的預覽點，落在路上且避開起點與終點', () => {
+    for (let seed = 1; seed <= 10; seed++) {
       const s = new Sim(seed);
-      const baseR = s.d.towers.bath.levels[0].range;
-      const twoLaneSlot = s.map.slots.findIndex(([x, y]) => {
-        const o = s.rallyOptionsAt(x, y, 'bath');
-        return o.length >= 2 && !o.includes((s as any).rallyFor(x, y));
-      });
-      if (twoLaneSlot >= 0) countTwoLane++;
-      const boostedSlot = s.map.slots.findIndex(([x, y]) => {
-        const o = s.rallyOptionsAt(x, y, 'bath');
-        return o.length >= 2 && o.some(d => Math.hypot(s.posAt(d).x - x, s.posAt(d).y - y) > baseR);
-      });
-      if (boostedSlot >= 0) {
-        countBoosted++;
-        if (!first) first = { seed, slot: boostedSlot };
-      }
+      s.coins = 9999;
+      const slot = s.map.slots.length - 1;
+      const [x, y] = s.map.slots[slot];
+      const preview = s.rallyFor(x, y);
+      expect(s.build(slot, 'bath')).toBe(true);
+      const bath = s.towers[s.towers.length - 1];
+      expect(bath.rallyDist).toBe(preview);
+      expect(bath.rallyDist).toBeGreaterThanOrEqual(60);
+      expect(bath.rallyDist).toBeLessThanOrEqual(s.pathLength - 80);
     }
-    if (logStats) {
-      console.log(`[A16 統計] 50 個種子中：${countTwoLane}/50 個存在跨兩段走道的塔位（其中 ${countBoosted}/50 個滿足放寬半徑後可達更遠段）`);
-    }
-    if (!first) throw new Error('seed 1..50 找不到存在「rallyOptions 回傳 ≥ 2 段走道且放寬半徑後可達更遠段」的塔位');
-    return first;
-  };
+  });
 
-  it('rallyOptionsAt 未蓋塔也能回傳 2 段以上走道且放寬半徑有效', () => {
-    const { seed, slot: multiSlot } = findMultiLaneSeed(true);
-    const s = new Sim(seed);
-    const searchR = s.d.towers.bath.levels[0].range * (s.d.towers.bath.rallyRange ?? 1);
-    const baseR = s.d.towers.bath.levels[0].range;
-    const [sx, sy] = s.map.slots[multiSlot];
-    const opts = s.rallyOptionsAt(sx, sy, 'bath');
-    expect(opts.length).toBeGreaterThanOrEqual(2);
-    expect(opts.length).toBeLessThanOrEqual(4);
-    const noBoostData = { ...s.d, towers: { ...s.d.towers, bath: { ...s.d.towers.bath, rallyRange: undefined } } };
-    const sNoBoost = new Sim(seed, noBoostData);
-    const optsNoBoost = sNoBoost.rallyOptionsAt(sx, sy, 'bath');
-    expect(opts.some(d => Math.hypot(s.posAt(d).x - sx, s.posAt(d).y - sy) > baseR)).toBe(true);
-    expect(optsNoBoost.every(d => Math.hypot(sNoBoost.posAt(d).x - sx, sNoBoost.posAt(d).y - sy) <= baseR + 1e-6)).toBe(true);
-    expect(opts.every(d => Math.hypot(s.posAt(d).x - sx, s.posAt(d).y - sy) <= searchR + 1e-6)).toBe(true);
-  });
-  it('rallyOptions 在 2 段以上走道時每段各回傳一點且分屬不同段', () => {
-    const { seed, slot: multiSlot } = findMultiLaneSeed(false);
-    const s = new Sim(seed); s.coins = 9999;
-    const otherSlot = multiSlot === 0 ? 1 : 0;
-    s.build(otherSlot, 'watergun');
-    expect(s.rallyOptions(s.towers[0].id)).toEqual([]);
-    s.build(multiSlot, 'bath');
-    const bath = s.towers[1];
-    const opts = s.rallyOptions(bath.id);
-    expect(opts.length).toBeGreaterThanOrEqual(2);
-    expect(opts.length).toBeLessThanOrEqual(4);
-    const range = s.towerStats(bath).range * (s.d.towers.bath.rallyRange ?? 1);
-    const dists = opts.map(d => { const p = s.posAt(d); return Math.hypot(p.x - bath.x, p.y - bath.y); });
-    for (let i = 0; i < dists.length; i++) {
-      expect(dists[i]).toBeLessThanOrEqual(range + 1e-6);
-      if (i > 0) expect(dists[i]).toBeGreaterThanOrEqual(dists[i - 1] - 1e-6);
-    }
-    const sorted = [...opts].sort((a, b) => a - b);
-    for (let i = 1; i < sorted.length; i++) {
-      let hasOutOfRange = false;
-      for (let d = sorted[i - 1]; d <= sorted[i]; d += 4) {
-        const p = s.posAt(d);
-        if (Math.hypot(p.x - bath.x, p.y - bath.y) > range) { hasOutOfRange = true; break; }
-      }
-      expect(hasOutOfRange).toBe(true);
-    }
-  });
-  it('rallyOptions 只有 1 段走道時回傳 2–3 個間隔 ≥ 40 的點且含預設點', () => {
-    const noBoostData = { ...new Sim(1).d, towers: { ...new Sim(1).d.towers, bath: { ...new Sim(1).d.towers.bath, rallyRange: undefined } } };
-    const s = new Sim(1, noBoostData); s.coins = 9999;
-    const singleSlot = s.map.slots.findIndex(([x, y]) => {
-      const o = s.rallyOptionsAt(x, y, 'bath');
-      return o.length >= 2 && o.includes((s as any).rallyFor(x, y));
-    });
-    expect(singleSlot).toBeGreaterThanOrEqual(0);
-    s.build(singleSlot, 'bath');
-    const bath = s.towers[0];
-    const opts = s.rallyOptions(bath.id);
-    expect(opts.length).toBeGreaterThanOrEqual(2);
-    expect(opts.length).toBeLessThanOrEqual(3);
-    expect(opts).toContain(bath.rallyDist);
-    const range = s.towerStats(bath).range;
-    for (let i = 0; i < opts.length; i++) {
-      const p = s.posAt(opts[i]);
-      expect(Math.hypot(p.x - bath.x, p.y - bath.y)).toBeLessThanOrEqual(range + 1e-6);
-      if (i > 0) expect(opts[i] - opts[i - 1]).toBeGreaterThanOrEqual(40);
-    }
-  });
-  it('setRally 合法時改成功並讓勇士往新點移動，非澡堂或超距回 false', () => {
-    const s = new Sim(1); s.phase = 'wave'; s.nextIn = -1; s.coins = 9999;
-    s.build(0, 'watergun');
-    expect(s.setRally(s.towers[0].id, 200)).toBe(false);
-    const bathSlot = s.map.slots.findIndex(([x, y], idx) => idx > 0 && s.rallyOptionsAt(x, y, 'bath').length >= 2);
-    expect(bathSlot).toBeGreaterThan(0);
-    s.build(bathSlot, 'bath');
-    const bath = s.towers[1];
-    const opts = s.rallyOptions(bath.id);
-    const targetDist = opts.find(d => d !== bath.rallyDist) ?? opts[0];
-    expect(s.setRally(bath.id, -10)).toBe(false);
-    expect(s.setRally(bath.id, targetDist)).toBe(true);
-    expect(bath.rallyDist).toBe(targetDist);
-    for (let i = 0; i < 60 * 4; i++) s.step(1 / 60);
-    const tp = s.posAt(targetDist);
-    const m = s.soldiers[0];
-    expect(Math.hypot(m.x - tp.x, m.y - tp.y)).toBeLessThan(40);
-  });
-  it('setRally 同種子結果可重現', () => {
-    const run = () => {
-      const s = new Sim(7); s.coins = 9999; s.build(1, 'bath');
-      const b = s.towers[0]; const opts = s.rallyOptions(b.id);
-      s.setRally(b.id, opts[0]); s.startWave();
-      for (let i = 0; i < 60 * 5; i++) s.step(1 / 60);
-      return { hp: s.hp, coins: s.coins, soldiers: s.soldiers.map(m => [Math.round(m.x), Math.round(m.y)]) };
-    };
-    expect(run()).toEqual(run());
+  it('非澡堂的塔沒有集合點；同種子集合點可重現', () => {
+    const make = () => { const s = new Sim(3); s.coins = 9999; s.build(0, 'bath'); s.build(1, s.loadout.find(t => t !== 'bath')!); return s; };
+    const a = make(), b = make();
+    expect(a.towers[1].rallyDist).toBe(0);
+    expect(a.towers[0].rallyDist).toBe(b.towers[0].rallyDist);
   });
 });
 

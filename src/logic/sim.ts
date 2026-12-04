@@ -387,75 +387,9 @@ export class Sim {
     });
     return true;
   }
-  /** 集合點：塔附近的路上，避開起點與終點 */
-  private rallyFor(x: number, y: number) {
+  /** 集合點：塔附近的路上，避開起點與終點（畫面層建塔前預覽也用這個，跟實際蓋下去一致） */
+  rallyFor(x: number, y: number) {
     return Math.max(60, Math.min(this.pathLength - 80, this.nearestDist(x, y)));
-  }
-  private rallySearchRange(type: TowerType, range: number) {
-    return range * (this.d.towers[type]?.rallyRange ?? 1);
-  }
-  /** 回傳指定位置建勇士澡堂時的候選集合點：2 段以上走道各取最近 1 點（最多 4 段）；僅 1 段時給 2–3 個間隔 ≥ 40 的點 */
-  rallyOptionsAt(x: number, y: number, type: TowerType, baseRange?: number): number[] {
-    const td = this.d.towers[type];
-    if (!td || td.kind !== 'barracks') return [];
-    const range = this.rallySearchRange(type, baseRange ?? td.levels[0].range);
-    const minD = 60, maxD = this.pathLength - 80;
-    const inRange = (d: number) => {
-      if (d < minD || d > maxD) return false;
-      const p = this.posAt(d);
-      return Math.hypot(p.x - x, p.y - y) <= range;
-    };
-    const segs: { d: number; dist: number }[][] = [];
-    let cur: { d: number; dist: number }[] | null = null;
-    for (let d = 0; d <= this.pathLength; d += 8) {
-      const p = this.posAt(d);
-      const dist = Math.hypot(p.x - x, p.y - y);
-      if (dist <= range) {
-        if (!cur) { cur = []; segs.push(cur); }
-        cur.push({ d, dist });
-      } else cur = null;
-    }
-    const candidates: { d: number; dist: number }[] = [];
-    for (const seg of segs) {
-      const best = seg.reduce((a, b) => (b.dist < a.dist ? b : a));
-      const clamped = Math.max(minD, Math.min(maxD, best.d));
-      if (inRange(clamped)) {
-        const p = this.posAt(clamped);
-        candidates.push({ d: clamped, dist: Math.hypot(p.x - x, p.y - y) });
-      } else {
-        const valid = seg.filter(s => s.d >= minD && s.d <= maxD);
-        if (valid.length) candidates.push(valid.reduce((a, b) => (b.dist < a.dist ? b : a)));
-      }
-    }
-    if (candidates.length >= 2) {
-      return candidates.sort((a, b) => a.dist - b.dist).slice(0, 4).map(c => c.d);
-    }
-    const def = this.rallyFor(x, y);
-    const seed = inRange(def) ? def : candidates[0]?.d;
-    if (seed == null) return [];
-    const opts: number[] = [seed];
-    for (let step = 40; step <= range + 80 && opts.length < 3; step += 10) {
-      for (const d of [seed - step, seed + step]) {
-        if (opts.length >= 3) break;
-        if (inRange(d) && opts.every(o => Math.abs(o - d) >= 40)) opts.push(d);
-      }
-    }
-    return opts.sort((a, b) => a - b);
-  }
-  /** 回傳已蓋勇士澡堂的候選集合點 */
-  rallyOptions(towerId: number): number[] {
-    const t = this.towers.find(q => q.id === towerId);
-    return t ? this.rallyOptionsAt(t.x, t.y, t.type, this.towerStats(t).range) : [];
-  }
-  /** 免費調整勇士澡堂集合點（僅限澡堂且在集合點搜尋半徑內的路上） */
-  setRally(towerId: number, dist: number): boolean {
-    const t = this.towers.find(q => q.id === towerId);
-    if (!t || this.d.towers[t.type].kind !== 'barracks' || !Number.isFinite(dist)) return false;
-    if (dist < 60 || dist > this.pathLength - 80) return false;
-    const p = this.posAt(dist);
-    if (Math.hypot(p.x - t.x, p.y - t.y) > this.rallySearchRange(t.type, this.towerStats(t).range)) return false;
-    t.rallyDist = dist;
-    return true;
   }
   /** branch：升到 Lv3 時選第幾個分支（0／1） */
   upgrade(towerId: number, branch = 0): boolean {

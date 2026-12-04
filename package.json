@@ -12,7 +12,6 @@
     "test": "vitest run",
     "balance": "tsx tools/balance.ts",
     "balance:quick": "tsx tools/balance.ts --quick",
-    "build:sample": "vite build -c vite.sample.config.ts",
     "shot": "node tools/shot.mjs"
   },
   "dependencies": {

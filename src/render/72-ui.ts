@@ -33,14 +33,10 @@ export class UI {
   selected: number | null = null;
   /** 建塔選單：第一次點＝看說明與射程，再點一次＝蓋下去 */
   pending: TowerType | null = null;
-  pendingRally: number | null = null;
   speed = 1;
   paused = false;
   autoPause = loadAutoPause();
   private autoPaused = false;
-  /** 正在調整集合點的澡堂 id */
-  rallyTowerId: number | null = null;
-  private rallyPick = false;
   /** 放棄重來確認畫面 */
   quitConfirm = false;
   private key = '';
@@ -62,7 +58,6 @@ export class UI {
   onSelectChange: (slot: number | null) => void = () => {};
   /** 由主迴圈提供：第 i 個塔位頂面、與路徑距離 dist 在螢幕上的位置 */
   slotScreen: (i: number) => number[] = () => [0, 0];
-  distScreen: (dist: number) => number[] = () => [0, 0];
 
   constructor(private sim: () => Sim) {
     const click = (e: Event) => {
@@ -75,8 +70,8 @@ export class UI {
   }
 
   private closeMenu() {
-    if (this.selected == null && this.rallyTowerId == null) return;
-    this.selected = null; this.pending = null; this.pendingRally = null; this.rallyTowerId = null; this.rallyPick = false;
+    if (this.selected == null) return;
+    this.selected = null; this.pending = null;
     if (this.autoPaused) { this.paused = false; this.autoPaused = false; }
     this.onSelectChange(null);
   }
@@ -87,24 +82,11 @@ export class UI {
     if (a === 'build' && this.selected != null) {
       if (this.pending !== v) {
         this.pending = v as TowerType;
-        this.pendingRally = null;
       } else if (s.build(this.selected, v as TowerType)) {
         // 勇士澡堂集合點自動決定，不再讓玩家選走道
         this.hint.classList.add('gone');
         this.closeMenu();
       }
-    }
-    else if (a === 'pickRally' && this.selected != null) { this.pendingRally = Number(v); }
-    else if (a === 'rally' && sel) {
-      const opts = s.rallyOptions(sel.id);
-      const multi = this.isMultiLane(s, sel.x, sel.y, sel.type, s.towerStats(sel).range, opts);
-      this.rallyTowerId = sel.id;
-      if (multi) this.rallyPick = true;
-      else { this.selected = null; this.pending = null; this.rallyPick = false; }
-    }
-    else if (a === 'setRally' && this.rallyTowerId != null) {
-      s.setRally(this.rallyTowerId, Number(v));
-      this.closeMenu();
     }
     else if (a === 'up' && sel) { if (s.upgrade(sel.id, Number(v || 0))) this.closeMenu(); }
     else if (a === 'sell' && sel) { s.sell(sel.id); this.closeMenu(); }
@@ -151,10 +133,8 @@ export class UI {
   togglePause() { this.paused = !this.paused; this.autoPaused = false; this.quitConfirm = false; this.key = ''; this.hudKey = ''; }
 
   select(slot: number | null) {
-    if (slot == null && this.rallyTowerId != null) { this.closeMenu(); return; }
     const next = slot === this.selected ? null : slot;
     if (next === this.selected) return;
-    this.rallyTowerId = null;
     this.selected = next; this.pending = null; this.key = '';
     if (next != null) {
       if (this.sim().phase === 'wave' && this.autoPause && !this.paused) {
@@ -203,7 +183,7 @@ export class UI {
     const busy = s.phase === 'clear' || s.phase === 'crumble' || s.phase === 'rise';
     if (busy || s.phase === 'lost') this.closeMenu();
     const sel = this.selected != null ? s.towerAt(this.selected) : null;
-    const key = [s.phase, s.coins, this.selected, this.pending, this.pendingRally, this.rallyTowerId, this.rallyPick, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.autoPause, this.quitConfirm].join('|');
+    const key = [s.phase, s.coins, this.selected, this.pending, sel?.level, sel?.id, s.wave, Math.ceil(s.nextIn), this.paused, this.autoPause, this.quitConfirm].join('|');
     if (key !== this.key) {
       this.key = key;
       const showOverlay = s.phase === 'lost' || this.quitConfirm;
@@ -268,51 +248,8 @@ export class UI {
     const ups = c != null
       ? `<button class="up" data-a="up" ${s.coins < c ? 'disabled' : ''}><b>升 Lv${sel.level + 2}</b><small>${icon('coin', 12)}${c}</small></button>`
       : `<button class="up" disabled><b>滿級</b><small>Lv3</small></button>`;
-    const rallyBtn = '';
     return `<p class="ti">${towerIcon(sel.type, 22)}<b>${esc(d.name)}</b> Lv${sel.level + 1}${esc(brName)}<span>${esc(this.statLine(d.kind, st))}</span><span>${esc(sel.branch >= 0 ? d.branches[sel.branch].desc : d.desc)}</span></p>
-      <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>${icon('coin', 12)}${s.sellValue(sel)}</small></button></div>${rallyBtn}`;
-  }
-
-  private isMultiLane(s: Sim, x: number, y: number, type: TowerType, range: number, opts: number[]) {
-    if (opts.length < 2) return false;
-    const r = range * (s.d.towers[type]?.rallyRange ?? 1);
-    const sorted = [...opts].sort((a, b) => a - b);
-    for (let i = 1; i < sorted.length; i++) {
-      for (let d = sorted[i - 1]; d <= sorted[i]; d += 8) {
-        const p = s.posAt(d);
-        if (Math.hypot(p.x - x, p.y - y) > r) return true;
-      }
-    }
-    return false;
-  }
-
-  private dirLabels(slot: number, opts: number[]) {
-    const [tx, ty] = this.slotScreen(slot);
-    const DIRS = ['右方', '右下方', '下方', '左下方', '左方', '左上方', '上方', '右上方'];
-    const seen = new Map<string, number>();
-    return opts.map(d => {
-      const [dx, dy] = this.distScreen(d);
-      const idx = ((Math.round(Math.atan2(dy - ty, dx - tx) / (Math.PI / 4)) % 8) + 8) % 8;
-      const base = `${DIRS[idx]}走道`;
-      const n = (seen.get(base) ?? 0) + 1;
-      seen.set(base, n);
-      return n > 1 ? `${base}${n}` : base;
-    });
-  }
-
-  /** 點擊畫面上走道射程大圈時：已選中者確認（建塔或改點），另一條則切換 */
-  tapRally(dist: number, isActive: boolean) {
-    const s = this.sim();
-    if (this.rallyTowerId != null) {
-      s.setRally(this.rallyTowerId, dist);
-      if (isActive) this.closeMenu();
-      this.key = ''; this.hudKey = '';
-      return;
-    }
-    if (this.selected != null && this.pending && s.d.towers[this.pending]?.kind === 'barracks') {
-      if (isActive) this.act('build', this.pending);
-      else { this.pendingRally = dist; this.key = ''; }
-    }
+      <div class="row">${ups}<button class="sell" data-a="sell"><b>賣</b><small>${icon('coin', 12)}${s.sellValue(sel)}</small></button></div>`;
   }
 
   private statLine(kind: string, st: any) {

@@ -91,7 +91,6 @@ describe('地圖生成', () => {
 
 describe('關卡轉場（碎裂→重組）', () => {
   const runWave = (s: Sim) => { s.startWave(); let g = 0; while (s.phase === 'wave' && g++ < 60 * 400) s.step(1 / 60); };
-  const runTransition = (s: Sim) => { let g = 0; while (['clear', 'crumble', 'rise'].includes(s.phase) && g++ < 60 * 20) s.step(1 / 60); };
 
   it('最後一波（第 5 波）守住後地圖碎裂、塔拆除、金幣重置、換更難的新地圖', () => {
     const s = new Sim(9);

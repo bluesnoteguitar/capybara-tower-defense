@@ -84,7 +84,6 @@ const SCORE_PAD_W = 2.0;
 const SCORE_SMALL_BEND_PENALTY = 3.5;
 const SCORE_CLOSE_PENALTY = 4.0;
 
-export const STREAM_ROAD_MIN_DIST = 3.3 * CW_SCALE;
 export const SLOT_STREAM_MIN_DIST = 2.9 * CW_SCALE;
 
 export const DEFAULT_LAYOUT: LayoutParams = {
@@ -211,15 +210,6 @@ function polyMinDistSq(poly: number[][], x: number, z: number, i0 = 0, i1 = poly
     if (d2 < best) best = d2;
   }
   return best;
-}
-
-function polyMinDist(poly: number[][], x: number, z: number, i0 = 0, i1 = poly.length - 1): [number, number] {
-  let best = 1e9, bi = 0;
-  for (let i = i0; i < i1; i++) {
-    const d2 = segDistSq(x, z, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]);
-    if (d2 < best) { best = d2; bi = i; }
-  }
-  return [Math.sqrt(best), bi];
 }
 
 interface RngHelper {
