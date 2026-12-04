@@ -73,14 +73,14 @@ export class Terrain {
   biome: Biome;
   /** 火光位置（世界座標）：火盆＋橘子樹的燈籠，主程式在這裡放點光源 */
   fires: THREE.Vector3[] = [];
-  private chunkW: number; private chunkD: number; private hw: number; private hh: number;
+  private chunkW: number; private chunkD: number;
 
   constructor(map: any, public level = 0, seed = 3) {
     const rng = makeRng(seed + level * 101), mat = makeMat();
     const B = this.biome = BIOMES[level % BIOMES.length];
     const pts = (map.path as number[][]).map(([x, y]) => toWorld(x, y));
     this.slots = (map.slots as number[][]).map(([x, y]) => toWorld(x, y));
-    const hw = this.hw = FIELD_W / 2 + 0.35, hh = this.hh = FIELD_H / 2 + 0.35;
+    const hw = FIELD_W / 2 + 0.35, hh = FIELD_H / 2 + 0.35;
     this.chunkW = (hw * 2) / COLS; this.chunkD = (hh * 2) / ROWS;
 
     // 戰場切成 4×5 塊，每塊是一個獨立網格：碎裂時一塊一塊掉落

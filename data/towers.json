@@ -150,7 +150,6 @@
     "short": "勇士",
     "desc": "派搓澡勇士上路擋住卡皮、當場刷洗。",
     "kind": "barracks",
-    "rallyRange": 1.5,
     "levels": [
       {
         "cost": 60,

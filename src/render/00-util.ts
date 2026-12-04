@@ -26,7 +26,6 @@ export function makeRng(seed: number) {
     sign: () => (r() < 0.5 ? -1 : 1),
   });
 }
-export type Rng = ReturnType<typeof makeRng>;
 
 /** 卡皮世界色票（明亮白天） */
 export const COL = {

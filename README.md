@@ -75,7 +75,6 @@ npm test           # 執行 Vitest 規則層單元測試
 npm run balance:quick  # 快速平衡模擬（60 局，開發期使用）
 npm run balance    # 完整平衡模擬（預設 300 局）
 npm run build      # 打包成單一檔案 dist/index.html
-npm run build:sample   # 打包卡皮樣品展示頁
 npm run shot -- "?seed=1&wave=10" out.png --mobile  # 無頭手機直式截圖
 ```
 
